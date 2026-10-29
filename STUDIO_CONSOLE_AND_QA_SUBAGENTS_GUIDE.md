@@ -142,3 +142,4 @@ This executes [`scripts/verify-studio-health.mjs`](file:///Users/jarikuhanen/agy
 - **Skill Definition:** [`.agents/skills/studio-qa-subagents/SKILL.md`](file:///Users/jarikuhanen/agy/dj-vfx-studio/.agents/skills/studio-qa-subagents/SKILL.md)
 - **Project Rules:** [`AGENTS.md`](file:///Users/jarikuhanen/agy/dj-vfx-studio/AGENTS.md)
 - **Verification Script:** [`scripts/verify-studio-health.mjs`](file:///Users/jarikuhanen/agy/dj-vfx-studio/scripts/verify-studio-health.mjs)
+

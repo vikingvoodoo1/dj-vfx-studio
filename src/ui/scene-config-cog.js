@@ -5,6 +5,7 @@
 // =========================================================================
 
 import { SCENE_METADATA, DEFAULT_SCENE_PROFILE, REACTIVE_TAG_DEFINITIONS, SceneProfileManager } from '../scene-profiles.js';
+import { sceneTriggersService } from '../services/scene-triggers.js';
 
 export function initSceneConfigCogController({
     vfx,
@@ -63,6 +64,14 @@ export function initSceneConfigCogController({
                 memBadge.textContent = '★';
                 rightCluster.appendChild(memBadge);
 
+                const trigBadge = document.createElement('span');
+                trigBadge.className = 'fx-card-trigger-badge';
+                trigBadge.dataset.fxTrig = String(fxId);
+                trigBadge.title = 'Auto-Switch Trigger Armed';
+                trigBadge.textContent = '🎯';
+                trigBadge.setAttribute('onclick', `event.stopPropagation(); event.preventDefault(); if(window.openSceneConfigModal) window.openSceneConfigModal(${fxId});`);
+                rightCluster.appendChild(trigBadge);
+
                 const cogBtn = document.createElement('button');
                 cogBtn.type = 'button';
                 cogBtn.className = 'fx-card-cog-btn';
@@ -108,6 +117,24 @@ export function initSceneConfigCogController({
             if (cogBtn) {
                 cogBtn.classList.toggle('customized', Boolean(isCustom || hasCustomSpeed));
             }
+
+            const trigBadge = card.querySelector('.fx-card-trigger-badge');
+            if (trigBadge) {
+                const trigCfg = sceneTriggersService.getTrigger(`scene_${fxId}`);
+                const isArmed = Boolean(trigCfg && trigCfg.enabled && (
+                    (trigCfg.mode === 'track' && trigCfg.track?.title) ||
+                    trigCfg.mode === 'bpm' ||
+                    trigCfg.mode === 'drop'
+                ));
+                trigBadge.classList.toggle('visible', isArmed);
+                if (isArmed && trigCfg.mode === 'track') {
+                    trigBadge.title = `Auto-Switch on: "${trigCfg.track.title}"`;
+                } else if (isArmed && trigCfg.mode === 'bpm') {
+                    trigBadge.title = `Auto-Switch on BPM: ${trigCfg.bpm.min}–${trigCfg.bpm.max}`;
+                } else if (isArmed && trigCfg.mode === 'drop') {
+                    trigBadge.title = `Auto-Switch on Drop Surge: ${trigCfg.drop.minEnergy}x`;
+                }
+            }
         });
     }
 
@@ -135,6 +162,20 @@ export function initSceneConfigCogController({
         const speedPillEl = document.getElementById('active-scene-speed-pill');
         const videoBtnEl = document.getElementById('btn-open-video-manager');
         const cogBtnEl = document.getElementById('btn-active-scene-cog');
+        const trigPillEl = document.getElementById('active-scene-trigger-pill');
+
+        if (trigPillEl) {
+            const trigCfg = sceneTriggersService.getTrigger(`scene_${idx}`);
+            const isArmed = Boolean(trigCfg && trigCfg.enabled && (
+                (trigCfg.mode === 'track' && trigCfg.track?.title) ||
+                trigCfg.mode === 'bpm' ||
+                trigCfg.mode === 'drop'
+            ));
+            trigPillEl.style.display = isArmed ? 'inline-block' : 'none';
+            if (isArmed && trigCfg.mode === 'track') {
+                trigPillEl.title = `Auto-Switch armed on track: "${trigCfg.track.title}"`;
+            }
+        }
 
         if (iconEl) iconEl.textContent = meta.icon || '✨';
         if (labelEl) {
@@ -314,6 +355,100 @@ export function initSceneConfigCogController({
                             <button type="button" class="scene-cog-link-btn" id="btn-scene-cog-goto-lighting">💡 Tweak Hue & DMX Lighting</button>
                         </div>
                     </div>
+
+                    <!-- SECTION 4: 🎯 SCENE AUTO-SWITCH TRIGGERS -->
+                    <div class="scene-cog-card">
+                        <div class="scene-cog-card-header">
+                            <div>
+                                <div class="scene-cog-card-title">🎯 (d) SCENE AUTO-SWITCH TRIGGERS</div>
+                                <div class="scene-cog-card-desc">Automatically switch to this scene when a specific track plays or tempo shifts (1 active trigger at a time)</div>
+                            </div>
+                            <div style="display:flex; align-items:center; gap:6px;">
+                                <button type="button" class="btn-mini" id="btn-scene-trigger-toggle" style="font-size:8px; font-weight:800; padding:3px 7px; border-radius:3px; cursor:pointer;">TRIGGER: OFF</button>
+                                <span class="scene-cog-val-badge" id="scene-trigger-status-badge">DISARMED</span>
+                            </div>
+                        </div>
+
+                        <!-- Trigger Mode Selector Pills (Only 1 Active) -->
+                        <div style="margin-top:6px; margin-bottom:8px; display:flex; gap:5px; flex-wrap:wrap;">
+                            <button type="button" class="scene-cog-preset-btn active" id="btn-scene-trig-type-track" data-trigmode="track">🎵 Track Playback (Single Assign)</button>
+                            <button type="button" class="scene-cog-preset-btn" id="btn-scene-trig-type-bpm" data-trigmode="bpm">⚡ BPM Range</button>
+                            <button type="button" class="scene-cog-preset-btn" id="btn-scene-trig-type-drop" data-trigmode="drop">💥 Energy Drop Surge</button>
+                        </div>
+
+                        <!-- Mode 1: Track Playback Box -->
+                        <div id="scene-trig-box-track" class="scene-trig-subbox">
+                            <div id="scene-trig-track-assigned-card" style="display:none; background:#12151f; border:1px solid #00ffcc; border-radius:5px; padding:7px 9px; margin-bottom:7px;">
+                                <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:6px;">
+                                    <div style="min-width:0; flex:1;">
+                                        <div style="font-size:7.5px; font-weight:800; color:#00ffcc; text-transform:uppercase; letter-spacing:0.5px;">● ASSIGNED TRACK TRIGGER</div>
+                                        <div id="scene-trig-track-title" style="font-size:10px; font-weight:800; color:#ffffff; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">--</div>
+                                        <div id="scene-trig-track-artist" style="font-size:8.5px; color:#9cb0cc; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">--</div>
+                                    </div>
+                                    <button type="button" class="btn-mini danger" id="btn-scene-trig-remove-track" style="font-size:7.5px; padding:3px 6px; flex-shrink:0; cursor:pointer;">🗑️ REMOVE TRACK</button>
+                                </div>
+                                <div style="display:flex; align-items:center; justify-content:space-between; margin-top:6px; padding-top:4px; border-top:1px solid rgba(255,255,255,0.08); font-size:7.5px;">
+                                    <div style="display:flex; align-items:center; gap:4px;">
+                                        <span style="color:#8c909e;">MATCH:</span>
+                                        <button type="button" class="btn-micro active" id="btn-scene-trig-match-fuzzy" style="font-size:7px; padding:1px 5px;" title="Matches core title & artist even if remix brackets like (Extended Mix) differ">FUZZY (RECOMMENDED)</button>
+                                        <button type="button" class="btn-micro" id="btn-scene-trig-match-exact" style="font-size:7px; padding:1px 5px;" title="Requires 100% exact character-for-character title match">EXACT</button>
+                                    </div>
+                                    <span id="scene-trig-track-source-tag" style="color:#00e5ff; font-family:'JetBrains Mono',monospace;">FROM DECK</span>
+                                </div>
+                            </div>
+
+                            <div id="scene-trig-track-unassigned-card" style="background:#0e1017; border:1px dashed #2a2e3d; border-radius:5px; padding:8px 10px; margin-bottom:7px;">
+                                <div style="font-size:8px; color:#9aa0b2; margin-bottom:6px;">
+                                    No track assigned to this scene yet. Each track can only activate <strong>one scene or video at a time</strong>.
+                                </div>
+                                <div style="display:flex; gap:6px; flex-wrap:wrap; margin-bottom:6px;">
+                                    <button type="button" class="btn-mini" id="btn-scene-trig-use-nowplaying" style="background:rgba(0,255,204,0.14); border:1px solid #00ffcc; color:#00ffcc; font-size:8px; font-weight:800; padding:4px 7px; cursor:pointer; border-radius:3px;">
+                                        🎧 USE TRACK NOW PLAYING
+                                    </button>
+                                    <button type="button" class="btn-mini" id="btn-scene-trig-use-shazam" style="background:rgba(0,136,255,0.14); border:1px solid #0088ff; color:#00bbff; font-size:8px; font-weight:800; padding:4px 7px; cursor:pointer; border-radius:3px;">
+                                        🔍 USE LAST SHAZAM MATCH
+                                    </button>
+                                </div>
+                                <div style="display:flex; gap:5px; align-items:center;">
+                                    <input type="text" id="input-scene-trig-track-title" placeholder="Or type Track Title..." class="hud-input" style="flex:1.2; font-size:8.5px; padding:3px 6px;">
+                                    <input type="text" id="input-scene-trig-track-artist" placeholder="Artist..." class="hud-input" style="flex:0.8; font-size:8.5px; padding:3px 6px;">
+                                    <button type="button" class="btn-mini" id="btn-scene-trig-save-manual" style="font-size:8px; font-weight:800; padding:3px 7px; border-radius:3px; cursor:pointer;">SET</button>
+                                </div>
+                            </div>
+
+                            <div id="scene-trig-conflict-alert" style="display:none; font-size:7.5px; color:#ffaa00; background:rgba(255,170,0,0.12); border:1px solid rgba(255,170,0,0.35); border-radius:4px; padding:4px 7px; margin-top:4px;">
+                                ⚠️ <strong>Reassignment Note:</strong> Track was previously assigned to <span id="scene-trig-conflict-target"></span>. It has been moved to this scene.
+                            </div>
+                        </div>
+
+                        <!-- Mode 2: BPM Range Box -->
+                        <div id="scene-trig-box-bpm" class="scene-trig-subbox" style="display:none; background:#0e1017; border:1px solid #282c3c; border-radius:5px; padding:8px 10px;">
+                            <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:6px;">
+                                <span style="font-size:8px; color:#9aa0b2;">Switch to this scene when playing BPM is within range:</span>
+                                <span class="scene-cog-val-badge" id="scene-trig-bpm-range-badge">124 – 130 BPM</span>
+                            </div>
+                            <div style="display:flex; align-items:center; gap:8px;">
+                                <span style="font-size:7.5px; color:#8c909e;">MIN BPM:</span>
+                                <input type="number" id="input-scene-trig-bpm-min" value="124" min="60" max="200" class="hud-input" style="width:55px; font-size:8.5px; padding:2px 4px; text-align:center;">
+                                <span style="font-size:7.5px; color:#8c909e;">MAX BPM:</span>
+                                <input type="number" id="input-scene-trig-bpm-max" value="130" min="60" max="200" class="hud-input" style="width:55px; font-size:8.5px; padding:2px 4px; text-align:center;">
+                                <button type="button" class="btn-mini" id="btn-scene-trig-save-bpm" style="font-size:8px; font-weight:800; padding:3px 7px; cursor:pointer;">SET RANGE</button>
+                            </div>
+                        </div>
+
+                        <!-- Mode 3: Drop Energy Box -->
+                        <div id="scene-trig-box-drop" class="scene-trig-subbox" style="display:none; background:#0e1017; border:1px solid #282c3c; border-radius:5px; padding:8px 10px;">
+                            <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:6px;">
+                                <span style="font-size:8px; color:#9aa0b2;">Switch to this scene when energy/transient drop surge exceeds:</span>
+                                <span class="scene-cog-val-badge" id="scene-trig-drop-badge">0.85 (High Energy Drop)</span>
+                            </div>
+                            <div class="scene-cog-slider-wrap">
+                                <span class="scene-cog-bound">0.50</span>
+                                <input type="range" id="slider-scene-trig-drop" min="0.5" max="1.0" step="0.05" value="0.85">
+                                <span class="scene-cog-bound">1.00</span>
+                            </div>
+                        </div>
+                    </div>
                 </div>
 
                 <div class="scene-cog-footer">
@@ -421,6 +556,7 @@ export function initSceneConfigCogController({
                 const label = document.getElementById('scene-cog-gain-val');
                 if (label) label.textContent = `${val.toFixed(1)}x`;
                 renderSnapshotSummary(activeConfigSceneId);
+        renderTriggerState(activeConfigSceneId);
                 refreshAllSceneCardBadges();
                 updateActiveSceneBanner();
             });
@@ -438,6 +574,7 @@ export function initSceneConfigCogController({
                 const label = document.getElementById('scene-cog-sens-val');
                 if (label) label.textContent = `${val.toFixed(1)}x`;
                 renderSnapshotSummary(activeConfigSceneId);
+        renderTriggerState(activeConfigSceneId);
                 refreshAllSceneCardBadges();
                 updateActiveSceneBanner();
             });
@@ -455,6 +592,7 @@ export function initSceneConfigCogController({
                 const label = document.getElementById('scene-cog-bloom-val');
                 if (label) label.textContent = `${val.toFixed(2)}x`;
                 renderSnapshotSummary(activeConfigSceneId);
+        renderTriggerState(activeConfigSceneId);
                 refreshAllSceneCardBadges();
                 updateActiveSceneBanner();
             });
@@ -485,6 +623,187 @@ export function initSceneConfigCogController({
             gotoLightingBtn.addEventListener('click', () => {
                 closeSceneConfigModal();
                 if (typeof switchTab === 'function') switchTab('lighting');
+            });
+        }
+
+        // =====================================================================
+        // SECTION 4: 🎯 SCENE AUTO-SWITCH TRIGGER EVENT HANDLERS
+        // =====================================================================
+        const trigToggleBtn = document.getElementById('btn-scene-trigger-toggle');
+        const trigModeBtns = document.querySelectorAll('#scene-cog-modal [data-trigmode]');
+        const useNowPlayingBtn = document.getElementById('btn-scene-trig-use-nowplaying');
+        const useShazamBtn = document.getElementById('btn-scene-trig-use-shazam');
+        const saveManualBtn = document.getElementById('btn-scene-trig-save-manual');
+        const removeTrackBtn = document.getElementById('btn-scene-trig-remove-track');
+        const matchFuzzyBtn = document.getElementById('btn-scene-trig-match-fuzzy');
+        const matchExactBtn = document.getElementById('btn-scene-trig-match-exact');
+        const saveBpmBtn = document.getElementById('btn-scene-trig-save-bpm');
+        const dropSlider = document.getElementById('slider-scene-trig-drop');
+
+        if (trigToggleBtn) {
+            trigToggleBtn.addEventListener('click', () => {
+                const key = `scene_${activeConfigSceneId}`;
+                const cfg = sceneTriggersService.getTrigger(key);
+                const nextState = !cfg.enabled;
+                sceneTriggersService.setTriggerEnabled(key, nextState);
+                renderTriggerState(activeConfigSceneId);
+                refreshAllSceneCardBadges();
+                updateActiveSceneBanner();
+                if (typeof showToast === 'function') {
+                    showToast(nextState ? `🎯 Auto-Trigger Armed for Scene ${activeConfigSceneId + 1}` : `○ Auto-Trigger Disarmed`);
+                }
+            });
+        }
+
+        trigModeBtns.forEach(btn => {
+            btn.addEventListener('click', () => {
+                const mode = btn.getAttribute('data-trigmode');
+                const key = `scene_${activeConfigSceneId}`;
+                sceneTriggersService.setTriggerMode(key, mode);
+                renderTriggerState(activeConfigSceneId);
+                refreshAllSceneCardBadges();
+            });
+        });
+
+        if (useNowPlayingBtn) {
+            useNowPlayingBtn.addEventListener('click', () => {
+                const trk = (typeof window.getCurrentOnAirTrack === 'function') ? window.getCurrentOnAirTrack() : null;
+                if (!trk || !trk.title) {
+                    if (typeof showToast === 'function') {
+                        showToast('⚠️ No active on-air track detected on decks. Load/play a track or type manually.');
+                    }
+                    return;
+                }
+                const key = `scene_${activeConfigSceneId}`;
+                const meta = getSceneMeta(activeConfigSceneId);
+                const res = sceneTriggersService.assignTrack(key, {
+                    title: trk.title,
+                    artist: trk.artist || '',
+                    source: 'deck',
+                    targetName: `Scene ${String(activeConfigSceneId + 1).padStart(2, '0')}: ${meta.name}`
+                });
+                renderTriggerState(activeConfigSceneId);
+                refreshAllSceneCardBadges();
+                updateActiveSceneBanner();
+                if (typeof showToast === 'function') {
+                    const notice = res.unassignedFrom ? ` (Transferred from ${res.unassignedFrom})` : '';
+                    showToast(`🎯 Assigned "${trk.title}" to Scene ${activeConfigSceneId + 1}${notice}!`);
+                }
+            });
+        }
+
+        if (useShazamBtn) {
+            useShazamBtn.addEventListener('click', () => {
+                const trk = (typeof window.getLastShazamTrack === 'function') ? window.getLastShazamTrack() : null;
+                if (!trk || !trk.title) {
+                    if (typeof showToast === 'function') {
+                        showToast('⚠️ No recent Shazam match found. Click [🔍 SHAZAM] on the console first.');
+                    }
+                    return;
+                }
+                const key = `scene_${activeConfigSceneId}`;
+                const meta = getSceneMeta(activeConfigSceneId);
+                const res = sceneTriggersService.assignTrack(key, {
+                    title: trk.title,
+                    artist: trk.artist || '',
+                    source: 'shazam',
+                    targetName: `Scene ${String(activeConfigSceneId + 1).padStart(2, '0')}: ${meta.name}`
+                });
+                renderTriggerState(activeConfigSceneId);
+                refreshAllSceneCardBadges();
+                updateActiveSceneBanner();
+                if (typeof showToast === 'function') {
+                    const notice = res.unassignedFrom ? ` (Transferred from ${res.unassignedFrom})` : '';
+                    showToast(`🎯 Assigned Shazam track "${trk.title}" to Scene ${activeConfigSceneId + 1}${notice}!`);
+                }
+            });
+        }
+
+        if (saveManualBtn) {
+            saveManualBtn.addEventListener('click', () => {
+                const inTitle = document.getElementById('input-scene-trig-track-title');
+                const inArtist = document.getElementById('input-scene-trig-track-artist');
+                const titleVal = inTitle?.value?.trim();
+                const artistVal = inArtist?.value?.trim() || '';
+                if (!titleVal) {
+                    if (typeof showToast === 'function') showToast('⚠️ Please enter a track title');
+                    return;
+                }
+                const key = `scene_${activeConfigSceneId}`;
+                const meta = getSceneMeta(activeConfigSceneId);
+                const res = sceneTriggersService.assignTrack(key, {
+                    title: titleVal,
+                    artist: artistVal,
+                    source: 'manual',
+                    targetName: `Scene ${String(activeConfigSceneId + 1).padStart(2, '0')}: ${meta.name}`
+                });
+                renderTriggerState(activeConfigSceneId);
+                refreshAllSceneCardBadges();
+                updateActiveSceneBanner();
+                if (typeof showToast === 'function') {
+                    const notice = res.unassignedFrom ? ` (Transferred from ${res.unassignedFrom})` : '';
+                    showToast(`🎯 Assigned "${titleVal}" to Scene ${activeConfigSceneId + 1}${notice}!`);
+                }
+            });
+        }
+
+        if (removeTrackBtn) {
+            removeTrackBtn.addEventListener('click', () => {
+                const key = `scene_${activeConfigSceneId}`;
+                sceneTriggersService.removeTrack(key);
+                renderTriggerState(activeConfigSceneId);
+                refreshAllSceneCardBadges();
+                updateActiveSceneBanner();
+                if (typeof showToast === 'function') {
+                    showToast(`✕ Removed track trigger from Scene ${activeConfigSceneId + 1}`);
+                }
+            });
+        }
+
+        if (matchFuzzyBtn) {
+            matchFuzzyBtn.addEventListener('click', () => {
+                const key = `scene_${activeConfigSceneId}`;
+                const cfg = sceneTriggersService.getTrigger(key);
+                cfg.track.matchMode = 'fuzzy';
+                sceneTriggersService.saveToStorage();
+                renderTriggerState(activeConfigSceneId);
+            });
+        }
+
+        if (matchExactBtn) {
+            matchExactBtn.addEventListener('click', () => {
+                const key = `scene_${activeConfigSceneId}`;
+                const cfg = sceneTriggersService.getTrigger(key);
+                cfg.track.matchMode = 'exact';
+                sceneTriggersService.saveToStorage();
+                renderTriggerState(activeConfigSceneId);
+            });
+        }
+
+        if (saveBpmBtn) {
+            saveBpmBtn.addEventListener('click', () => {
+                const minIn = document.getElementById('input-scene-trig-bpm-min');
+                const maxIn = document.getElementById('input-scene-trig-bpm-max');
+                const minVal = parseFloat(minIn?.value) || 124;
+                const maxVal = parseFloat(maxIn?.value) || 130;
+                const key = `scene_${activeConfigSceneId}`;
+                sceneTriggersService.updateBpmConfig(key, minVal, maxVal);
+                renderTriggerState(activeConfigSceneId);
+                refreshAllSceneCardBadges();
+                if (typeof showToast === 'function') {
+                    showToast(`⚡ Set BPM trigger: ${minVal}–${maxVal} BPM`);
+                }
+            });
+        }
+
+        if (dropSlider) {
+            dropSlider.addEventListener('input', (e) => {
+                const val = parseFloat(e.target.value) || 0.85;
+                const key = `scene_${activeConfigSceneId}`;
+                sceneTriggersService.updateDropConfig(key, val);
+                const badge = document.getElementById('scene-trig-drop-badge');
+                if (badge) badge.textContent = `${val.toFixed(2)} (High Energy Drop)`;
+                refreshAllSceneCardBadges();
             });
         }
     }
@@ -687,6 +1006,75 @@ export function initSceneConfigCogController({
         `;
     }
 
+    function renderTriggerState(sceneId) {
+        const key = `scene_${sceneId}`;
+        const cfg = sceneTriggersService.getTrigger(key);
+
+        const trigToggleBtn = document.getElementById('btn-scene-trigger-toggle');
+        const trigStatusBadge = document.getElementById('scene-trigger-status-badge');
+        if (trigToggleBtn) {
+            trigToggleBtn.textContent = cfg.enabled ? 'TRIGGER: ON (ARMED)' : 'TRIGGER: OFF (DEFAULT)';
+            trigToggleBtn.style.background = cfg.enabled ? 'rgba(0, 255, 204, 0.2)' : 'rgba(255, 255, 255, 0.08)';
+            trigToggleBtn.style.borderColor = cfg.enabled ? '#00ffcc' : 'rgba(255, 255, 255, 0.25)';
+            trigToggleBtn.style.color = cfg.enabled ? '#00ffcc' : '#d8dbe4';
+        }
+        if (trigStatusBadge) {
+            trigStatusBadge.textContent = cfg.enabled ? '● ARMED' : 'DISARMED';
+            trigStatusBadge.className = 'scene-cog-val-badge ' + (cfg.enabled ? 'custom' : '');
+            trigStatusBadge.style.color = cfg.enabled ? '#00ffcc' : '#8c909e';
+            trigStatusBadge.style.borderColor = cfg.enabled ? 'rgba(0, 255, 204, 0.5)' : '';
+        }
+
+        // Highlight selected trigger mode button (Only 1 active)
+        const trigModeBtns = document.querySelectorAll('#scene-cog-modal [data-trigmode]');
+        trigModeBtns.forEach(btn => {
+            btn.classList.toggle('active', btn.getAttribute('data-trigmode') === (cfg.mode || 'track'));
+        });
+
+        // Toggle sub-boxes
+        const boxTrack = document.getElementById('scene-trig-box-track');
+        const boxBpm = document.getElementById('scene-trig-box-bpm');
+        const boxDrop = document.getElementById('scene-trig-box-drop');
+        if (boxTrack) boxTrack.style.display = (cfg.mode === 'track') ? 'block' : 'none';
+        if (boxBpm) boxBpm.style.display = (cfg.mode === 'bpm') ? 'block' : 'none';
+        if (boxDrop) boxDrop.style.display = (cfg.mode === 'drop') ? 'block' : 'none';
+
+        // Track Box State
+        const assignedCard = document.getElementById('scene-trig-track-assigned-card');
+        const unassignedCard = document.getElementById('scene-trig-track-unassigned-card');
+        const trackTitleEl = document.getElementById('scene-trig-track-title');
+        const trackArtistEl = document.getElementById('scene-trig-track-artist');
+        const sourceTag = document.getElementById('scene-trig-track-source-tag');
+        const matchFuzzyBtn = document.getElementById('btn-scene-trig-match-fuzzy');
+        const matchExactBtn = document.getElementById('btn-scene-trig-match-exact');
+
+        const hasTrack = Boolean(cfg.track && cfg.track.title);
+        if (assignedCard) assignedCard.style.display = hasTrack ? 'block' : 'none';
+        if (unassignedCard) unassignedCard.style.display = hasTrack ? 'none' : 'block';
+
+        if (hasTrack) {
+            if (trackTitleEl) trackTitleEl.textContent = cfg.track.title;
+            if (trackArtistEl) trackArtistEl.textContent = cfg.track.artist ? `by ${cfg.track.artist}` : 'Unknown Artist';
+            if (sourceTag) sourceTag.textContent = (cfg.track.source || 'DECK').toUpperCase();
+            if (matchFuzzyBtn) matchFuzzyBtn.classList.toggle('active', cfg.track.matchMode !== 'exact');
+            if (matchExactBtn) matchExactBtn.classList.toggle('active', cfg.track.matchMode === 'exact');
+        }
+
+        // BPM Box State
+        const bpmMinIn = document.getElementById('input-scene-trig-bpm-min');
+        const bpmMaxIn = document.getElementById('input-scene-trig-bpm-max');
+        const bpmBadge = document.getElementById('scene-trig-bpm-range-badge');
+        if (bpmMinIn) bpmMinIn.value = String(cfg.bpm?.min || 124);
+        if (bpmMaxIn) bpmMaxIn.value = String(cfg.bpm?.max || 130);
+        if (bpmBadge) bpmBadge.textContent = `${cfg.bpm?.min || 124} – ${cfg.bpm?.max || 130} BPM`;
+
+        // Drop Box State
+        const dropSlider = document.getElementById('slider-scene-trig-drop');
+        const dropBadge = document.getElementById('scene-trig-drop-badge');
+        if (dropSlider) dropSlider.value = String(cfg.drop?.minEnergy || 0.85);
+        if (dropBadge) dropBadge.textContent = `${Number(cfg.drop?.minEnergy || 0.85).toFixed(2)} (High Energy Drop)`;
+    }
+
     function renderModalState(sceneId) {
         ensureModalDOM();
         activeConfigSceneId = Number(sceneId) || 0;
@@ -776,6 +1164,7 @@ export function initSceneConfigCogController({
         if (bText) bText.textContent = `${Number(bloomVal).toFixed(2)}x`;
 
         renderSnapshotSummary(activeConfigSceneId);
+        renderTriggerState(activeConfigSceneId);
     }
 
     function openSceneConfigModal(sceneId) {

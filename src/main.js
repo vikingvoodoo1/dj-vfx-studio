@@ -8,6 +8,7 @@ import { initSceneCardThumbnails } from './ui/scene-thumbnails.js';
 import { initSceneConfigCogController, exportFullStudioBackup, importFullStudioBackup } from './ui/scene-config-cog.js';
 import { initVideoConfigCogController, ensureVideoConfig, isVideoConfigured } from './ui/video-config-cog.js';
 import { sessionTracker } from './services/session-tracker.js';
+import { sceneTriggersService } from './services/scene-triggers.js';
 
 // DJ VFX Studio Build Metadata
 const BUILD_VERSION = 'v2.8.5';
@@ -361,6 +362,7 @@ async function init() {
     const btnDeckShazamDiscard = document.getElementById('btn-deck-shazam-discard');
 
     let stagedShazamTrack = null;
+    let _lastAcceptedShazamTrack = null;
     let isShazaming = false;
     let shazamCountdownTimer = null;
     let shazamStatusDismissTimer = null;
@@ -1616,6 +1618,15 @@ async function init() {
 
         showTrackBanner(currentTrack, { force: true, immediate: true, fromShazamAcceptance: true, duration: trackDurationSec });
         showToast(`✓ Track Accepted: ${currentTrack.artist} - ${currentTrack.title}`);
+        _lastAcceptedShazamTrack = { ...currentTrack };
+
+        if (currentTrack.title && typeof sceneTriggersService?.evaluateTrackPlay === 'function') {
+            sceneTriggersService.evaluateTrackPlay(currentTrack, {
+                selectFX,
+                playVideoItem: window.playVideoByBankAndIndex,
+                showToast
+            });
+        }
 
         broadcastSync({
             type: 'track',
@@ -1884,6 +1895,7 @@ async function init() {
                     coverart: data.match.coverart || '',
                     album: data.match.album || ''
                 };
+                _lastAcceptedShazamTrack = { ...stagedShazamTrack };
 
                 if (shazamMatchTitle) shazamMatchTitle.textContent = stagedShazamTrack.title;
                 if (shazamMatchArtist) shazamMatchArtist.textContent = stagedShazamTrack.artist;
@@ -4941,6 +4953,7 @@ async function init() {
             vids.forEach((vid, idx) => {
                 const vCfg = ensureVideoConfig(vid);
                 const isCustomVid = isVideoConfigured(vid);
+                const isTrigArmed = Boolean(sceneTriggersService?.isTriggerArmed?.(`video_${activeBankIndex}_${idx}`));
                 const card = document.createElement('div');
                 card.className = `video-card-item ${vid.included ? '' : 'excluded'} ${idx === currentVideoIndex ? 'active-on-air' : ''} ${isCustomVid ? 'video-customized' : ''}`;
                 card.dataset.index = idx;
@@ -4969,6 +4982,7 @@ async function init() {
                                 <span>Mix</span>
                             </label>
                             <div style="display:flex; align-items:center; gap:4px;">
+                                <span class="video-card-trigger-badge ${isTrigArmed ? 'visible' : ''}" data-vbank="${activeBankIndex}" data-vidx="${idx}" onclick="event.stopPropagation(); if(window.openVideoConfigModalByIndex) window.openVideoConfigModalByIndex(${activeBankIndex}, ${idx});" title="Auto-Trigger Armed">🎯</span>
                                 <button type="button" class="video-card-cog-btn ${isCustomVid ? 'customized' : ''}" data-vbank="${activeBankIndex}" data-vidx="${idx}" onclick="event.stopPropagation(); if(window.openVideoConfigModalByIndex) window.openVideoConfigModalByIndex(${activeBankIndex}, ${idx});" title="Configure Video Settings (Play Time, Loop ON/OFF, Speed & Logo/Lighting Memory)">⚙️</button>
                                 <button type="button" class="video-btn-play-now" title="Cue and play this video immediately">▶ CUE</button>
                             </div>
@@ -7683,6 +7697,52 @@ async function init() {
         showToast
     });
 
+    // Expose helpers for Scene & Video Auto-Switch Trigger Controllers
+    window.getCurrentOnAirTrack = function() {
+        let title = '';
+        let artist = '';
+        let deck = 1;
+        let bpm = 126;
+
+        if (vfx && typeof vfx.getPrimaryDeck === 'function') {
+            deck = vfx.getPrimaryDeck() || 1;
+        }
+        let deckInfo = (vfx && typeof vfx.getDeckData === 'function') ? vfx.getDeckData(deck) : null;
+        if (!deckInfo && cachedDeckWaveforms && typeof cachedDeckWaveforms.get === 'function') {
+            deckInfo = cachedDeckWaveforms.get(deck);
+        }
+        if (deckInfo && deckInfo.title && deckInfo.title !== '—' && deckInfo.title !== 'No Track Loaded') {
+            title = deckInfo.title;
+            artist = deckInfo.artist || '';
+            bpm = Number(deckInfo.bpm) || 126;
+        } else {
+            const hTitle = document.getElementById('track-title')?.textContent?.trim();
+            const hArtist = document.getElementById('track-artist')?.textContent?.trim();
+            if (hTitle && hTitle !== 'STANDBY' && hTitle !== '—' && hTitle !== 'NO TRACK LOADED') {
+                title = hTitle;
+                artist = hArtist ? hArtist.split(' • ')[0] : '';
+            }
+        }
+        if (!title) return null;
+        return { title, artist, deck, bpm };
+    };
+
+    window.getLastShazamTrack = function() {
+        return stagedShazamTrack || _lastAcceptedShazamTrack || null;
+    };
+
+    window.playVideoByBankAndIndex = function(bIdx, vIdx) {
+        if (bIdx !== undefined && bIdx !== null && bIdx !== activeBankIndex && banks[bIdx]) {
+            switchVideoBank(bIdx);
+        }
+        if (typeof playVideoItem === 'function') {
+            playVideoItem(vIdx);
+        }
+        if (vfx && typeof vfx.getCurrentFX === 'function' && vfx.getCurrentFX() !== 22) {
+            selectFX(22);
+        }
+    };
+
     function updateMatrixUI() {
         if (!matrixCardsContainer) {
             matrixCardsContainer = document.getElementById('matrix-cards-container');
@@ -10363,6 +10423,14 @@ async function init() {
                 if (deckCards[dIdx] && deckCards[dIdx].bpm) {
                     deckCards[dIdx].bpm.textContent = Number(bpm).toFixed(1);
                 }
+
+                if (typeof sceneTriggersService?.evaluateBpm === 'function') {
+                    sceneTriggersService.evaluateBpm(bpm, (vfx && typeof vfx.getCurrentFX === 'function') ? vfx.getCurrentFX() : 0, {
+                        selectFX,
+                        playVideoItem: window.playVideoByBankAndIndex,
+                        showToast
+                    });
+                }
             }
         },
         onBeat: (deck, beatCount, packet = {}) => {
@@ -10435,6 +10503,14 @@ async function init() {
                     data.duration,
                     { album: data.album, genre: data.genre, samples: data.samples }
                 );
+            }
+
+            if (data.title && typeof sceneTriggersService?.evaluateTrackPlay === 'function') {
+                sceneTriggersService.evaluateTrackPlay(data, {
+                    selectFX,
+                    playVideoItem: window.playVideoByBankAndIndex,
+                    showToast
+                });
             }
 
             if (data.title && (!data.artworkUrl && !data.coverart)) {
@@ -10518,6 +10594,14 @@ async function init() {
                     trackData.duration,
                     { album: trackData.album, genre: trackData.genre, samples: trackData.samples }
                 );
+            }
+
+            if (trackData.title && typeof sceneTriggersService?.evaluateTrackPlay === 'function') {
+                sceneTriggersService.evaluateTrackPlay(trackData, {
+                    selectFX,
+                    playVideoItem: window.playVideoByBankAndIndex,
+                    showToast
+                });
             }
 
             if (trackData.title && (!trackData.artworkUrl && !trackData.coverart)) {
