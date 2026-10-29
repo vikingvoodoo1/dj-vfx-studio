@@ -93,3 +93,4 @@ export function onDjProfileChange(callback) {
     window.addEventListener('dj-profile-changed', handler);
     return () => window.removeEventListener('dj-profile-changed', handler);
 }
+

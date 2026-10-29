@@ -421,6 +421,32 @@ export function initSceneCardThumbnails() {
                     ctx.fillText('PLAY ►', 6, 12);
                     break;
                 }
+                case 23: {
+                    // 📼 Retro VHS Text: Animated 3-line CRT typography & tracking wave
+                    ctx.fillStyle = '#10081c';
+                    ctx.fillRect(0, 0, w, h);
+                    // Scanlines
+                    ctx.fillStyle = 'rgba(0, 0, 0, 0.45)';
+                    for (let y = 0; y < h; y += 2) {
+                        ctx.fillRect(0, y, w, 1);
+                    }
+                    // Animated tracking bar
+                    const trackY = (t * 22) % h;
+                    ctx.fillStyle = 'rgba(0, 255, 204, 0.5)';
+                    ctx.fillRect(0, trackY, w, 2.5);
+                    // VCR Timecode & Stamp
+                    ctx.fillStyle = '#ff007f';
+                    ctx.font = '7px monospace';
+                    ctx.fillText('REC ● 00:24', 6, 12);
+                    // Glowing Retro Text
+                    ctx.fillStyle = '#ffffff';
+                    ctx.font = 'bold 9px sans-serif';
+                    ctx.textAlign = 'center';
+                    const phrases = ['JKMCLAREN', 'IN THE MIX', 'RETRO VHS'];
+                    const phrase = phrases[Math.floor((t * 0.8) % phrases.length)];
+                    ctx.fillText(phrase, w / 2, h / 2 + 3);
+                    break;
+                }
                 case 12: {
                     // 🚀 Warp Starfield: Stars accelerating from center
                     const cx = w / 2, cy = h / 2;

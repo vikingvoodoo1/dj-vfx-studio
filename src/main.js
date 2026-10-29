@@ -11465,7 +11465,8 @@ async function init() {
         'p': 19, 'P': 19,
         '[': 20,
         ']': 21,
-        'v': 22, 'V': 22
+        'v': 22, 'V': 22,
+        '\\': 23
     };
 
     window.addEventListener('keydown', (e) => {
