@@ -2558,6 +2558,10 @@
                         <span class="tab-led"></span>
                         <span>📊 SESSION METRICS</span>
                     </button>
+                    <button class="setup-nav-tab" id="subtab-btn-profile" data-setuptab="profile" title="DJ Stage Identity, Socials &amp; Registration">
+                        <span class="tab-led"></span>
+                        <span>🎧 DJ PROFILE</span>
+                    </button>
                 </div>
 
                 <!-- SUB-DRAWER 0A: MASTER CONTROLLER CONSOLE -->
@@ -2870,6 +2874,77 @@
                             <div style="padding:16px; text-align:center; color:#6c7080; font-size:9px; font-style:italic;">
                                 No tracks logged yet. Click [⏺ REC] above or on the top notch to record your DJ set.
                             </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- SUB-DRAWER 5: DJ PROFILE & REGISTRATION -->
+                <div id="setup-content-profile" class="setup-subcontent" style="display:none;">
+                    <div style="background: linear-gradient(135deg, rgba(0, 255, 204, 0.08) 0%, rgba(20, 22, 30, 0.95) 100%); border: 1px solid rgba(0, 255, 204, 0.35); border-radius: 6px; padding: 12px 14px; box-shadow: 0 4px 12px rgba(0,0,0,0.4); display: flex; flex-direction: column; gap: 10px;">
+                        <div style="display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid rgba(255,255,255,0.08); padding-bottom: 8px;">
+                            <div style="display: flex; align-items: center; gap: 8px;">
+                                <span style="font-size: 16px;">🎧</span>
+                                <div>
+                                    <div style="font-size: 11px; font-weight: 800; color: #ffffff; letter-spacing: 0.5px;">DJ IDENTITY &amp; REGISTRATION</div>
+                                    <div style="font-size: 8px; color: #00ffcc;">Official stage identity, branding watermark and live integration details</div>
+                                </div>
+                            </div>
+                            <span class="hud-badge" style="border-color: #00ffcc; color: #00ffcc; font-size: 7.5px;">REGISTERED DJ</span>
+                        </div>
+
+                        <!-- Live Profile Card Preview -->
+                        <div style="background: rgba(0,0,0,0.4); border: 1px solid rgba(0,255,204,0.25); border-radius: 6px; padding: 10px 12px; display: flex; align-items: center; justify-content: space-between;">
+                            <div>
+                                <div id="preview-dj-name" style="font-size: 14px; font-weight: 900; color: #ffffff; letter-spacing: 1px; text-transform: uppercase; text-shadow: 0 0 10px rgba(0,255,204,0.5);">JKMCLAREN</div>
+                                <div id="preview-dj-tagline" style="font-size: 8.5px; color: #a0aec0; margin-top: 2px;">LIVE IN THE MIX</div>
+                            </div>
+                            <div style="display: flex; flex-direction: column; align-items: flex-end; gap: 3px;">
+                                <span id="preview-dj-instagram" style="font-size: 7.5px; color: #ff66aa; font-family: 'JetBrains Mono', monospace;">📸 @jkmclaren</span>
+                                <span id="preview-dj-soundcloud" style="font-size: 7.5px; color: #ff8833; font-family: 'JetBrains Mono', monospace;">☁️ jkmclaren</span>
+                            </div>
+                        </div>
+
+                        <!-- Inputs Grid -->
+                        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px;">
+                            <div style="display: flex; flex-direction: column; gap: 4px;">
+                                <label style="font-size: 8px; font-weight: 700; color: #8c909e; text-transform: uppercase;">DJ Stage Name (Primary)</label>
+                                <input type="text" id="input-dj-name" value="jkmclaren" placeholder="e.g. jkmclaren" style="font-size: 11px; font-weight: 800; padding: 6px 8px; background: rgba(0,0,0,0.35); border: 1px solid rgba(0,255,204,0.4); color: #00ffcc; border-radius: 4px; outline: none;" />
+                            </div>
+                            <div style="display: flex; flex-direction: column; gap: 4px;">
+                                <label style="font-size: 8px; font-weight: 700; color: #8c909e; text-transform: uppercase;">Tagline / Slogan</label>
+                                <input type="text" id="input-dj-tagline" value="Live In The Mix" placeholder="e.g. Live In The Mix" style="font-size: 11px; font-weight: 700; padding: 6px 8px; background: rgba(0,0,0,0.35); border: 1px solid rgba(255,255,255,0.15); color: #ffffff; border-radius: 4px; outline: none;" />
+                            </div>
+                        </div>
+
+                        <!-- Social Handles Grid -->
+                        <div style="display: flex; flex-direction: column; gap: 6px; background: rgba(0,0,0,0.25); border: 1px solid rgba(255,255,255,0.06); border-radius: 6px; padding: 8px 10px;">
+                            <div style="font-size: 8px; font-weight: 800; color: #8c909e; text-transform: uppercase;">Socials &amp; External Integrations</div>
+                            <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 6px;">
+                                <div style="display: flex; flex-direction: column; gap: 3px;">
+                                    <label style="font-size: 7.5px; color: #a0aec0;">Instagram</label>
+                                    <input type="text" id="input-dj-instagram" value="@jkmclaren" placeholder="@yourhandle" style="font-size: 9px; padding: 5px 6px; background: rgba(0,0,0,0.35); border: 1px solid rgba(255,255,255,0.1); color: #fff; border-radius: 3px;" />
+                                </div>
+                                <div style="display: flex; flex-direction: column; gap: 3px;">
+                                    <label style="font-size: 7.5px; color: #a0aec0;">SoundCloud</label>
+                                    <input type="text" id="input-dj-soundcloud" value="jkmclaren" placeholder="soundcloud-user" style="font-size: 9px; padding: 5px 6px; background: rgba(0,0,0,0.35); border: 1px solid rgba(255,255,255,0.1); color: #fff; border-radius: 3px;" />
+                                </div>
+                                <div style="display: flex; flex-direction: column; gap: 3px;">
+                                    <label style="font-size: 7.5px; color: #a0aec0;">Mixcloud / Radio</label>
+                                    <input type="text" id="input-dj-mixcloud" placeholder="mixcloud-user" style="font-size: 9px; padding: 5px 6px; background: rgba(0,0,0,0.35); border: 1px solid rgba(255,255,255,0.1); color: #fff; border-radius: 3px;" />
+                                </div>
+                                <div style="display: flex; flex-direction: column; gap: 3px;">
+                                    <label style="font-size: 7.5px; color: #a0aec0;">Website / Linktree</label>
+                                    <input type="text" id="input-dj-website" value="https://jkmclaren.com" placeholder="https://..." style="font-size: 9px; padding: 5px 6px; background: rgba(0,0,0,0.35); border: 1px solid rgba(255,255,255,0.1); color: #fff; border-radius: 3px;" />
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Save & Actions -->
+                        <div style="display: flex; justify-content: flex-end; align-items: center; gap: 6px;">
+                            <span id="dj-profile-save-status" style="font-size: 8px; color: #00ffcc; font-weight: 700; display: none;">✅ Auto-Saved to Studio Identity</span>
+                            <button type="button" class="btn-mini" id="btn-save-dj-profile" style="font-size: 9.5px; font-weight: 800; padding: 6px 14px; background: linear-gradient(180deg, #00ffcc 0%, #009977 100%); border: 1px solid #00ffcc; color: #000; border-radius: 4px; cursor: pointer;">
+                                💾 SAVE IDENTITY
+                            </button>
                         </div>
                     </div>
                 </div>

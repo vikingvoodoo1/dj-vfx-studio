@@ -94,6 +94,7 @@ import {
     getPiratesCandleFlicker,
     renderDJDeckHUD
 } from './vfx/deck-hud-renderer.js';
+import { createRetroVhsTextScene } from './vfx/retro-vhs-text.js';
 
 export function createVFXScene(container) {
     const roundStarTex = createRoundStarTexture();
@@ -6897,6 +6898,7 @@ export function createVFXScene(container) {
         applyLogoPlacement();
         applyStationLogoPlacement();
         updateVideoScreenScale();
+        if (retroVhsTextScene) retroVhsTextScene.onResize();
     }
     window.addEventListener('resize', onResize);
 
@@ -6928,6 +6930,10 @@ export function createVFXScene(container) {
     let streamSmoothTreble = 0.0;
     let streamFlowProgress = 0.0;
     let streamCurveTime = 0.0;
+
+    // FX 23: 📼 RETRO VHS TEXT (SCENE 24 — 3-LINE ROTATING CRT GLITCH TYPOGRAPHY)
+    const gRetroVhsText = createFXGroup();
+    const retroVhsTextScene = createRetroVhsTextScene(gRetroVhsText, { camera });
 
     // Per-scene effect speed multipliers (1.0 = normal speed; Scene 04/FX 3 is deck-locked at 1.0)
     const sceneSpeedMultipliers = new Float32Array(32).fill(1.0);
@@ -10470,6 +10476,15 @@ export function createVFXScene(container) {
                 renderer.toneMapping = THREE.ACESFilmicToneMapping;
                 composer.render();
             }
+        } else if (currentFXIndex === 23) {
+            retroVhsTextScene.update(delta, elapsedTime, audio, currentBPM);
+            if (directVideoOverlay) directVideoOverlay.style.display = 'none';
+            nightclubPass.uniforms.uVignette.value = 1.0;
+            nightclubPass.enabled = true;
+            bloomPass.enabled = true;
+            renderer.setClearColor(0x000000, 1.0);
+            renderer.toneMapping = THREE.ACESFilmicToneMapping;
+            composer.render();
         } else {
             if (directVideoOverlay) directVideoOverlay.style.display = 'none';
             nightclubPass.uniforms.uVignette.value = 1.0;
@@ -10489,6 +10504,7 @@ export function createVFXScene(container) {
         onResize,
         triggerResize: onResize,
         switchFX,
+        retroVhsTextScene,
         triggerBeatPulse,
         triggerManualFlash,
         setBPM,

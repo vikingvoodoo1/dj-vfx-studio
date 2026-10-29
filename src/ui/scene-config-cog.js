@@ -7,6 +7,7 @@
 import { SCENE_METADATA, DEFAULT_SCENE_PROFILE, REACTIVE_TAG_DEFINITIONS, SceneProfileManager } from '../scene-profiles.js';
 import { sceneTriggersService, parseAudioFileName } from '../services/scene-triggers.js';
 import { extractAudioFileMetadata, fetchExternalArtworkLookup } from '../services/audio-metadata.js';
+import { getDjProfile, getCleanTrackTitle } from '../services/dj-profile.js';
 
 export function initSceneConfigCogController({
     vfx,
@@ -304,6 +305,104 @@ export function initSceneConfigCogController({
                     <div class="scene-cog-card" id="scene-cog-clock-section" style="display:none;">
                         <div class="scene-cog-deck-lock-note">
                             ⏱️ <strong>Precision Clock & Bar Counter Scene:</strong> Timing is locked 1:1 to atomic clock seconds and live DJ deck bar counters.
+                        </div>
+                    </div>
+
+                    <!-- SECTION 1D: RETRO VHS TYPOGRAPHY & LIGHTING CONFIGURATION (SCENE 24) -->
+                    <div class="scene-cog-card" id="scene-cog-retrovhs-section" style="display:none; background: linear-gradient(135deg, rgba(255, 0, 127, 0.08) 0%, rgba(18, 20, 28, 0.95) 100%); border-color: rgba(255, 0, 127, 0.35);">
+                        <div class="scene-cog-card-header">
+                            <div>
+                                <div class="scene-cog-card-title">📼 RETRO VHS TYPOGRAPHY &amp; LIGHTING</div>
+                                <div class="scene-cog-card-desc">Configure 3-line rotating phrases, CRT glitch mode, phosphor tint &amp; arena godray colors</div>
+                            </div>
+                            <span class="scene-cog-val-badge" style="color:#ff007f; border-color:rgba(255,0,127,0.4);">SCENE 24 EXCLUSIVE</span>
+                        </div>
+
+                        <!-- 3-Line Rotating Typography Inputs -->
+                        <div style="display:flex; flex-direction:column; gap:8px; margin-top:8px;">
+                            <!-- Line 1: DJ Name -->
+                            <div style="display:flex; flex-direction:column; gap:3px;">
+                                <div style="display:flex; justify-content:space-between; align-items:center;">
+                                    <label style="font-size:8.5px; font-weight:800; color:#cfd6e6; text-transform:uppercase;">Line 1: DJ / Headline Name</label>
+                                    <button type="button" class="btn-mini" id="btn-vhs-use-djname" style="font-size:7.5px; padding:2px 6px; background:rgba(0,255,204,0.15); border:1px solid #00ffcc; color:#00ffcc; border-radius:3px; cursor:pointer;">🎧 USE REGISTERED DJ NAME</button>
+                                </div>
+                                <input type="text" id="input-vhs-line1" value="jkmclaren" placeholder="e.g. jkmclaren" style="font-size:10px; font-weight:700; padding:6px 8px; background:rgba(0,0,0,0.35); border:1px solid rgba(255,255,255,0.15); color:#ffffff; border-radius:4px; outline:none;" />
+                            </div>
+
+                            <!-- Line 2: Slogan / Phrase -->
+                            <div style="display:flex; flex-direction:column; gap:3px;">
+                                <label style="font-size:8.5px; font-weight:800; color:#cfd6e6; text-transform:uppercase;">Line 2: Slogan / Tagline</label>
+                                <input type="text" id="input-vhs-line2" value="LIVE IN THE MIX" placeholder="e.g. LIVE IN THE MIX" style="font-size:10px; font-weight:700; padding:6px 8px; background:rgba(0,0,0,0.35); border:1px solid rgba(255,255,255,0.15); color:#ffffff; border-radius:4px; outline:none;" />
+                            </div>
+
+                            <!-- Line 3: Custom or Track Now Playing -->
+                            <div style="display:flex; flex-direction:column; gap:4px; background:rgba(0,0,0,0.25); border:1px solid rgba(255,255,255,0.08); border-radius:5px; padding:8px 10px;">
+                                <div style="display:flex; justify-content:space-between; align-items:center;">
+                                    <label style="font-size:8.5px; font-weight:800; color:#00ffcc; text-transform:uppercase;">Line 3: Track Title / Phrase</label>
+                                    <label style="display:flex; align-items:center; gap:5px; font-size:8px; color:#ffdd55; cursor:pointer;">
+                                        <input type="checkbox" id="chk-vhs-use-tracktitle" checked style="accent-color:#00ffcc;" />
+                                        <span>Use Track Now Playing (Clean Title)</span>
+                                    </label>
+                                </div>
+                                <input type="text" id="input-vhs-line3" placeholder="Custom Line 3 phrase (used when track not playing or checkbox unchecked)" style="font-size:10px; font-weight:700; padding:6px 8px; background:rgba(0,0,0,0.35); border:1px solid rgba(255,255,255,0.15); color:#ffffff; border-radius:4px; outline:none;" />
+                                <div style="font-size:7.5px; color:#8c909e; font-style:italic;">
+                                    💡 When enabled, bracketed remix versions like "(extended Mix)" or "[Club Edit]" are automatically removed so only the clean title is displayed.
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Glitch Mode & Rotation Tempo Grid -->
+                        <div style="display:grid; grid-template-columns: 1fr 1fr; gap:8px; margin-top:8px;">
+                            <div style="display:flex; flex-direction:column; gap:3px;">
+                                <label style="font-size:8px; font-weight:800; color:#cfd6e6; text-transform:uppercase;">Selectable VHS Glitch Style</label>
+                                <select id="select-vhs-effect" class="hud-select" style="font-size:9px; padding:5px 6px; background:#12141c; border:1px solid rgba(255,255,255,0.15); color:#00ffcc; border-radius:4px;">
+                                    <option value="classic_crt" selected>📺 Classic CRT Scanlines &amp; RGB Split</option>
+                                    <option value="heavy_glitch">⚡ Heavy Glitch &amp; Degauss Spikes</option>
+                                    <option value="tape_tracking">📼 Tape Tracking Warp &amp; VCR Jitter</option>
+                                    <option value="neon_vaporwave">🌸 Neon Vaporwave Glow</option>
+                                </select>
+                            </div>
+                            <div style="display:flex; flex-direction:column; gap:3px;">
+                                <label style="font-size:8px; font-weight:800; color:#cfd6e6; text-transform:uppercase;">Phrase Rotation Interval</label>
+                                <select id="select-vhs-rotation-beats" class="hud-select" style="font-size:9px; padding:5px 6px; background:#12141c; border:1px solid rgba(255,255,255,0.15); color:#ffaa00; border-radius:4px;">
+                                    <option value="8">8 Beats (~4 Seconds)</option>
+                                    <option value="16" selected>16 Beats (Default ~8s)</option>
+                                    <option value="32">32 Beats (~16 Seconds)</option>
+                                </select>
+                            </div>
+                        </div>
+
+                        <!-- Color Customization: CRT Phosphor & Light Tint -->
+                        <div style="display:grid; grid-template-columns: 1fr 1fr; gap:8px; margin-top:8px; background:rgba(0,0,0,0.25); border:1px solid rgba(255,255,255,0.08); border-radius:5px; padding:8px 10px;">
+                            <!-- CRT Phosphor Color -->
+                            <div style="display:flex; flex-direction:column; gap:4px;">
+                                <div style="display:flex; justify-content:space-between; align-items:center;">
+                                    <label style="font-size:8px; font-weight:800; color:#cfd6e6; text-transform:uppercase;">CRT Phosphor Color</label>
+                                    <input type="color" id="picker-vhs-text-color" value="#ffffff" style="width:20px; height:20px; border:none; padding:0; background:none; cursor:pointer;" />
+                                </div>
+                                <div class="scene-cog-preset-row" id="swatches-vhs-text-color">
+                                    <button type="button" class="btn-mini vhs-swatch" data-color="#ffffff" style="background:#ffffff; width:18px; height:18px; border-radius:3px; padding:0; border:1px solid #fff;" title="Pure White"></button>
+                                    <button type="button" class="btn-mini vhs-swatch" data-color="#00ffff" style="background:#00ffff; width:18px; height:18px; border-radius:3px; padding:0; border:1px solid #00ffff;" title="Electric Cyan"></button>
+                                    <button type="button" class="btn-mini vhs-swatch" data-color="#ff007f" style="background:#ff007f; width:18px; height:18px; border-radius:3px; padding:0; border:1px solid #ff007f;" title="Neon Pink"></button>
+                                    <button type="button" class="btn-mini vhs-swatch" data-color="#ffaa00" style="background:#ffaa00; width:18px; height:18px; border-radius:3px; padding:0; border:1px solid #ffaa00;" title="Amber Gold"></button>
+                                    <button type="button" class="btn-mini vhs-swatch" data-color="#00ff66" style="background:#00ff66; width:18px; height:18px; border-radius:3px; padding:0; border:1px solid #00ff66;" title="Matrix Green"></button>
+                                </div>
+                            </div>
+
+                            <!-- Godray Light Tint -->
+                            <div style="display:flex; flex-direction:column; gap:4px;">
+                                <div style="display:flex; justify-content:space-between; align-items:center;">
+                                    <label style="font-size:8px; font-weight:800; color:#cfd6e6; text-transform:uppercase;">Godray Light Tint</label>
+                                    <input type="color" id="picker-vhs-light-color" value="#ffd866" style="width:20px; height:20px; border:none; padding:0; background:none; cursor:pointer;" />
+                                </div>
+                                <div class="scene-cog-preset-row" id="swatches-vhs-light-color">
+                                    <button type="button" class="btn-mini vhs-light-swatch" data-color="#ffd866" style="background:#ffd866; width:18px; height:18px; border-radius:3px; padding:0; border:1px solid #ffd866;" title="Golden Amber"></button>
+                                    <button type="button" class="btn-mini vhs-light-swatch" data-color="#ffffff" style="background:#ffffff; width:18px; height:18px; border-radius:3px; padding:0; border:1px solid #ffffff;" title="Clean White"></button>
+                                    <button type="button" class="btn-mini vhs-light-swatch" data-color="#00aaff" style="background:#00aaff; width:18px; height:18px; border-radius:3px; padding:0; border:1px solid #00aaff;" title="Cyber Blue"></button>
+                                    <button type="button" class="btn-mini vhs-light-swatch" data-color="#ff2244" style="background:#ff2244; width:18px; height:18px; border-radius:3px; padding:0; border:1px solid #ff2244;" title="Club Red"></button>
+                                    <button type="button" class="btn-mini vhs-light-swatch" data-color="#9933ff" style="background:#9933ff; width:18px; height:18px; border-radius:3px; padding:0; border:1px solid #9933ff;" title="Neon Purple"></button>
+                                </div>
+                            </div>
                         </div>
                     </div>
 
@@ -936,6 +1035,80 @@ export function initSceneConfigCogController({
                 renderTriggerState(activeConfigSceneId);
             });
         }
+
+        // Retro VHS Text Controls (Scene 24 / id 23)
+        const vhsLine1 = document.getElementById('input-vhs-line1');
+        const vhsBtnDjName = document.getElementById('btn-vhs-use-djname');
+        const vhsLine2 = document.getElementById('input-vhs-line2');
+        const vhsLine3 = document.getElementById('input-vhs-line3');
+        const vhsChkTrack = document.getElementById('chk-vhs-use-tracktitle');
+        const vhsSelEffect = document.getElementById('select-vhs-effect');
+        const vhsSelRot = document.getElementById('select-vhs-rotation-beats');
+        const vhsPickerText = document.getElementById('picker-vhs-text-color');
+        const vhsPickerLight = document.getElementById('picker-vhs-light-color');
+
+        function saveRetroVhsParam(param, val) {
+            if (activeConfigSceneId !== 23) return;
+            const prof = SceneProfileManager.getProfile(23);
+            if (!prof.retroVhsText) prof.retroVhsText = { ...DEFAULT_SCENE_PROFILE.retroVhsText };
+            prof.retroVhsText[param] = val;
+            SceneProfileManager.updateParam(23, 'retroVhsText', param, val);
+            if (vfx && vfx.retroVhsTextScene) {
+                vfx.retroVhsTextScene.updateConfig(prof.retroVhsText);
+            }
+            renderSnapshotSummary(23);
+            refreshAllSceneCardBadges();
+        }
+
+        if (vhsBtnDjName) {
+            vhsBtnDjName.addEventListener('click', () => {
+                const name = getDjProfile().djName || 'jkmclaren';
+                if (vhsLine1) vhsLine1.value = name;
+                saveRetroVhsParam('line1', name);
+                showToast(`🎧 Set VHS Line 1 to Registered DJ Name: ${name}`);
+            });
+        }
+        if (vhsLine1) {
+            vhsLine1.addEventListener('input', (e) => saveRetroVhsParam('line1', e.target.value));
+        }
+        if (vhsLine2) {
+            vhsLine2.addEventListener('input', (e) => saveRetroVhsParam('line2', e.target.value));
+        }
+        if (vhsLine3) {
+            vhsLine3.addEventListener('input', (e) => saveRetroVhsParam('line3', e.target.value));
+        }
+        if (vhsChkTrack) {
+            vhsChkTrack.addEventListener('change', (e) => {
+                saveRetroVhsParam('useTrackTitle', e.target.checked);
+                if (vhsLine3) vhsLine3.disabled = e.target.checked;
+            });
+        }
+        if (vhsSelEffect) {
+            vhsSelEffect.addEventListener('change', (e) => saveRetroVhsParam('effect', e.target.value));
+        }
+        if (vhsSelRot) {
+            vhsSelRot.addEventListener('change', (e) => saveRetroVhsParam('rotationBeats', parseInt(e.target.value, 10)));
+        }
+        if (vhsPickerText) {
+            vhsPickerText.addEventListener('input', (e) => saveRetroVhsParam('textColor', e.target.value));
+        }
+        if (vhsPickerLight) {
+            vhsPickerLight.addEventListener('input', (e) => saveRetroVhsParam('lightColor', e.target.value));
+        }
+        document.querySelectorAll('#swatches-vhs-text-color .vhs-swatch').forEach(b => {
+            b.addEventListener('click', () => {
+                const col = b.getAttribute('data-color');
+                if (vhsPickerText) vhsPickerText.value = col;
+                saveRetroVhsParam('textColor', col);
+            });
+        });
+        document.querySelectorAll('#swatches-vhs-light-color .vhs-light-swatch').forEach(b => {
+            b.addEventListener('click', () => {
+                const col = b.getAttribute('data-color');
+                if (vhsPickerLight) vhsPickerLight.value = col;
+                saveRetroVhsParam('lightColor', col);
+            });
+        });
     }
 
     function applySpeedToScene(sceneId, speedVal) {
@@ -1362,6 +1535,35 @@ export function initSceneConfigCogController({
         if (gText) gText.textContent = `${Number(gainVal).toFixed(1)}x`;
         if (sText) sText.textContent = `${Number(sensVal).toFixed(1)}x`;
         if (bText) bText.textContent = `${Number(bloomVal).toFixed(2)}x`;
+
+        // Retro VHS Text Section (Scene 24 / id 23)
+        const retroVhsSection = document.getElementById('scene-cog-retrovhs-section');
+        if (activeConfigSceneId === 23) {
+            if (retroVhsSection) retroVhsSection.style.display = 'block';
+            const vhs = profile?.retroVhsText || DEFAULT_SCENE_PROFILE.retroVhsText;
+            const line1El = document.getElementById('input-vhs-line1');
+            const line2El = document.getElementById('input-vhs-line2');
+            const line3El = document.getElementById('input-vhs-line3');
+            const chkTrackEl = document.getElementById('chk-vhs-use-tracktitle');
+            const selEffectEl = document.getElementById('select-vhs-effect');
+            const selRotEl = document.getElementById('select-vhs-rotation-beats');
+            const pickTextEl = document.getElementById('picker-vhs-text-color');
+            const pickLightEl = document.getElementById('picker-vhs-light-color');
+
+            if (line1El) line1El.value = vhs.line1 || getDjProfile().djName || 'jkmclaren';
+            if (line2El) line2El.value = vhs.line2 || 'LIVE IN THE MIX';
+            if (line3El) {
+                line3El.value = vhs.line3 || 'RETRO VHS TEXT';
+                line3El.disabled = !!vhs.useTrackTitle;
+            }
+            if (chkTrackEl) chkTrackEl.checked = !!vhs.useTrackTitle;
+            if (selEffectEl) selEffectEl.value = vhs.effect || 'classic_crt';
+            if (selRotEl) selRotEl.value = String(vhs.rotationBeats || 16);
+            if (pickTextEl) pickTextEl.value = vhs.textColor || '#ffffff';
+            if (pickLightEl) pickLightEl.value = vhs.lightColor || '#ffd866';
+        } else {
+            if (retroVhsSection) retroVhsSection.style.display = 'none';
+        }
 
         renderSnapshotSummary(activeConfigSceneId);
         renderTriggerState(activeConfigSceneId);

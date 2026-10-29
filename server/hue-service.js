@@ -110,6 +110,7 @@ export class PhilipsHueService {
         this.lastSentBri = -1;
         this.colorCycleAngle = 0;
         this.lastHeartbeatTime = 0;
+        this.physicalLightsOn = false;
 
         // Adaptive Dynamic Energy Envelope Tracker (Auto-Gain Calibration)
         this.bassEma = 0.15;
@@ -127,9 +128,7 @@ export class PhilipsHueService {
             await this.saveConfig().catch(() => {});
             console.log(`[Philips Hue] 💡 Loaded Hue config for Bridge @ ${this.config.bridgeIp} (Target: Group ${this.config.targetGroup}, Enabled: true)`);
             const rooms = await this.fetchRooms();
-            if (this.config.enabled) {
-                this.turnOnLights(this.config.targetGroup).catch(() => {});
-            }
+            await this.queryPhysicalLightState(this.config.targetGroup || '3');
             if (!rooms || rooms.length === 0) {
                 console.log('[Philips Hue] ⚠️ Configured IP unreachable. Auto-discovering Hue Bridge on local LAN...');
                 const disc = await this.discoverBridge();
@@ -321,6 +320,41 @@ export class PhilipsHueService {
         return this.rooms;
     }
 
+    async directPutAction(groupId, body) {
+        if (!this.config.bridgeIp || !this.config.username) return false;
+        const target = (groupId === 'all' || !groupId) ? '0' : String(groupId);
+        const url = `http://${this.config.bridgeIp}/api/${this.config.username}/groups/${target}/action`;
+        try {
+            const res = await fetch(url, {
+                method: 'PUT',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(body),
+                signal: AbortSignal.timeout(2000)
+            });
+            const data = await res.json();
+            return data;
+        } catch (e) {
+            console.error(`[Philips Hue] Direct action error on Group ${target}:`, e.message);
+            return false;
+        }
+    }
+
+    async queryPhysicalLightState(groupId = null) {
+        if (!this.config.bridgeIp || !this.config.username) return false;
+        const target = (groupId === 'all' || !groupId) ? (this.config.targetGroup || '3') : String(groupId);
+        try {
+            const url = `http://${this.config.bridgeIp}/api/${this.config.username}/groups/${target}`;
+            const res = await fetch(url, { signal: AbortSignal.timeout(2000) });
+            if (!res.ok) return false;
+            const data = await res.json();
+            const anyOn = Boolean(data.state && (data.state.any_on || data.state.all_on));
+            this.physicalLightsOn = anyOn;
+            return anyOn;
+        } catch (e) {
+            return false;
+        }
+    }
+
     async turnOffLights(groupId = null) {
         this.config.enabled = false;
         await this.saveConfig().catch(() => {});
@@ -333,14 +367,18 @@ export class PhilipsHueService {
         this.lastSentXY = null;
         const target = (groupId === 'all' || !groupId) ? '0' : String(groupId);
         console.log(`[Philips Hue] 🌑 Turning OFF physical lights for Group ${target}...`);
-        await this.sendAction(target, { on: false, transitiontime: 2 }, true);
-        if (target === '0' && Array.isArray(this.rooms)) {
+        await this.directPutAction(target, { on: false, transitiontime: 2 });
+        if ((target === '0' || target === 'all') && Array.isArray(this.rooms)) {
             for (const room of this.rooms) {
                 if (room.id && room.id !== 'all' && room.id !== '0') {
-                    await this.sendAction(room.id, { on: false, transitiontime: 2 }, true);
+                    await this.directPutAction(room.id, { on: false, transitiontime: 2 }).catch(() => {});
                 }
             }
+        } else if (target === '3') {
+            // Also turn off Entertainment Group 6 if in Study
+            await this.directPutAction('6', { on: false, transitiontime: 2 }).catch(() => {});
         }
+        this.physicalLightsOn = false;
     }
 
     async turnOnLights(groupId = null) {
@@ -349,7 +387,8 @@ export class PhilipsHueService {
         const target = (groupId === 'all' || !groupId) ? (this.config.targetGroup || '3') : String(groupId);
         console.log(`[Philips Hue] 💡 Turning ON physical lights for Group ${target}...`);
         const targetBri = Math.max(120, Math.round((this.config.intensity || 0.70) * 254));
-        await this.sendAction(target, { on: true, bri: targetBri, transitiontime: 2 }, true);
+        await this.directPutAction(target, { on: true, bri: targetBri, transitiontime: 2 });
+        this.physicalLightsOn = true;
     }
 
     async resetWarmWhite70(groupId = null) {
@@ -368,14 +407,15 @@ export class PhilipsHueService {
             ct: 370,  // 2700K warm white
             transitiontime: 4 // smooth 400ms transition
         };
-        await this.sendAction(target, payload, true);
+        await this.directPutAction(target, payload);
         if (target !== '0' && Array.isArray(this.rooms)) {
             for (const room of this.rooms) {
                 if (room.id && (room.id === target || target === 'all')) {
-                    await this.sendAction(room.id, payload, true).catch(() => {});
+                    await this.directPutAction(room.id, payload).catch(() => {});
                 }
             }
         }
+        this.physicalLightsOn = true;
     }
 
     updateConfig(newConfig) {
@@ -398,6 +438,7 @@ export class PhilipsHueService {
             paired: !!(this.config.bridgeIp && this.config.username),
             bridgeIp: this.config.bridgeIp,
             enabled: this.config.enabled,
+            lightsOn: Boolean(this.physicalLightsOn),
             targetGroup: this.config.targetGroup,
             mode: this.config.mode || 'scene_sync',
             intensity: this.config.intensity ?? 1.0,

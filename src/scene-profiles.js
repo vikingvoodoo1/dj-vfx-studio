@@ -355,6 +355,18 @@ export const SCENE_METADATA = [
         requirements: { audio: false, deck: false, internet: false, strictDeck: false },
         summary: 'Direct full-screen video playback with seamless clip transitions',
         description: 'Clean, full-screen direct video playback for music videos and visual loops with seamless real-time transitions (Crossfade, Cut, Glitch, Zoom, Strobe).'
+    },
+    {
+        id: 23,
+        name: 'Retro VHS Text',
+        hotkey: '\\',
+        category: 'wire',
+        categoryLabel: 'Cyber, Retro & Matrix',
+        icon: '📼',
+        reactiveTags: ['audio_fft', 'bpm_sync', 'transients'],
+        requirements: { audio: true, deck: false, internet: false, strictDeck: false },
+        summary: '3-Line rotating VHS glitch typography, custom light tint & phosphor',
+        description: 'Customizable 3-line rotating VHS CRT glitch typography with customizable phosphor color, godray light tint, CRT text styles, DJ profile branding, and automatic clean track title extraction.'
     }
 ];
 
@@ -440,6 +452,16 @@ export const DEFAULT_SCENE_PROFILE = {
         dmxMaster: 100,
         dmxStrobe: 0,
         dmxSpeed: 100
+    },
+    retroVhsText: {
+        line1: 'jkmclaren',
+        line2: 'LIVE IN THE MIX',
+        line3: 'track_title',
+        useTrackTitle: true,
+        effect: 'classic_crt', // 'classic_crt' | 'heavy_glitch' | 'tape_tracking' | 'neon_vaporwave'
+        textColor: '#ffffff',
+        lightColor: '#ffd866',
+        rotationBeats: 16
     }
 };
 

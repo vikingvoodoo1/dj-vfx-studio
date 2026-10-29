@@ -9,6 +9,7 @@ import { initSceneConfigCogController, exportFullStudioBackup, importFullStudioB
 import { initVideoConfigCogController, ensureVideoConfig, isVideoConfigured } from './ui/video-config-cog.js';
 import { sessionTracker } from './services/session-tracker.js';
 import { sceneTriggersService } from './services/scene-triggers.js';
+import { getDjProfile, saveDjProfile, onDjProfileChange } from './services/dj-profile.js';
 
 // DJ VFX Studio Build Metadata
 const BUILD_VERSION = 'v2.8.5';
@@ -36,7 +37,8 @@ const FX_NAMES = [
     'Scene 09: Synthwave Grid', 'Scene 10: Synthwave River & Sun', 'Scene 11: Matrix Code Rain', 'Scene 12: Retro Arcade 80s',
     'Scene 13: Warp Starfield', 'Scene 14: Spiral Galaxy Vortex', 'Scene 15: Hyper Particle Stream', 'Scene 16: Time.is Clock',
     'Scene 17: Sweeping Godrays', 'Scene 18: White Godrays & Fog', 'Scene 19: Disco Floor & Godrays', 'Scene 20: VHS Dreamlover',
-    'Scene 21: Pumpkin Disco', 'Scene 22: Haunted Manor', 'Scene 23: Cyber Cinema 3D'
+    'Scene 21: Pumpkin Disco', 'Scene 22: Haunted Manor', 'Scene 23: Cyber Cinema 3D',
+    'Scene 24: Retro VHS Text'
 ];
 window.FX_NAMES = FX_NAMES;
 
@@ -406,6 +408,7 @@ async function init() {
     const huePairStatusMsg = document.getElementById('hue-pair-status-msg');
 
     let isHueActive = false;
+    let isHueLightsOn = false;
     let isHueKickStrobeActive = false;
     let hueCurrentMode = 'screen_colors';
     let hueCurrentIntensity = 1.0;
@@ -684,7 +687,7 @@ async function init() {
     let isLogoActive = true;
     let isAutoVJ = false;
     let autoVJBeatCounter = 0;
-    const TOTAL_FX = 23;
+    const TOTAL_FX = 24;
 
     // -------------------------------------------------------------------------
     // Cross-Window State & Audio Synchronizer (Detachable Console / 2nd Screen / OBS)
@@ -734,6 +737,7 @@ async function init() {
         obs: document.getElementById('setup-content-obs'),
         bridge: document.getElementById('setup-content-bridge'),
         session: document.getElementById('setup-content-session'),
+        profile: document.getElementById('setup-content-profile'),
         tracklist: document.getElementById('setup-content-tracklist')
     };
 
@@ -756,6 +760,77 @@ async function init() {
             if (subtabId) switchSetupSubtab(subtabId);
         });
     });
+
+    function initDjProfileController() {
+        const inputName = document.getElementById('input-dj-name');
+        const inputTagline = document.getElementById('input-dj-tagline');
+        const inputInstagram = document.getElementById('input-dj-instagram');
+        const inputSoundcloud = document.getElementById('input-dj-soundcloud');
+        const inputMixcloud = document.getElementById('input-dj-mixcloud');
+        const inputWebsite = document.getElementById('input-dj-website');
+        const btnSave = document.getElementById('btn-save-dj-profile');
+        const statusMsg = document.getElementById('dj-profile-save-status');
+
+        const prevName = document.getElementById('preview-dj-name');
+        const prevTagline = document.getElementById('preview-dj-tagline');
+        const prevInstagram = document.getElementById('preview-dj-instagram');
+        const prevSoundcloud = document.getElementById('preview-dj-soundcloud');
+
+        if (!inputName) return;
+
+        const profile = getDjProfile();
+        inputName.value = profile.djName || 'jkmclaren';
+        if (inputTagline) inputTagline.value = profile.tagline || 'Live In The Mix';
+        if (inputInstagram) inputInstagram.value = profile.socials?.instagram || '@jkmclaren';
+        if (inputSoundcloud) inputSoundcloud.value = profile.socials?.soundcloud || 'jkmclaren';
+        if (inputMixcloud) inputMixcloud.value = profile.socials?.mixcloud || '';
+        if (inputWebsite) inputWebsite.value = profile.socials?.website || 'https://jkmclaren.com';
+
+        function updatePreview() {
+            const name = (inputName.value && inputName.value.trim()) || 'JKMCLAREN';
+            if (prevName) prevName.textContent = name.toUpperCase();
+            if (prevTagline) prevTagline.textContent = inputTagline?.value || 'LIVE IN THE MIX';
+            if (prevInstagram) prevInstagram.textContent = inputInstagram?.value ? `📸 ${inputInstagram.value}` : '';
+            if (prevSoundcloud) prevSoundcloud.textContent = inputSoundcloud?.value ? `☁️ ${inputSoundcloud.value}` : '';
+        }
+
+        updatePreview();
+
+        function doSave(silent = false) {
+            const updated = saveDjProfile({
+                djName: inputName.value.trim() || 'jkmclaren',
+                tagline: inputTagline ? inputTagline.value.trim() : '',
+                socials: {
+                    instagram: inputInstagram ? inputInstagram.value.trim() : '',
+                    soundcloud: inputSoundcloud ? inputSoundcloud.value.trim() : '',
+                    mixcloud: inputMixcloud ? inputMixcloud.value.trim() : '',
+                    website: inputWebsite ? inputWebsite.value.trim() : ''
+                }
+            });
+            updatePreview();
+            if (statusMsg) {
+                statusMsg.style.display = 'inline';
+                clearTimeout(statusMsg._t);
+                statusMsg._t = setTimeout(() => { statusMsg.style.display = 'none'; }, 2500);
+            }
+            if (!silent) showToast(`🎧 DJ Profile Saved: ${updated.djName}`);
+        }
+
+        if (btnSave) {
+            btnSave.addEventListener('click', () => doSave(false));
+        }
+
+        [inputName, inputTagline, inputInstagram, inputSoundcloud, inputMixcloud, inputWebsite].forEach(el => {
+            if (el) {
+                el.addEventListener('input', () => {
+                    updatePreview();
+                    doSave(true);
+                });
+            }
+        });
+    }
+
+    initDjProfileController();
 
     // Dedicated Lighting Console Sub-Tabs (PHILIPS HUE & DMX512 / STAGE RIG)
     const lightingSubtabs = document.querySelectorAll('.setup-nav-tab[data-lightingtab]');
@@ -1375,6 +1450,9 @@ async function init() {
         }
         if (!artist || artist.trim() === '') {
             artist = 'Live DJ Set';
+        }
+        if (vfx && vfx.retroVhsTextScene && title && title !== 'Live Performance') {
+            vfx.retroVhsTextScene.setNowPlayingTrack(title);
         }
 
         // If not explicitly forced by user action (e.g. manual injection or Shazam acceptance)
@@ -7573,6 +7651,12 @@ async function init() {
                     }
                 }
             }
+
+            // 6. Retro VHS Text Scene Parameters (Scene 24 / Index 23)
+            if (sceneIndex === 23 && vfx && vfx.retroVhsTextScene) {
+                const vhsConfig = profile.retroVhsText || DEFAULT_SCENE_PROFILE.retroVhsText;
+                vfx.retroVhsTextScene.updateConfig(vhsConfig);
+            }
         } catch (err) {
             console.warn('[SceneProfileManager] Error applying profile:', err);
         } finally {
@@ -11078,8 +11162,13 @@ async function init() {
                 inputHueIp.value = status.bridgeIp;
             }
 
+            if (status.lightsOn !== undefined) {
+                isHueLightsOn = Boolean(status.lightsOn);
+            } else if (status.anyOn !== undefined) {
+                isHueLightsOn = Boolean(status.anyOn);
+            }
             if (status.enabled !== undefined) {
-                isHueActive = !!status.enabled;
+                isHueActive = Boolean(status.enabled);
             }
 
             // Update Master Toggle & Power Buttons
@@ -11179,7 +11268,7 @@ async function init() {
         }
 
         if (btnHuePower) {
-            if (isHueActive) {
+            if (isHueLightsOn) {
                 btnHuePower.textContent = '💡 LIGHTS: ON';
                 btnHuePower.style.background = 'rgba(0,255,204,0.18)';
                 btnHuePower.style.borderColor = 'rgba(0,255,204,0.5)';
@@ -11202,14 +11291,18 @@ async function init() {
     if (btnHueToggle) {
         btnHueToggle.addEventListener('click', () => {
             isHueActive = !isHueActive;
-            updateHueButtonsAndBadges();
             if (isHueActive) {
-                stagelinqClient.turnOnHue(hueTargetGroup);
-                showToast('💡 Philips Hue Sync: ENABLED');
+                stagelinqClient.setHueConfig({ enabled: true });
+                if (!isHueLightsOn) {
+                    stagelinqClient.turnOnHue(hueTargetGroup);
+                    isHueLightsOn = true;
+                }
+                showToast('💡 Philips Hue Audio Sync: ENABLED');
             } else {
-                stagelinqClient.turnOffHue(hueTargetGroup);
-                showToast('⚪ Philips Hue: Disabled & Lights Turned OFF');
+                stagelinqClient.setHueConfig({ enabled: false });
+                showToast('⚪ Philips Hue Audio Sync: DISABLED (Room lights remain on)');
             }
+            updateHueButtonsAndBadges();
             broadcastSync({ type: 'set_hue_enabled', enabled: isHueActive });
             captureCurrentSceneParam('lighting', 'hueSync', isHueActive);
         });
@@ -11217,14 +11310,19 @@ async function init() {
 
     if (btnHuePower) {
         btnHuePower.addEventListener('click', () => {
-            isHueActive = !isHueActive;
-            updateHueButtonsAndBadges();
-            if (isHueActive) {
-                stagelinqClient.turnOnHue(hueTargetGroup);
-                showToast('💡 Philips Hue: Room Lights Turned ON');
-            } else {
+            if (isHueLightsOn) {
+                // Room lights are ON -> Turn them physically OFF
                 stagelinqClient.turnOffHue(hueTargetGroup);
-                showToast('🌑 Philips Hue: Room Lights Turned OFF');
+                isHueLightsOn = false;
+                isHueActive = false;
+                updateHueButtonsAndBadges();
+                showToast('🌑 Philips Hue: Physical Room Lights Turned OFF');
+            } else {
+                // Room lights are OFF -> Turn them physically ON
+                stagelinqClient.turnOnHue(hueTargetGroup);
+                isHueLightsOn = true;
+                updateHueButtonsAndBadges();
+                showToast('💡 Philips Hue: Physical Room Lights Turned ON');
             }
             broadcastSync({ type: 'set_hue_enabled', enabled: isHueActive });
             captureCurrentSceneParam('lighting', 'hueSync', isHueActive);

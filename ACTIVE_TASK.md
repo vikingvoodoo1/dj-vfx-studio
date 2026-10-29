@@ -3,6 +3,31 @@
 > **Note to Agent:** Update this file as you complete steps or switch tasks. After any context compaction, read this file and run `git diff --stat` first before acting.
 
 ## 1. Current Active Goal
+- **Task:** Philips Hue Power & Toggle Off Fix, DJ Profile Registration in Setup & New "Retro VHS Text" Scene (Scene 24) (`server/hue-service.js`, `src/services/dj-profile.js`, `src/vfx/retro-vhs-text.js`, `src/scene-profiles.js`, `src/effects.js`, `src/main.js`, `src/ui/scene-config-cog.js`, `index.html`) [COMPLETED & VERIFIED]:
+  1. **Philips Hue Lights Off & Power State Decoupling Fix (`server/hue-service.js`, `src/main.js`, `server/stagelinq-bridge.js`)**:
+     - **Decoupled Power State from Beat Sync**: Separated `isHueSyncActive` (audio reactive pulsing) from `isHueLightsOn` (physical room bulb power), resolving the bug where `btnHuePower` and `btnHueToggle` were cross-wired to a single boolean.
+     - **Direct Action Bypass**: Implemented `directPutAction(groupId, body)` bypassing the beat queue so physical OFF/ON commands are immediately executed without being dropped or preempted.
+     - **Hardware State Query on Boot**: Added `queryPhysicalLightState(groupId)` in `server/hue-service.js` querying `/api/<user>/groups/<id>` (`state.any_on`) on boot so the UI buttons accurately display `💡 LIGHTS: ON` when lights are physically powered, preventing false `LIGHTS: OFF` state on startup.
+     - **Reliable Shutdown**: Turning off Group 3 automatically shuts down physical bulbs in Group 3, and shuts down Entertainment Group 6. Tested and verified directly via curl and WebSocket.
+  2. **DJ Profile & Socials Registration Drawer in Setup (`src/services/dj-profile.js`, `index.html`, `src/main.js`)**:
+     - Built modular `src/services/dj-profile.js` with `localStorage` persistence, defaulting DJ Stage Name to **`jkmclaren`**, tagline to **`Live In The Mix`**, and social links (`@jkmclaren`).
+     - Added new setup subtab `[data-setuptab="profile"]` (🎧 DJ PROFILE) and content drawer `#setup-content-profile` in `#pane-setup`.
+     - Features live identity preview card, DJ stage name input, tagline, and external handles (Instagram, SoundCloud, Mixcloud, Website) with instant auto-save and notification.
+  3. **New FX Scene 24: "Retro VHS Text" (`src/vfx/retro-vhs-text.js`, `src/scene-profiles.js`, `src/effects.js`, `src/main.js`, `src/ui/scene-config-cog.js`)**:
+     - Created fully modular 3D scene in `src/vfx/retro-vhs-text.js` inheriting and enhancing the VHS Dreamlover aesthetic with 8 moving-head arena godray beam pods, floor reflection pools, and 2048x1024 CRT text canvas.
+     - **3-Line Rotating Typography**: Rotates sequentially through:
+       - Line 1: DJ Stage Name (defaults to `jkmclaren` from DJ Profile, with one-click `🎧 USE REGISTERED DJ NAME` button).
+       - Line 2: Slogan / Tagline (`LIVE IN THE MIX`).
+       - Line 3: Dynamic Track Title with automatic bracketed remix removal (or custom text).
+     - **Clean Track Title Auto-Extraction (`getCleanTrackTitle`)**: Strips bracketed and parenthetical remix tags e.g. `"My Everything (extended Mix)"` $\rightarrow$ `"My Everything"`.
+     - **4 Selectable VHS Glitch Modes**: `Classic CRT Scanlines & RGB Split`, `Heavy Glitch & Degauss Spikes`, `Tape Tracking Warp & VCR Jitter`, `Neon Vaporwave Glow`.
+     - **Customizable Colors**: Dedicated color pickers & quick swatches for **CRT Phosphor Text Color** and **Godray Light Tint / Atmosphere**.
+     - **Full Scene Configuration Modal Card**: Added dedicated `#scene-cog-retrovhs-section` to Scene Configuration Cog modal (`⚙️`), saving memory presets into `SceneProfileManager`.
+  4. **Verification & Studio Health Checks**:
+     - All 52 automated QA checks in `npm run verify` passed across all 5 QA subagent domains.
+     - Production bundle built cleanly in 1.07s via `npm run build`.
+
+## 1a. Previous Completed Goal
 - **Task:** Drag & Drop OS-Agnostic Audio Target, Non-Default Green Highlighting, Prefix Cleanup & 30-Min Inactivity Watchdog (`src/main.js`, `src/ui/scene-config-cog.js`, `src/ui/video-config-cog.js`, `src/styles/main.css`) [COMPLETED & VERIFIED]:
   1. **OS-Agnostic Audio Drag & Drop & Window Interference Guard (`src/main.js`, `src/ui/scene-config-cog.js`, `src/ui/video-config-cog.js`, `src/styles/main.css`)**:
      - Fixed window drag/drop collision: added `isConfigModalActive()` guard to `window.addEventListener('dragover')` and `window.addEventListener('drop')`, preventing `#drop-zone` (`z-index: 100000`) from intercepting drops over configuration cogs.
