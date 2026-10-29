@@ -124,6 +124,11 @@ export class SceneTriggersService {
             track: {
                 title: (raw.track?.title || '').trim(),
                 artist: (raw.track?.artist || '').trim(),
+                album: (raw.track?.album || '').trim(),
+                bpm: Number(raw.track?.bpm) || 0,
+                key: (raw.track?.key || '').trim(),
+                duration: Number(raw.track?.duration) || 0,
+                artworkUrl: (raw.track?.artworkUrl || '').trim(),
                 matchMode: raw.track?.matchMode === 'exact' ? 'exact' : 'fuzzy', // fuzzy default
                 signature: (raw.track?.signature || '').trim(),
                 exactSignature: (raw.track?.exactSignature || '').trim(),
@@ -212,7 +217,20 @@ export class SceneTriggersService {
      * Assigns a track to a scene/video trigger.
      * Automatically clears any existing assignment of that track from other scenes so only 1 scene holds it.
      */
-    assignTrack(targetKey, { title, artist, source = 'deck', matchMode = 'fuzzy', targetName = '' }) {
+    assignTrack(targetKey, {
+        title,
+        artist = '',
+        album = '',
+        bpm = 0,
+        key = '',
+        duration = 0,
+        artworkUrl = '',
+        source = 'deck',
+        matchMode = 'fuzzy',
+        targetName = '',
+        targetType = null,
+        targetId = null
+    }) {
         const cleanTitle = (title || '').trim();
         const cleanArtist = (artist || '').trim();
         if (!cleanTitle) return { success: false, error: 'Empty track title' };
@@ -231,6 +249,11 @@ export class SceneTriggersService {
                     cfg.track = {
                         title: '',
                         artist: '',
+                        album: '',
+                        bpm: 0,
+                        key: '',
+                        duration: 0,
+                        artworkUrl: '',
                         matchMode: 'fuzzy',
                         signature: '',
                         exactSignature: '',
@@ -244,10 +267,17 @@ export class SceneTriggersService {
 
         const cfg = this.getTrigger(targetKey);
         if (targetName) cfg.targetName = targetName;
+        if (targetType) cfg.targetType = targetType;
+        if (targetId !== null && targetId !== undefined) cfg.targetId = targetId;
         cfg.mode = 'track';
         cfg.track = {
             title: cleanTitle,
             artist: cleanArtist,
+            album: (album || '').trim(),
+            bpm: Number(bpm) || 0,
+            key: (key || '').trim(),
+            duration: Number(duration) || 0,
+            artworkUrl: (artworkUrl || '').trim(),
             matchMode: matchMode === 'exact' ? 'exact' : 'fuzzy',
             signature: fuzzySig,
             exactSignature: exactSig,
@@ -329,21 +359,46 @@ export class SceneTriggersService {
             if (!cfg.enabled || cfg.mode !== 'track' || !cfg.track || !cfg.track.title) continue;
 
             let isMatch = false;
+            let matchTier = 'fuzzy';
+
+            const incomingDur = Number(trackData.duration) || 0;
+            const targetDur = Number(cfg.track.duration) || 0;
+            const hasDurCheck = (incomingDur > 0 && targetDur > 0);
+
             if (cfg.track.matchMode === 'exact') {
                 const targetExact = cfg.track.exactSignature || normalizeExactSignature(cfg.track.title, cfg.track.artist);
                 isMatch = (incomingExact === targetExact);
+                matchTier = 'exact';
             } else {
                 // Fuzzy / Core match: matches base title & artist (ignoring remix brackets and punctuation)
                 const targetFuzzy = cfg.track.signature || normalizeTrackSignature(cfg.track.title, cfg.track.artist);
-                isMatch = (incomingFuzzy === targetFuzzy);
+                let coreTitleMatch = (incomingFuzzy === targetFuzzy);
                 // Also check if base song name is contained
-                if (!isMatch && targetFuzzy && incomingFuzzy) {
+                if (!coreTitleMatch && targetFuzzy && incomingFuzzy) {
                     const [tTitle, tArt] = targetFuzzy.split(':::');
                     const [iTitle, iArt] = incomingFuzzy.split(':::');
                     if (tTitle && iTitle && (iTitle.includes(tTitle) || tTitle.includes(iTitle))) {
                         if (!tArt || !iArt || iArt.includes(tArt) || tArt.includes(iArt)) {
-                            isMatch = true;
+                            coreTitleMatch = true;
                         }
+                    }
+                }
+
+                if (coreTitleMatch) {
+                    if (hasDurCheck) {
+                        // Tier 1: Multi-Point Match with Duration Verification (within +/- 4s window)
+                        // Protects against wrong edits (e.g. 3-min Radio Edit vs 7-min Club Mix)
+                        const durDiff = Math.abs(incomingDur - targetDur);
+                        if (durDiff <= 4) {
+                            isMatch = true;
+                            matchTier = 'multi-point';
+                        } else {
+                            isMatch = false; // Duration mismatch for different edit/remix
+                        }
+                    } else {
+                        // Tier 2: Core Fuzzy Match (when duration is not available on either end)
+                        isMatch = true;
+                        matchTier = 'fuzzy';
                     }
                 }
             }
@@ -358,7 +413,8 @@ export class SceneTriggersService {
                     targetId: cfg.targetId,
                     targetName: cfg.targetName,
                     trackTitle: cleanTitle,
-                    trackArtist: cleanArtist
+                    trackArtist: cleanArtist,
+                    matchTier
                 };
 
                 if (cfg.targetType === 'scene' && typeof executor.selectFX === 'function') {
@@ -372,7 +428,8 @@ export class SceneTriggersService {
                 }
 
                 if (typeof executor.showToast === 'function') {
-                    executor.showToast(`🎯 Auto-Trigger: Switched to ${cfg.targetName} on "${cleanTitle}"!`);
+                    const matchNotice = matchTier === 'multi-point' ? ' (Multi-Point Verified)' : '';
+                    executor.showToast(`🎯 Auto-Trigger${matchNotice}: Switched to ${cfg.targetName} on "${cleanTitle}"!`);
                 }
 
                 return matchResult;

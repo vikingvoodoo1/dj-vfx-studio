@@ -1323,14 +1323,15 @@ async function init() {
 
         if (coverArt) {
             artworkClientCache.set(cacheKey, coverArt);
-            if (vfx && vfx.setDeckData) {
-                vfx.setDeckData({ deck: deckNum || 1, artworkUrl: coverArt, ...metaExtra });
+            if (vfx && vfx.setDeckData && deckNum) {
+                vfx.setDeckData({ deck: deckNum, artworkUrl: coverArt, ...metaExtra });
             }
             return coverArt;
         }
 
         return null;
     }
+    window.fetchTrackArtwork = fetchTrackArtwork;
 
     function hideTrackBanner() {
         if (trackBannerDelayTimer) {
@@ -7701,8 +7702,12 @@ async function init() {
     window.getCurrentOnAirTrack = function() {
         let title = '';
         let artist = '';
-        let deck = 1;
+        let album = '';
         let bpm = 126;
+        let key = '';
+        let duration = 0;
+        let artworkUrl = '';
+        let deck = 1;
 
         if (vfx && typeof vfx.getPrimaryDeck === 'function') {
             deck = vfx.getPrimaryDeck() || 1;
@@ -7714,7 +7719,11 @@ async function init() {
         if (deckInfo && deckInfo.title && deckInfo.title !== '—' && deckInfo.title !== 'No Track Loaded') {
             title = deckInfo.title;
             artist = deckInfo.artist || '';
+            album = deckInfo.album || '';
             bpm = Number(deckInfo.bpm) || 126;
+            key = deckInfo.key || '';
+            duration = Number(deckInfo.duration) || 0;
+            artworkUrl = deckInfo.artworkUrl || deckInfo.coverart || '';
         } else {
             const hTitle = document.getElementById('track-title')?.textContent?.trim();
             const hArtist = document.getElementById('track-artist')?.textContent?.trim();
@@ -7723,8 +7732,11 @@ async function init() {
                 artist = hArtist ? hArtist.split(' • ')[0] : '';
             }
         }
+        if (!artworkUrl && lastDisplayedCoverArt) {
+            artworkUrl = lastDisplayedCoverArt;
+        }
         if (!title) return null;
-        return { title, artist, deck, bpm };
+        return { title, artist, album, bpm, key, duration, artworkUrl, deck };
     };
 
     window.getLastShazamTrack = function() {

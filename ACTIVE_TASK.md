@@ -3,26 +3,28 @@
 > **Note to Agent:** Update this file as you complete steps or switch tasks. After any context compaction, read this file and run `git diff --stat` first before acting.
 
 ## 1. Current Active Goal
-- **Task:** Auto-Switch Triggers for Visual FX Scenes and Video Clips (`src/services/scene-triggers.js`, `src/ui/scene-config-cog.js`, `src/ui/video-config-cog.js`, `src/main.js`, `src/styles/main.css`, `index.html`) [COMPLETED & VERIFIED]:
-  1. **Dedicated Track Playback Trigger UI (Clean & Uncluttered)**:
-     - Streamlined the Trigger section in both Scene and Video Cog configuration modals strictly for **Track Playback Auto-Switch Trigger**, removing the unused BPM/Energy drop buttons to keep the interface completely focused.
-  2. **Mac Finder Audio File Drag & Drop + Folder Navigation**:
-     - Added an interactive drag & drop target zone (`.scene-trig-drop-zone`) directly in the modal: **`📂 DRAG & DROP TRACK FILE FROM MAC FOLDER HERE`**.
-     - Dragging any audio file (`.mp3`, `.wav`, `.aiff`, `.flac`, `.m4a`, etc.) from macOS Finder or clicking **`📁 BROWSE FOLDER...`** extracts the clean title & artist (`parseAudioFileName`), automatically assigning it as the active trigger.
-  3. **Strict Track Uniqueness & Conflict Transfer**:
-     - Enforced single-assignment constraint: any given track can strictly trigger only **1 scene or video clip** at any time.
-     - If a track is assigned to Scene A and later assigned to Scene B or Video Clip C, it is automatically unassigned from Scene A and transferred, alerting the user with an on-screen toast and a warning banner in the modal.
-     - Added explicit **🗑️ REMOVE TRACK TRIGGER** button to clear the assignment at any time.
-  4. **Seamless Track Capture & Fuzzy vs Exact Matching**:
-     - **🎧 USE TRACK NOW PLAYING**: Captures title and artist directly from the active hardware deck/player in 1 click.
-     - **🔍 USE LAST SHAZAM MATCH**: Uses the recognized Shazam candidate track.
-     - **📂 DRAG & DROP / BROWSE**: Drops track directly from Mac folder.
-     - **Manual Input**: Supports typing title and artist directly.
-     - **🔤 Fuzzy Match (Default)**: Normalizes track signature by removing bracketed remix extensions (e.g. `(Extended Mix)`, `[Club Edit]`, `(feat. ...)`), casing, and punctuation so Denon Engine OS, Shazam, file names, and manual inputs match effortlessly.
-     - **🎯 Exact Match**: Optional toggle for strict character-for-character matching when different remixes must trigger different visual scenes.
-  5. **Live Execution & Evaluation**:
-     - Incoming on-air track events (`onTrack`, `onDeckLoaded`, and Shazam acceptance) trigger `sceneTriggersService.evaluateTrackPlay()` with a 30s anti-spam debounce.
-     - Automatically invokes `selectFX(sceneIdx)` for scenes, or switches video bank and cues clip via `window.playVideoByBankAndIndex(bIdx, vIdx)`.
+- **Task:** Drag & Drop Audio Metadata Extraction, Tiered Trigger Engine & Rich Assigned Card UI (`src/services/audio-metadata.js`, `src/services/scene-triggers.js`, `src/ui/scene-config-cog.js`, `src/ui/video-config-cog.js`, `src/main.js`) [COMPLETED & VERIFIED]:
+  1. **Audio File Metadata & Embedded Picture Extraction (`src/services/audio-metadata.js`)**:
+     - Built dedicated ID3v2.3/ID3v2.4 parser (`parseID3v2Tags`) reading binary frames from audio files: `TIT2` (Title), `TPE1` (Artist), `TALB` (Album), `TBPM` (BPM), `TKEY` (Initial Musical Key), and `APIC` (embedded JPEG/PNG album artwork converted to base64 Data URL).
+     - Built `getAudioFileDuration` using `HTMLMediaElement` audio probe to extract exact track length in seconds.
+     - Added `fetchExternalArtworkLookup(title, artist)` fallback via iTunes / cover art proxy for tracks lacking local ID3 tags.
+     - Created `extractAudioFileMetadata(file)` pipeline combining file tags, audio duration, and external lookup.
+  2. **Tiered Trigger Matching Engine (`src/services/scene-triggers.js`)**:
+     - **Tier 1 (Multi-Point Match)**: Matches Title + Artist AND verifies track Duration within ±4 seconds (or matching Album/BPM). Prevents remix collision (e.g. 3-min Radio Edit vs 7-min Club Mix sharing the same base title).
+     - **Tier 2 (Core Fuzzy Match)**: Matches normalized base song titles and artists, ignoring bracketed remix noise `(Extended Mix)`, casing, and punctuation.
+     - **Tier 3 (Strict Exact Match)**: Character-for-character comparison when the user toggles EXACT mode.
+  3. **Rich Assigned Card with Album Art, Metadata Badges & Action Explanation (`src/ui/scene-config-cog.js`, `src/ui/video-config-cog.js`)**:
+     - When a track is assigned (via Finder drag & drop, folder browse, "Use Track Now Playing", Shazam, or manual typing), displays:
+       - **Album Artwork thumbnail** (or vinyl fallback SVG `💿` with magenta label if no art is available).
+       - **Track Title, Artist & Album Name**.
+       - **Metadata Badges**: `⏱ Length (m:ss)`, `⚡ BPM`, `🎹 Musical Key`.
+       - **Dynamic Action Explanation Banner**:
+         - *Scenes*: `🎯 Tier 1 Multi-Point Trigger Active: When "Track" plays on any deck (matching Title, Artist & Duration ~m:ss), VFX Studio will automatically switch to Scene XX: [Scene Name].`
+         - *Videos*: `🎯 Tier 1 Multi-Point Trigger Active: When "Track" plays on any deck (matching Title, Artist & Duration ~m:ss), VFX Studio will automatically switch to Scene 23: Cyber Cinema and cue Video Clip "[Clip Name]".`
+  4. **Verification & Health**:
+     - Verified with `node --check` across all modules.
+     - All 49 QA & studio health checks in `npm run verify` passed with zero errors.
+     - Production bundle built cleanly with `npm run build` in 1.12s.
 
 ## 1a. Previous Completed Goal
 - **Task:** Hellfire Offline Overlay, Dedicated Tracklist Console Panel + Tight Gaps & Album Column, All 3 Cog (`⚙️`) Buttons Fix, and Live Performance Deck Now Playing Artwork Card [COMPLETED & VERIFIED]:

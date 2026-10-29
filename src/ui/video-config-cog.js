@@ -11,6 +11,7 @@
 
 import { DEFAULT_SCENE_PROFILE } from '../scene-profiles.js';
 import { sceneTriggersService, parseAudioFileName } from '../services/scene-triggers.js';
+import { extractAudioFileMetadata, fetchExternalArtworkLookup } from '../services/audio-metadata.js';
 
 export function getDefaultVideoConfig() {
     return {
@@ -192,22 +193,52 @@ export function initVideoConfigCogController({
 
                         <!-- Track Playback Box -->
                         <div id="video-trig-box-track" class="scene-trig-subbox" style="margin-top:6px;">
-                            <div id="video-trig-track-assigned-card" style="display:none; background:#12151f; border:1px solid #00ffcc; border-radius:5px; padding:7px 9px; margin-bottom:7px;">
-                                <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:6px;">
+                            <div id="video-trig-track-assigned-card" class="scene-trig-assigned-rich-card" style="display:none; background:linear-gradient(180deg, #131724 0%, #0d101a 100%); border:1px solid #00ffcc; border-radius:6px; padding:8px 10px; margin-bottom:7px; box-shadow:0 2px 10px rgba(0,255,204,0.12);">
+                                <!-- Top Row: Cover Art + Info + Badges + Remove Button -->
+                                <div style="display:flex; gap:9px; align-items:flex-start;">
+                                    <!-- Album Art / Vinyl Fallback -->
+                                    <div class="scene-trig-art-box" style="width:44px; height:44px; border-radius:5px; overflow:hidden; flex-shrink:0; background:#181c28; border:1px solid rgba(0,229,255,0.4); display:flex; align-items:center; justify-content:center; position:relative; box-shadow:0 2px 6px rgba(0,0,0,0.6);">
+                                        <img id="video-trig-track-art-img" src="" alt="Album Art" style="width:100%; height:100%; object-fit:cover; display:none;">
+                                        <span id="video-trig-track-art-fallback" style="display:block;">
+                                            <svg viewBox="0 0 32 32" width="28" height="28" style="display:block;"><circle cx="16" cy="16" r="13" fill="#1e2230" stroke="#3a3e52" stroke-width="1"/><circle cx="16" cy="16" r="8" fill="#141722"/><circle cx="16" cy="16" r="4.5" fill="#ff007f"/><circle cx="16" cy="16" r="1.5" fill="#0d0f17"/></svg>
+                                        </span>
+                                    </div>
+
+                                    <!-- Track Title, Artist, Album & Metadata Pills -->
                                     <div style="min-width:0; flex:1;">
-                                        <div style="font-size:7.5px; font-weight:800; color:#00ffcc; text-transform:uppercase; letter-spacing:0.5px;">● ASSIGNED TRACK TRIGGER</div>
-                                        <div id="video-trig-track-title" style="font-size:10px; font-weight:800; color:#ffffff; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">--</div>
-                                        <div id="video-trig-track-artist" style="font-size:8.5px; color:#9cb0cc; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">--</div>
+                                        <div style="display:flex; align-items:center; justify-content:space-between; gap:4px;">
+                                            <div style="display:flex; align-items:center; gap:5px;">
+                                                <span style="font-size:7px; font-weight:800; color:#00ffcc; text-transform:uppercase; letter-spacing:0.5px;">● ASSIGNED TRACK</span>
+                                                <span id="video-trig-track-source-tag" style="color:#00e5ff; font-family:'JetBrains Mono',monospace; font-size:7px; background:rgba(0,229,255,0.12); padding:1px 4px; border-radius:2px;">FROM DECK</span>
+                                            </div>
+                                            <button type="button" class="btn-mini danger" id="btn-video-trig-remove-track" style="font-size:7.5px; padding:2px 6px; flex-shrink:0; cursor:pointer;">🗑️ REMOVE</button>
+                                        </div>
+                                        <div id="video-trig-track-title" style="font-size:10.5px; font-weight:800; color:#ffffff; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; margin-top:2px;">--</div>
+                                        <div id="video-trig-track-artist" style="font-size:8.5px; color:#a6b8d4; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">--</div>
+                                        <div id="video-trig-track-album" style="font-size:7.5px; color:#6d7993; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; display:none;">--</div>
+
+                                        <!-- Metadata Pills (Duration, BPM, Key) -->
+                                        <div class="scene-trig-badges-row" style="display:flex; gap:4px; margin-top:4px; flex-wrap:wrap;">
+                                            <span id="video-trig-badge-duration" class="scene-trig-pill" style="display:none; font-size:7px; padding:1px 5px; border-radius:3px; background:rgba(0,255,204,0.12); border:1px solid rgba(0,255,204,0.3); color:#00ffcc; font-weight:700;">⏱ --:--</span>
+                                            <span id="video-trig-badge-bpm" class="scene-trig-pill" style="display:none; font-size:7px; padding:1px 5px; border-radius:3px; background:rgba(255,170,0,0.12); border:1px solid rgba(255,170,0,0.3); color:#ffaa00; font-weight:700;">⚡ -- BPM</span>
+                                            <span id="video-trig-badge-key" class="scene-trig-pill" style="display:none; font-size:7px; padding:1px 5px; border-radius:3px; background:rgba(180,100,255,0.12); border:1px solid rgba(180,100,255,0.3); color:#c880ff; font-weight:700;">🎹 --</span>
+                                        </div>
                                     </div>
-                                    <button type="button" class="btn-mini danger" id="btn-video-trig-remove-track" style="font-size:7.5px; padding:3px 6px; flex-shrink:0; cursor:pointer;">🗑️ REMOVE TRACK</button>
                                 </div>
-                                <div style="display:flex; align-items:center; justify-content:space-between; margin-top:6px; padding-top:4px; border-top:1px solid rgba(255,255,255,0.08); font-size:7.5px;">
+
+                                <!-- Action & Trigger Explanation Banner -->
+                                <div id="video-trig-action-explanation" style="margin-top:7px; padding:5px 8px; background:rgba(0,229,255,0.06); border:1px solid rgba(0,229,255,0.2); border-radius:4px; font-size:7.5px; color:#b0c4de; line-height:1.35;">
+                                    🎯 <strong>Trigger Active:</strong> When this track plays on any active deck, VFX Studio will automatically switch to Scene 23 and cue this video clip.
+                                </div>
+
+                                <!-- Bottom Row: Match Mode Toggle -->
+                                <div style="display:flex; align-items:center; justify-content:space-between; margin-top:6px; padding-top:5px; border-top:1px solid rgba(255,255,255,0.08); font-size:7.5px;">
                                     <div style="display:flex; align-items:center; gap:4px;">
-                                        <span style="color:#8c909e;">MATCH:</span>
-                                        <button type="button" class="btn-micro active" id="btn-video-trig-match-fuzzy" style="font-size:7px; padding:1px 5px;" title="Matches core title & artist even if remix brackets like (Extended Mix) differ">FUZZY (RECOMMENDED)</button>
-                                        <button type="button" class="btn-micro" id="btn-video-trig-match-exact" style="font-size:7px; padding:1px 5px;" title="Requires 100% exact character-for-character title match">EXACT</button>
+                                        <span style="color:#8c909e; font-weight:600;">MATCH ENGINE:</span>
+                                        <button type="button" class="btn-micro active" id="btn-video-trig-match-fuzzy" style="font-size:7px; padding:1px 5px;" title="Matches core title & artist + duration verification (removes remix bracket noise)">TIER 1 / FUZZY (RECOMMENDED)</button>
+                                        <button type="button" class="btn-micro" id="btn-video-trig-match-exact" style="font-size:7px; padding:1px 5px;" title="Requires 100% exact character-for-character title match">STRICT EXACT</button>
                                     </div>
-                                    <span id="video-trig-track-source-tag" style="color:#00e5ff; font-family:'JetBrains Mono',monospace;">FROM DECK</span>
+                                    <span style="color:#5f697d; font-size:6.5px;">SINGLE ASSIGNMENT PROTECTED</span>
                                 </div>
                             </div>
 
@@ -392,27 +423,43 @@ export function initVideoConfigCogController({
         const vMatchFuzzyBtn = document.getElementById('btn-video-trig-match-fuzzy');
         const vMatchExactBtn = document.getElementById('btn-video-trig-match-exact');
 
-        function handleVideoAudioFile(file) {
+        async function handleVideoAudioFile(file) {
             if (!file) return;
-            const { title, artist } = parseAudioFileName(file.name);
-            if (!title) {
+            if (typeof showToast === 'function') showToast(`📁 Reading metadata from "${file.name}"...`);
+            let meta = { title: '', artist: '', album: '', bpm: 0, key: '', duration: 0, artworkUrl: null };
+            try {
+                meta = await extractAudioFileMetadata(file);
+            } catch (e) {
+                console.warn('[VideoTriggers] Metadata extraction fallback:', e);
+                const parsed = parseAudioFileName(file.name);
+                meta.title = parsed.title;
+                meta.artist = parsed.artist;
+            }
+            if (!meta.title) {
                 if (typeof showToast === 'function') showToast('⚠️ Could not determine track title from file name');
                 return;
             }
+
             const key = `video_${activeBankIdx}_${activeVidIdx}`;
+            const clipName = activeVidObj?.title || `Slot #${activeVidIdx + 1}`;
             const res = sceneTriggersService.assignTrack(key, {
-                title,
-                artist,
+                title: meta.title,
+                artist: meta.artist || '',
+                album: meta.album || '',
+                bpm: meta.bpm || 0,
+                key: meta.key || '',
+                duration: meta.duration || 0,
+                artworkUrl: meta.artworkUrl || null,
                 source: 'file',
                 targetType: 'video',
                 targetId: { bankIdx: activeBankIdx, vidIdx: activeVidIdx },
-                targetName: `Video: ${activeVidObj?.title || ('Slot #' + (activeVidIdx + 1))}`
+                targetName: `Video: ${clipName}`
             });
             renderVideoTriggerState(activeBankIdx, activeVidIdx);
             if (typeof activeOnSaveCallback === 'function') activeOnSaveCallback(activeVidObj);
             if (typeof showToast === 'function') {
                 const notice = res.unassignedFrom ? ` (Transferred from ${res.unassignedFrom})` : '';
-                showToast(`📁 Dropped & Assigned "${title}" to Video "${activeVidObj?.title || 'Clip'}"${notice}!`);
+                showToast(`📁 Dropped & Assigned "${meta.title}"${meta.duration ? ' (' + Math.floor(meta.duration/60) + ':' + String(meta.duration%60).padStart(2,'0') + ')' : ''} to Video "${clipName}"${notice}!`);
             }
         }
 
@@ -479,57 +526,99 @@ export function initVideoConfigCogController({
         }
 
         if (vUseNowPlayingBtn) {
-            vUseNowPlayingBtn.addEventListener('click', () => {
+            vUseNowPlayingBtn.addEventListener('click', async () => {
                 const trk = (typeof window.getCurrentOnAirTrack === 'function') ? window.getCurrentOnAirTrack() : null;
                 if (!trk || !trk.title) {
                     if (typeof showToast === 'function') showToast('⚠️ No active on-air track detected from decks or player');
                     return;
                 }
+                let art = trk.artworkUrl || null;
+                let alb = trk.album || '';
+                let dur = trk.duration || 0;
+                let bpm = trk.bpm || 0;
+                let keySig = trk.key || '';
+
+                if (!art || !alb || !dur) {
+                    try {
+                        const ext = await fetchExternalArtworkLookup(trk.title, trk.artist);
+                        if (!art && ext.artworkUrl) art = ext.artworkUrl;
+                        if (!alb && ext.album) alb = ext.album;
+                        if (!dur && ext.duration) dur = ext.duration;
+                    } catch (e) {}
+                }
+
                 const key = `video_${activeBankIdx}_${activeVidIdx}`;
+                const clipName = activeVidObj?.title || `Slot #${activeVidIdx + 1}`;
                 const res = sceneTriggersService.assignTrack(key, {
                     title: trk.title,
                     artist: trk.artist || '',
+                    album: alb,
+                    bpm: bpm,
+                    key: keySig,
+                    duration: dur,
+                    artworkUrl: art,
                     source: 'deck',
                     targetType: 'video',
                     targetId: { bankIdx: activeBankIdx, vidIdx: activeVidIdx },
-                    targetName: `Video: ${activeVidObj?.title || ('Slot #' + (activeVidIdx + 1))}`
+                    targetName: `Video: ${clipName}`
                 });
                 renderVideoTriggerState(activeBankIdx, activeVidIdx);
                 if (typeof activeOnSaveCallback === 'function') activeOnSaveCallback(activeVidObj);
                 if (typeof showToast === 'function') {
                     const notice = res.unassignedFrom ? ` (Transferred from ${res.unassignedFrom})` : '';
-                    showToast(`🎯 Assigned "${trk.title}" to Video "${activeVidObj?.title || 'Clip'}"${notice}!`);
+                    showToast(`🎯 Assigned "${trk.title}" to Video "${clipName}"${notice}!`);
                 }
             });
         }
 
         if (vUseShazamBtn) {
-            vUseShazamBtn.addEventListener('click', () => {
+            vUseShazamBtn.addEventListener('click', async () => {
                 const trk = (typeof window.getLastShazamTrack === 'function') ? window.getLastShazamTrack() : null;
                 if (!trk || !trk.title) {
                     if (typeof showToast === 'function') showToast('⚠️ No recent Shazam track match available. Run Shazam recognition first!');
                     return;
                 }
+                let art = trk.artworkUrl || null;
+                let alb = trk.album || '';
+                let dur = trk.duration || 0;
+                let bpm = trk.bpm || 0;
+                let keySig = trk.key || '';
+
+                if (!art || !alb || !dur) {
+                    try {
+                        const ext = await fetchExternalArtworkLookup(trk.title, trk.artist);
+                        if (!art && ext.artworkUrl) art = ext.artworkUrl;
+                        if (!alb && ext.album) alb = ext.album;
+                        if (!dur && ext.duration) dur = ext.duration;
+                    } catch (e) {}
+                }
+
                 const key = `video_${activeBankIdx}_${activeVidIdx}`;
+                const clipName = activeVidObj?.title || `Slot #${activeVidIdx + 1}`;
                 const res = sceneTriggersService.assignTrack(key, {
                     title: trk.title,
                     artist: trk.artist || '',
+                    album: alb,
+                    bpm: bpm,
+                    key: keySig,
+                    duration: dur,
+                    artworkUrl: art,
                     source: 'shazam',
                     targetType: 'video',
                     targetId: { bankIdx: activeBankIdx, vidIdx: activeVidIdx },
-                    targetName: `Video: ${activeVidObj?.title || ('Slot #' + (activeVidIdx + 1))}`
+                    targetName: `Video: ${clipName}`
                 });
                 renderVideoTriggerState(activeBankIdx, activeVidIdx);
                 if (typeof activeOnSaveCallback === 'function') activeOnSaveCallback(activeVidObj);
                 if (typeof showToast === 'function') {
                     const notice = res.unassignedFrom ? ` (Transferred from ${res.unassignedFrom})` : '';
-                    showToast(`🎯 Assigned Shazam track "${trk.title}" to Video "${activeVidObj?.title || 'Clip'}"${notice}!`);
+                    showToast(`🎯 Assigned Shazam track "${trk.title}" to Video "${clipName}"${notice}!`);
                 }
             });
         }
 
         if (vSaveManualBtn) {
-            vSaveManualBtn.addEventListener('click', () => {
+            vSaveManualBtn.addEventListener('click', async () => {
                 const titleIn = document.getElementById('input-video-trig-track-title');
                 const artistIn = document.getElementById('input-video-trig-track-artist');
                 const titleVal = titleIn?.value?.trim();
@@ -538,20 +627,35 @@ export function initVideoConfigCogController({
                     if (typeof showToast === 'function') showToast('⚠️ Please enter a track title');
                     return;
                 }
+
+                let art = null;
+                let alb = '';
+                let dur = 0;
+                try {
+                    const ext = await fetchExternalArtworkLookup(titleVal, artistVal);
+                    if (ext.artworkUrl) art = ext.artworkUrl;
+                    if (ext.album) alb = ext.album;
+                    if (ext.duration) dur = ext.duration;
+                } catch (e) {}
+
                 const key = `video_${activeBankIdx}_${activeVidIdx}`;
+                const clipName = activeVidObj?.title || `Slot #${activeVidIdx + 1}`;
                 const res = sceneTriggersService.assignTrack(key, {
                     title: titleVal,
                     artist: artistVal,
+                    album: alb,
+                    duration: dur,
+                    artworkUrl: art,
                     source: 'manual',
                     targetType: 'video',
                     targetId: { bankIdx: activeBankIdx, vidIdx: activeVidIdx },
-                    targetName: `Video: ${activeVidObj?.title || ('Slot #' + (activeVidIdx + 1))}`
+                    targetName: `Video: ${clipName}`
                 });
                 renderVideoTriggerState(activeBankIdx, activeVidIdx);
                 if (typeof activeOnSaveCallback === 'function') activeOnSaveCallback(activeVidObj);
                 if (typeof showToast === 'function') {
                     const notice = res.unassignedFrom ? ` (Transferred from ${res.unassignedFrom})` : '';
-                    showToast(`🎯 Assigned "${titleVal}" to Video "${activeVidObj?.title || 'Clip'}"${notice}!`);
+                    showToast(`🎯 Assigned "${titleVal}" to Video "${clipName}"${notice}!`);
                 }
             });
         }
@@ -779,6 +883,79 @@ export function initVideoConfigCogController({
                 const src = cfg.track.source || 'DECK';
                 sourceTag.textContent = src === 'file' ? 'MAC FILE DROP' : src.toUpperCase();
             }
+
+            // Cover Art Image / Vinyl Fallback
+            const artImg = document.getElementById('video-trig-track-art-img');
+            const artFallback = document.getElementById('video-trig-track-art-fallback');
+            if (artImg && artFallback) {
+                if (cfg.track.artworkUrl) {
+                    artImg.src = cfg.track.artworkUrl;
+                    artImg.style.display = 'block';
+                    artFallback.style.display = 'none';
+                } else {
+                    artImg.src = '';
+                    artImg.style.display = 'none';
+                    artFallback.style.display = 'block';
+                }
+            }
+
+            // Album
+            const albumEl = document.getElementById('video-trig-track-album');
+            if (albumEl) {
+                if (cfg.track.album) {
+                    albumEl.textContent = `Album: ${cfg.track.album}`;
+                    albumEl.style.display = 'block';
+                } else {
+                    albumEl.style.display = 'none';
+                }
+            }
+
+            // Metadata Badges: Length, BPM, Key
+            const durBadge = document.getElementById('video-trig-badge-duration');
+            const bpmBadge = document.getElementById('video-trig-badge-bpm');
+            const keyBadge = document.getElementById('video-trig-badge-key');
+            const durSec = Number(cfg.track.duration) || 0;
+            if (durBadge) {
+                if (durSec > 0) {
+                    const m = Math.floor(durSec / 60);
+                    const s = String(durSec % 60).padStart(2, '0');
+                    durBadge.textContent = `⏱ ${m}:${s}`;
+                    durBadge.style.display = 'inline-block';
+                } else {
+                    durBadge.style.display = 'none';
+                }
+            }
+            if (bpmBadge) {
+                const bVal = Number(cfg.track.bpm) || 0;
+                if (bVal > 0) {
+                    bpmBadge.textContent = `⚡ ${bVal} BPM`;
+                    bpmBadge.style.display = 'inline-block';
+                } else {
+                    bpmBadge.style.display = 'none';
+                }
+            }
+            if (keyBadge) {
+                if (cfg.track.key) {
+                    keyBadge.textContent = `🎹 ${cfg.track.key}`;
+                    keyBadge.style.display = 'inline-block';
+                } else {
+                    keyBadge.style.display = 'none';
+                }
+            }
+
+            // Dynamic Action & Trigger Explanation Banner
+            const explEl = document.getElementById('video-trig-action-explanation');
+            if (explEl) {
+                const clipName = activeVidObj?.title || `Slot #${(vidIdx ?? 0) + 1}`;
+                if (durSec > 0) {
+                    const m = Math.floor(durSec / 60);
+                    const s = String(durSec % 60).padStart(2, '0');
+                    explEl.innerHTML = `🎯 <strong>Tier 1 Multi-Point Trigger Active:</strong> When <em>"${cfg.track.title}"</em> plays on any deck (matching Title, Artist & Duration ~${m}:${s}), VFX Studio will automatically switch to <strong>Scene 23: Cyber Cinema</strong> and cue Video Clip <strong>"${clipName}"</strong>.`;
+                } else {
+                    explEl.innerHTML = `🎯 <strong>Tier 2 Fuzzy Trigger Active:</strong> When <em>"${cfg.track.title}"</em> plays on any deck, VFX Studio will automatically switch to <strong>Scene 23: Cyber Cinema</strong> and cue Video Clip <strong>"${clipName}"</strong>.`;
+                }
+            }
+
             if (matchFuzzyBtn) matchFuzzyBtn.classList.toggle('active', cfg.track.matchMode !== 'exact');
             if (matchExactBtn) matchExactBtn.classList.toggle('active', cfg.track.matchMode === 'exact');
         }
