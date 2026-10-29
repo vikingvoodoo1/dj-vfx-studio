@@ -5977,8 +5977,16 @@ async function init() {
 
     window.videoPlaybackManager = initVideoPlaybackManager();
 
+    function isConfigModalActive() {
+        const sMod = document.getElementById('scene-cog-modal-backdrop');
+        const vMod = document.getElementById('video-cog-modal-backdrop');
+        return Boolean((sMod && (sMod.classList.contains('active') || sMod.classList.contains('open'))) ||
+                       (vMod && (vMod.classList.contains('active') || vMod.classList.contains('open'))));
+    }
+
     // Drag & Drop
     window.addEventListener('dragover', (e) => {
+        if (isConfigModalActive()) return;
         e.preventDefault();
         if (dropZone) dropZone.style.display = 'flex';
     });
@@ -5988,6 +5996,7 @@ async function init() {
     });
 
     window.addEventListener('drop', (e) => {
+        if (isConfigModalActive()) return;
         e.preventDefault();
         if (dropZone) dropZone.style.display = 'none';
         if (e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files.length > 0) {
@@ -6290,24 +6299,6 @@ async function init() {
         const logoFnEl = document.getElementById('logoFilename');
         if (logoFnEl) logoFnEl.textContent = file.name.length > 20 ? file.name.slice(0, 17) + '...' : file.name;
     }
-
-    // Drag & Drop
-    window.addEventListener('dragover', (e) => {
-        e.preventDefault();
-        if (dropZone) dropZone.style.display = 'flex';
-    });
-
-    window.addEventListener('dragleave', (e) => {
-        if (e.relatedTarget === null && dropZone) dropZone.style.display = 'none';
-    });
-
-    window.addEventListener('drop', (e) => {
-        e.preventDefault();
-        if (dropZone) dropZone.style.display = 'none';
-        if (e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files.length > 0) {
-            loadCustomFile(e.dataTransfer.files[0]);
-        }
-    });
 
     // 4. Categorized FX Bank Switching & Filtering
     const btnAutoVJFxPane = document.getElementById('btn-auto-vj-fxpane');
@@ -10417,12 +10408,123 @@ async function init() {
     // Immediately trigger offline disarmed standby on boot
     handleDecksOffline({ initialBoot: true });
 
+    // =========================================================================
+    // 30-MINUTE INACTIVITY WATCHDOG: CLEAR NOW PLAYING & DECKS WHEN IDLE
+    // "If nothing has played or active since the last 30 minutes - remove any
+    // now playing track or deck information from the console and in any scene
+    // that uses now playing. The track isn’t playing so no point showing it."
+    // =========================================================================
+    let lastPlaybackActivityTime = Date.now();
+    const INACTIVITY_TIMEOUT_MS = 30 * 60 * 1000; // 30 minutes
+
+    function markPlaybackActivity() {
+        lastPlaybackActivityTime = Date.now();
+    }
+
+    function isAnyTrackOrDeckActive() {
+        if (deckCards && deckCards.some(dc => dc.state && (dc.state.textContent.includes('ACTIVE') || dc.state.textContent.includes('MASTER') || dc.state.textContent.includes('BEAT')))) {
+            return true;
+        }
+        if (vfx && typeof vfx.getDeckData === 'function') {
+            const d1 = vfx.getDeckData(1);
+            const d2 = vfx.getDeckData(2);
+            if (d1?.play || d2?.play) return true;
+        }
+        return false;
+    }
+
+    function clearInactiveNowPlayingAndDecks(reason = '30 minutes inactivity') {
+        console.log(`[Watchdog] ⏱️ ${reason} detected — clearing now playing track & deck information from console & scenes.`);
+
+        // Immediately reset top navigation track & BPM displays
+        if (trackTitle) trackTitle.textContent = 'STANDBY';
+        if (trackArtist) trackArtist.textContent = 'Standby (30m Inactivity) • Awaiting Decks / Playback';
+        if (bpmVal) bpmVal.textContent = '--.-';
+
+        // Reset Now Playing sidebar pane
+        if (nowplayingPaneTitle) nowplayingPaneTitle.textContent = '—';
+        if (nowplayingPaneArtist) nowplayingPaneArtist.textContent = 'No track active (30m standby)';
+        if (nowplayingPaneDeck) nowplayingPaneDeck.textContent = '—';
+        if (nowplayingPaneBpm) nowplayingPaneBpm.textContent = '--.- BPM';
+        if (nowplayingPaneArt) {
+            nowplayingPaneArt.style.display = 'none';
+            nowplayingPaneArt.src = '';
+        }
+        if (nowplayingPaneVinyl) {
+            nowplayingPaneVinyl.style.display = 'flex';
+        }
+
+        // Reset all 4 hardware deck cards
+        deckCards.forEach((dc) => {
+            if (!dc) return;
+            if (dc.card) {
+                dc.card.style.borderColor = 'rgba(255, 255, 255, 0.08)';
+                dc.card.style.background = 'rgba(255, 255, 255, 0.03)';
+            }
+            if (dc.bpm) dc.bpm.textContent = '--.-';
+            if (dc.state) dc.state.textContent = 'STANDBY';
+        });
+
+        // Dismiss floating track banner overlay
+        if (trackBanner) {
+            trackBanner.classList.add('banner-hidden');
+        }
+        if (trackBannerArt) {
+            trackBannerArt.style.display = 'none';
+            trackBannerArt.src = '';
+        }
+
+        isHardwareDeckStreaming = false;
+        lastDisplayedTrackDeck = null;
+        lastDisplayedTrackTitle = '';
+        lastDisplayedTrackArtist = '';
+        currentDisplayedTrackKey = '';
+        cachedDeckWaveforms.clear();
+
+        // Reset live performance deck card & Hellfire 3D deck hud
+        updatePerformDeckTrackCard(null);
+        if (vfx.resetAllDecks) {
+            vfx.resetAllDecks();
+        } else if (vfx.unloadDeck) {
+            vfx.unloadDeck(1);
+            vfx.unloadDeck(2);
+        }
+        updateHellfireDecksOverlay();
+    }
+
+    // Expose watchdog controls for testing and external status verification
+    window.clearInactiveNowPlayingAndDecks = clearInactiveNowPlayingAndDecks;
+    window.markPlaybackActivity = markPlaybackActivity;
+    window.getLastPlaybackActivityTime = () => lastPlaybackActivityTime;
+    window.simulateInactivityTimeout = () => {
+        lastPlaybackActivityTime = Date.now() - (INACTIVITY_TIMEOUT_MS + 1000);
+        clearInactiveNowPlayingAndDecks('Simulated 30m inactivity');
+    };
+
+    // Inactivity check running periodically every 10 seconds
+    setInterval(() => {
+        if (isAnyTrackOrDeckActive()) {
+            markPlaybackActivity();
+            return;
+        }
+        const elapsed = Date.now() - lastPlaybackActivityTime;
+        if (elapsed >= INACTIVITY_TIMEOUT_MS) {
+            const hasDisplayedTrack = (trackTitle && trackTitle.textContent !== 'STANDBY' && trackTitle.textContent !== '—' && trackTitle.textContent.trim() !== '') ||
+                Boolean(lastDisplayedTrackTitle) ||
+                Boolean(nowplayingPaneTitle && nowplayingPaneTitle.textContent !== '—' && nowplayingPaneTitle.textContent.trim() !== '');
+            if (hasDisplayedTrack) {
+                clearInactiveNowPlayingAndDecks('30 minutes inactivity');
+            }
+        }
+    }, 10000);
+
     // 6. Connect to Universal DJ Hardware & Software Bridge via WebSocket
     stagelinqClient = setupStageLinqClient({
         onSync: (msg) => handleSyncMessage(msg),
         onDecksOffline: handleDecksOffline,
         onBPM: (bpm, deck, packet = {}) => {
             if (bpm && bpm > 40 && bpm < 300) {
+                markPlaybackActivity();
                 if (packet.isHardware) {
                     notifyHardwareDeckPacket(packet.ecosystem ? packet.ecosystem.toUpperCase() : 'PRO DJ LINK');
                 }
@@ -10446,6 +10548,7 @@ async function init() {
             }
         },
         onBeat: (deck, beatCount, packet = {}) => {
+            markPlaybackActivity();
             if (packet.isHardware || isHardwareDeckStreaming) {
                 notifyHardwareDeckPacket(packet.ecosystem ? packet.ecosystem.toUpperCase() : 'PRO DJ LINK');
                 advanceCDJBeat(beatCount, true);
@@ -10492,6 +10595,7 @@ async function init() {
         },
         onDeckLoaded: (data) => {
             if (!data) return;
+            markPlaybackActivity();
             if (data.isHardware) isHardwareConnected = true;
             if (!isHardwareConnected) return;
             notifyHardwareDeckPacket(data.ecosystem ? data.ecosystem.toUpperCase() : 'DENON STAGELINQ');
@@ -10568,6 +10672,7 @@ async function init() {
         },
         onTrack: (trackData) => {
             if (!trackData) return;
+            markPlaybackActivity();
             if (trackData.isHardware) isHardwareConnected = true;
             if (!isHardwareConnected && !trackData.force) return;
             // Ignore simulation packets and hardcoded demo tracks
@@ -10731,6 +10836,7 @@ async function init() {
         },
         onDeckTelemetry: (telemetry) => {
             if (!telemetry) return;
+            if (telemetry.play || (telemetry.bpm && telemetry.bpm > 40)) markPlaybackActivity();
             if (telemetry.isHardware) isHardwareConnected = true;
             if (!isHardwareConnected) return;
             if (vfx.setDeckData) {
@@ -10832,6 +10938,7 @@ async function init() {
                 }
                 const hasActivePlaying = decks.some(d => d.play && (d.isHardware || isHw));
                 if (hasActivePlaying) {
+                    markPlaybackActivity();
                     const activeDeck = decks.find(d => d.play && (d.isHardware || isHw));
                     const eco = activeDeck?.ecosystem ? activeDeck.ecosystem.toUpperCase() : 'DENON STAGELINQ';
                     notifyHardwareDeckPacket(eco);
@@ -11687,6 +11794,10 @@ async function init() {
                 eqMonitorSourceBadge.style.borderColor = 'rgba(255,170,0,0.45)';
                 eqMonitorSourceBadge.style.background = 'rgba(255,170,0,0.12)';
             }
+        }
+
+        if (data && ((data.volume !== undefined && data.volume > 0.02) || (data.bass !== undefined && data.bass > 0.04) || data.isOnset)) {
+            markPlaybackActivity();
         }
 
         // Stream live beat telemetry to Philips Hue Bridge (Adaptive Onsets & High Dynamic Range)

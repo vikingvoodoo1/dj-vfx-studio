@@ -5596,11 +5596,30 @@ body.obs-transparent-mode #canvas-container {
     font-size: 7.5px;
     color: #9ba3b8;
     font-family: 'JetBrains Mono', monospace;
+    transition: all 0.15s ease;
 }
 
 .scene-cog-snap-row strong {
     color: #e5e9f0;
     text-align: right;
+    transition: all 0.15s ease;
+}
+
+/* Green Highlight for Customized / Non-Default Scene & Video Settings */
+.scene-cog-snap-row.is-modified {
+    color: #bbf8e6;
+}
+
+.scene-cog-snap-row.is-modified strong,
+.scene-cog-snap-row strong.is-modified {
+    color: #00ffcc !important;
+    font-weight: 800;
+    text-shadow: 0 0 6px rgba(0, 255, 204, 0.45);
+}
+
+.scene-cog-snap-col.has-modified {
+    border-color: rgba(0, 255, 204, 0.35);
+    background: rgba(0, 255, 204, 0.03);
 }
 
 .scene-cog-quick-links {
@@ -5713,12 +5732,18 @@ body.obs-transparent-mode #canvas-container {
     user-select: none;
 }
 
+.scene-trig-drop-zone * {
+    pointer-events: none;
+}
+
 .scene-trig-drop-zone:hover,
-.scene-trig-drop-zone.drag-over {
-    border-color: #00ffcc;
-    background: rgba(0, 255, 204, 0.16);
-    box-shadow: 0 0 12px rgba(0, 255, 204, 0.3);
-    color: #ffffff;
+.scene-trig-drop-zone.drag-over,
+#scene-trig-track-unassigned-card.drag-over,
+#video-trig-track-unassigned-card.drag-over {
+    border-color: #00ffcc !important;
+    background: rgba(0, 255, 204, 0.16) !important;
+    box-shadow: 0 0 12px rgba(0, 255, 204, 0.3) !important;
+    color: #ffffff !important;
 }
 
 /* =========================================================================

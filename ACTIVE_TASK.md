@@ -3,6 +3,28 @@
 > **Note to Agent:** Update this file as you complete steps or switch tasks. After any context compaction, read this file and run `git diff --stat` first before acting.
 
 ## 1. Current Active Goal
+- **Task:** Drag & Drop OS-Agnostic Audio Target, Non-Default Green Highlighting, Prefix Cleanup & 30-Min Inactivity Watchdog (`src/main.js`, `src/ui/scene-config-cog.js`, `src/ui/video-config-cog.js`, `src/styles/main.css`) [COMPLETED & VERIFIED]:
+  1. **OS-Agnostic Audio Drag & Drop & Window Interference Guard (`src/main.js`, `src/ui/scene-config-cog.js`, `src/ui/video-config-cog.js`, `src/styles/main.css`)**:
+     - Fixed window drag/drop collision: added `isConfigModalActive()` guard to `window.addEventListener('dragover')` and `window.addEventListener('drop')`, preventing `#drop-zone` (`z-index: 100000`) from intercepting drops over configuration cogs.
+     - Removed redundant second global drop listener in `src/main.js` that was misdirecting audio files to `loadCustomFile`.
+     - Bound drag/drop event listeners to both `#scene-trig-drop-zone` and the enclosing unassigned card (`#scene-trig-track-unassigned-card` / `#video-trig-track-unassigned-card`) with `dropEffect = 'copy'` and `pointer-events: none` on child elements.
+     - Updated all prompt text from Mac-specific to OS-agnostic: **`📂 DRAG & DROP AUDIO FILE HERE`** and **`(or click to browse audio file)`**.
+  2. **Non-Default Green Highlighting in Scene Memory Snapshot (`src/ui/scene-config-cog.js`, `src/ui/video-config-cog.js`, `src/styles/main.css`)**:
+     - In `renderSnapshotGrid` and `renderVideoSnapshotGrid`, each parameter is compared against default factory settings (`DEFAULT_SCENE_PROFILE`).
+     - Any modified or customized parameter is styled with `.is-modified` in neon green (`#00ffcc`, font-weight 800, text-shadow glow, and `●` indicator).
+     - Modified column headings display a neon green `● MODIFIED` indicator.
+  3. **Removed (a) (b) (c) (d) (e) Title & Header Text Prefixes**:
+     - Removed `(a)`, `(b)`, `(c)`, `(d)`, and `(e)` prefixes across Scene and Video Cog card titles and snapshot column headings (`Branding & Spin`, `Macro & Speed`, `Hue & DMX Rig`, `TRACK PLAYBACK AUTO-SWITCH TRIGGER`).
+  4. **30-Minute Inactivity Watchdog for Console & Scenes (`src/main.js`)**:
+     - Implemented `lastPlaybackActivityTime` timestamp updated whenever audio volume/bass > noise floor, decks are playing, or beat/track telemetry is received.
+     - Watchdog timer checks every 10 seconds: if no track is playing and no deck/audio activity has occurred for $\ge 30$ minutes (`1,800,000 ms`), automatically clears now playing and deck telemetry from the console top navigation (`STANDBY`), Now Playing sidebar pane, Live Performance Deck card, floating track banner, and resets visual scenes (`vfx.resetAllDecks()`, `updateHellfireDecksOverlay()`).
+     - Any incoming playback or user action instantly resets the timer and restores live telemetry.
+  5. **Verification & QA**:
+     - `node --check` passed across `src/main.js`, `src/ui/scene-config-cog.js`, `src/ui/video-config-cog.js`.
+     - `npm run verify` passed all 49 QA health checks.
+     - `npm run build` compiled production bundle cleanly in 1.04s.
+
+## 1a. Previous Completed Goal
 - **Task:** Drag & Drop Audio Metadata Extraction, Tiered Trigger Engine & Rich Assigned Card UI (`src/services/audio-metadata.js`, `src/services/scene-triggers.js`, `src/ui/scene-config-cog.js`, `src/ui/video-config-cog.js`, `src/main.js`) [COMPLETED & VERIFIED]:
   1. **Audio File Metadata & Embedded Picture Extraction (`src/services/audio-metadata.js`)**:
      - Built dedicated ID3v2.3/ID3v2.4 parser (`parseID3v2Tags`) reading binary frames from audio files: `TIT2` (Title), `TPE1` (Artist), `TALB` (Album), `TBPM` (BPM), `TKEY` (Initial Musical Key), and `APIC` (embedded JPEG/PNG album artwork converted to base64 Data URL).

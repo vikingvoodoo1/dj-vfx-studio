@@ -361,7 +361,7 @@ export function initSceneConfigCogController({
                     <div class="scene-cog-card">
                         <div class="scene-cog-card-header">
                             <div>
-                                <div class="scene-cog-card-title">🎯 (d) TRACK PLAYBACK AUTO-SWITCH TRIGGER</div>
+                                <div class="scene-cog-card-title">🎯 TRACK PLAYBACK AUTO-SWITCH TRIGGER</div>
                                 <div class="scene-cog-card-desc">Automatically switch to this scene when a specific track is played on-air (1 track per scene/video)</div>
                             </div>
                             <div style="display:flex; align-items:center; gap:6px;">
@@ -425,10 +425,10 @@ export function initSceneConfigCogController({
                                     No track assigned to this scene yet. Each track can only activate <strong>one scene or video at a time</strong>.
                                 </div>
 
-                                <!-- Drag & Drop from Mac folder area -->
-                                <div id="scene-trig-drop-zone" class="scene-trig-drop-zone" title="Drag and drop an audio file (.mp3, .wav, .aiff, .flac, etc.) here from your Mac Finder">
-                                    📂 DRAG & DROP TRACK FILE FROM MAC FOLDER HERE
-                                    <div style="font-size:7.5px; opacity:0.75; margin-top:2px; font-weight:400; color:#cfd6e6;">(or click to browse from folder)</div>
+                                <!-- Drag & Drop audio file area -->
+                                <div id="scene-trig-drop-zone" class="scene-trig-drop-zone" title="Drag and drop an audio file (.mp3, .wav, .aiff, .flac, etc.) here from your files/folders">
+                                    📂 DRAG & DROP AUDIO FILE HERE
+                                    <div style="font-size:7.5px; opacity:0.75; margin-top:2px; font-weight:400; color:#cfd6e6;">(or click to browse audio file)</div>
                                 </div>
                                 <input type="file" id="input-scene-trig-file" accept="audio/*,.mp3,.wav,.aiff,.aif,.flac,.m4a,.aac" style="display:none;">
 
@@ -680,6 +680,43 @@ export function initSceneConfigCogController({
             }
         }
 
+        const unassignedCard = document.getElementById('scene-trig-track-unassigned-card');
+
+        function setupDropListeners(targetEl) {
+            if (!targetEl) return;
+            targetEl.addEventListener('dragover', (e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                if (e.dataTransfer) e.dataTransfer.dropEffect = 'copy';
+                if (dropZone) dropZone.classList.add('drag-over');
+                if (unassignedCard) unassignedCard.classList.add('drag-over');
+            });
+            targetEl.addEventListener('dragenter', (e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                if (e.dataTransfer) e.dataTransfer.dropEffect = 'copy';
+                if (dropZone) dropZone.classList.add('drag-over');
+                if (unassignedCard) unassignedCard.classList.add('drag-over');
+            });
+            targetEl.addEventListener('dragleave', (e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                if (e.relatedTarget && targetEl.contains(e.relatedTarget)) return;
+                if (dropZone) dropZone.classList.remove('drag-over');
+                if (unassignedCard) unassignedCard.classList.remove('drag-over');
+            });
+            targetEl.addEventListener('drop', (e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                if (dropZone) dropZone.classList.remove('drag-over');
+                if (unassignedCard) unassignedCard.classList.remove('drag-over');
+                const files = e.dataTransfer?.files;
+                if (files && files.length > 0) {
+                    handleAudioFile(files[0]);
+                }
+            });
+        }
+
         if (browseFileBtn && fileInput) {
             browseFileBtn.addEventListener('click', () => {
                 fileInput.value = '';
@@ -692,30 +729,21 @@ export function initSceneConfigCogController({
                 fileInput.value = '';
                 fileInput.click();
             });
+            setupDropListeners(dropZone);
+        }
 
-            dropZone.addEventListener('dragover', (e) => {
+        if (unassignedCard) {
+            setupDropListeners(unassignedCard);
+        }
+
+        if (modalBackdrop) {
+            // Prevent browser from navigating away or opening audio file when dragged over modal
+            modalBackdrop.addEventListener('dragover', (e) => {
                 e.preventDefault();
-                e.stopPropagation();
-                dropZone.classList.add('drag-over');
+                if (e.dataTransfer) e.dataTransfer.dropEffect = 'copy';
             });
-            dropZone.addEventListener('dragenter', (e) => {
+            modalBackdrop.addEventListener('drop', (e) => {
                 e.preventDefault();
-                e.stopPropagation();
-                dropZone.classList.add('drag-over');
-            });
-            dropZone.addEventListener('dragleave', (e) => {
-                e.preventDefault();
-                e.stopPropagation();
-                dropZone.classList.remove('drag-over');
-            });
-            dropZone.addEventListener('drop', (e) => {
-                e.preventDefault();
-                e.stopPropagation();
-                dropZone.classList.remove('drag-over');
-                const files = e.dataTransfer?.files;
-                if (files && files.length > 0) {
-                    handleAudioFile(files[0]);
-                }
             });
         }
 
@@ -1083,27 +1111,48 @@ export function initSceneConfigCogController({
             }
         }
 
+        // Calculate whether each parameter deviates from default factory settings (to highlight in neon green)
+        const def = DEFAULT_SCENE_PROFILE;
+        const modDjLogo = Boolean(dj.enabled) !== Boolean(def.djLogo.enabled) || (dj.position || 'center') !== (def.djLogo.position || 'center');
+        const modDjSpin = (dj.spin || 'off') !== (def.djLogo.spin || 'off') || Math.abs((dj.spinSpeed ?? 1) - (def.djLogo.spinSpeed ?? 1)) > 0.05 || Math.abs((dj.scale ?? 1) - (def.djLogo.scale ?? 1)) > 0.05;
+        const modStLogo = Boolean(st.enabled) !== Boolean(def.stationLogo.enabled) || (st.position || 'top-right') !== (def.stationLogo.position || 'top-right') || Math.abs((st.scale ?? 1) - (def.stationLogo.scale ?? 1)) > 0.05;
+        const modFlyer = Boolean(fl.enabled) !== Boolean(def.flyer.enabled) || (fl.position || 'bottom-right') !== (def.flyer.position || 'bottom-right') || Math.abs((fl.scale ?? 0.85) - (def.flyer.scale ?? 0.85)) > 0.05;
+
+        const modSpeed = !isDeckReactiveLockedScene(sceneId) && Math.abs((profile.fx?.speed ?? 1.0) - (def.fx?.speed ?? 1.0)) > 0.02;
+        const modGain = Math.abs((mc.gain ?? 1.0) - (def.macro?.gain ?? 1.0)) > 0.05;
+        const modSens = Math.abs((mc.sens ?? 1.0) - (def.macro?.sens ?? 1.0)) > 0.05;
+        const modBloom = Math.abs((mc.bloom ?? 0.35) - (def.macro?.bloom ?? 0.35)) > 0.02;
+
+        const modHueSync = Boolean(lt.hueSync) !== Boolean(def.lighting.hueSync) || (lt.hueMode || 'screen_colors') !== (def.lighting.hueMode || 'screen_colors');
+        const modHueIntensity = Math.abs((lt.hueIntensity ?? 100) - (def.lighting.hueIntensity ?? 100)) > 1 || Math.abs((lt.hueMinBri ?? 5) - (def.lighting.hueMinBri ?? 5)) > 1;
+        const modKickStrobe = Boolean(lt.hueKickStrobe) !== Boolean(def.lighting.hueKickStrobe);
+        const modDmx = (lt.dmxUniverse ?? 1) !== (def.lighting.dmxUniverse ?? 1) || Math.abs((lt.dmxMaster ?? 100) - (def.lighting.dmxMaster ?? 100)) > 1;
+
+        const hasModBranding = modDjLogo || modDjSpin || modStLogo || modFlyer;
+        const hasModMacro = modSpeed || modGain || modSens || modBloom;
+        const hasModLighting = modHueSync || modHueIntensity || modKickStrobe || modDmx;
+
         gridEl.innerHTML = `
-            <div class="scene-cog-snap-col">
-                <div class="scene-cog-snap-heading">🎨 (a) Branding & Spin</div>
-                <div class="scene-cog-snap-row"><span>DJ Logo:</span> <strong>${dj.enabled ? 'ON' : 'OFF'} • ${(dj.position || 'center').toUpperCase()}</strong></div>
-                <div class="scene-cog-snap-row"><span>DJ Spin / Size:</span> <strong>${(dj.spin || 'off').toUpperCase()} (${Number(dj.spinSpeed ?? 1).toFixed(1)}x) • ${Number(dj.scale ?? 1).toFixed(2)}x</strong></div>
-                <div class="scene-cog-snap-row"><span>Station Logo:</span> <strong>${st.enabled ? 'ON' : 'OFF'} • ${(st.position || 'top-right').toUpperCase()} (${Number(st.scale ?? 1).toFixed(2)}x)</strong></div>
-                <div class="scene-cog-snap-row"><span>Promo Flyer:</span> <strong>${fl.enabled ? 'ON' : 'OFF'} • ${(fl.position || 'bottom-right').toUpperCase()} (${Number(fl.scale ?? 0.85).toFixed(2)}x)</strong></div>
+            <div class="scene-cog-snap-col ${hasModBranding ? 'has-modified' : ''}">
+                <div class="scene-cog-snap-heading">🎨 Branding & Spin ${hasModBranding ? '<span style="color:#00ffcc; font-size:7px;">● MODIFIED</span>' : ''}</div>
+                <div class="scene-cog-snap-row ${modDjLogo ? 'is-modified' : ''}"><span>DJ Logo:</span> <strong>${dj.enabled ? 'ON' : 'OFF'} • ${(dj.position || 'center').toUpperCase()}${modDjLogo ? ' ●' : ''}</strong></div>
+                <div class="scene-cog-snap-row ${modDjSpin ? 'is-modified' : ''}"><span>DJ Spin / Size:</span> <strong>${(dj.spin || 'off').toUpperCase()} (${Number(dj.spinSpeed ?? 1).toFixed(1)}x) • ${Number(dj.scale ?? 1).toFixed(2)}x${modDjSpin ? ' ●' : ''}</strong></div>
+                <div class="scene-cog-snap-row ${modStLogo ? 'is-modified' : ''}"><span>Station Logo:</span> <strong>${st.enabled ? 'ON' : 'OFF'} • ${(st.position || 'top-right').toUpperCase()} (${Number(st.scale ?? 1).toFixed(2)}x)${modStLogo ? ' ●' : ''}</strong></div>
+                <div class="scene-cog-snap-row ${modFlyer ? 'is-modified' : ''}"><span>Promo Flyer:</span> <strong>${fl.enabled ? 'ON' : 'OFF'} • ${(fl.position || 'bottom-right').toUpperCase()} (${Number(fl.scale ?? 0.85).toFixed(2)}x)${modFlyer ? ' ●' : ''}</strong></div>
             </div>
-            <div class="scene-cog-snap-col">
-                <div class="scene-cog-snap-heading">🎚️ (b) Macro & Speed</div>
-                <div class="scene-cog-snap-row"><span>Effect Speed:</span> <strong>${isDeckReactiveLockedScene(sceneId) ? '1.0x (Deck Locked)' : `${Number(profile.fx?.speed ?? 1.0).toFixed(2)}x`}</strong></div>
-                <div class="scene-cog-snap-row"><span>Bass Gain:</span> <strong>${Number(mc.gain ?? 1.0).toFixed(1)}x</strong></div>
-                <div class="scene-cog-snap-row"><span>Sensitivity:</span> <strong>${Number(mc.sens ?? 1.0).toFixed(1)}x</strong></div>
-                <div class="scene-cog-snap-row"><span>Bloom Glow:</span> <strong>${Number(mc.bloom ?? 0.35).toFixed(2)}x</strong></div>
+            <div class="scene-cog-snap-col ${hasModMacro ? 'has-modified' : ''}">
+                <div class="scene-cog-snap-heading">🎚️ Macro & Speed ${hasModMacro ? '<span style="color:#00ffcc; font-size:7px;">● MODIFIED</span>' : ''}</div>
+                <div class="scene-cog-snap-row ${modSpeed ? 'is-modified' : ''}"><span>Effect Speed:</span> <strong>${isDeckReactiveLockedScene(sceneId) ? '1.0x (Deck Locked)' : `${Number(profile.fx?.speed ?? 1.0).toFixed(2)}x`}${modSpeed ? ' ●' : ''}</strong></div>
+                <div class="scene-cog-snap-row ${modGain ? 'is-modified' : ''}"><span>Bass Gain:</span> <strong>${Number(mc.gain ?? 1.0).toFixed(1)}x${modGain ? ' ●' : ''}</strong></div>
+                <div class="scene-cog-snap-row ${modSens ? 'is-modified' : ''}"><span>Sensitivity:</span> <strong>${Number(mc.sens ?? 1.0).toFixed(1)}x${modSens ? ' ●' : ''}</strong></div>
+                <div class="scene-cog-snap-row ${modBloom ? 'is-modified' : ''}"><span>Bloom Glow:</span> <strong>${Number(mc.bloom ?? 0.35).toFixed(2)}x${modBloom ? ' ●' : ''}</strong></div>
             </div>
-            <div class="scene-cog-snap-col">
-                <div class="scene-cog-snap-heading">💡 (c) Hue & DMX Rig</div>
-                <div class="scene-cog-snap-row"><span>Philips Hue:</span> <strong>${lt.hueSync ? 'SYNC ON' : 'OFF'} (${lt.hueMode || 'screen_colors'})</strong></div>
-                <div class="scene-cog-snap-row"><span>Hue Punch / Floor:</span> <strong>${lt.hueIntensity ?? 100}% / ${lt.hueMinBri ?? 5}%</strong></div>
-                <div class="scene-cog-snap-row"><span>Kick Strobe:</span> <strong>${lt.hueKickStrobe ? 'ACTIVE' : 'OFF'}</strong></div>
-                <div class="scene-cog-snap-row"><span>DMX Universe ${lt.dmxUniverse ?? 1}:</span> <strong>${lt.dmxMaster ?? 100}% Dimmer</strong></div>
+            <div class="scene-cog-snap-col ${hasModLighting ? 'has-modified' : ''}">
+                <div class="scene-cog-snap-heading">💡 Hue & DMX Rig ${hasModLighting ? '<span style="color:#00ffcc; font-size:7px;">● MODIFIED</span>' : ''}</div>
+                <div class="scene-cog-snap-row ${modHueSync ? 'is-modified' : ''}"><span>Philips Hue:</span> <strong>${lt.hueSync ? 'SYNC ON' : 'OFF'} (${lt.hueMode || 'screen_colors'})${modHueSync ? ' ●' : ''}</strong></div>
+                <div class="scene-cog-snap-row ${modHueIntensity ? 'is-modified' : ''}"><span>Hue Punch / Floor:</span> <strong>${lt.hueIntensity ?? 100}% / ${lt.hueMinBri ?? 5}%${modHueIntensity ? ' ●' : ''}</strong></div>
+                <div class="scene-cog-snap-row ${modKickStrobe ? 'is-modified' : ''}"><span>Kick Strobe:</span> <strong>${lt.hueKickStrobe ? 'ACTIVE' : 'OFF'}${modKickStrobe ? ' ●' : ''}</strong></div>
+                <div class="scene-cog-snap-row ${modDmx ? 'is-modified' : ''}"><span>DMX Universe ${lt.dmxUniverse ?? 1}:</span> <strong>${lt.dmxMaster ?? 100}% Dimmer${modDmx ? ' ●' : ''}</strong></div>
             </div>
         `;
     }
@@ -1145,7 +1194,7 @@ export function initSceneConfigCogController({
             if (trackArtistEl) trackArtistEl.textContent = cfg.track.artist ? `by ${cfg.track.artist}` : 'Unknown Artist';
             if (sourceTag) {
                 const src = cfg.track.source || 'DECK';
-                sourceTag.textContent = src === 'file' ? 'MAC FILE DROP' : src.toUpperCase();
+                sourceTag.textContent = src === 'file' ? 'AUDIO FILE' : src.toUpperCase();
             }
 
             // Cover Art Image / Vinyl Fallback

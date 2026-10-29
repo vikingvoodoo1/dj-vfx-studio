@@ -99,11 +99,11 @@ export function initVideoConfigCogController({
                 </div>
 
                 <div class="scene-cog-body">
-                    <!-- (a) VIDEO PLAY TIME (DEFAULT TO FULL LENGTH) -->
+                    <!-- VIDEO PLAY TIME (DEFAULT TO FULL LENGTH) -->
                     <div class="scene-cog-card">
                         <div class="scene-cog-card-header">
                             <div>
-                                <div class="scene-cog-card-title">⏱️ (a) VIDEO PLAY TIME (DURATION OVERRIDE)</div>
+                                <div class="scene-cog-card-title">⏱️ VIDEO PLAY TIME (DURATION OVERRIDE)</div>
                                 <div class="scene-cog-card-desc">Set how many seconds this video plays (e.g. 5 secs) or leave at 0s for Full Length of the video</div>
                             </div>
                             <span class="scene-cog-val-badge" id="video-cog-playtime-val">Full Video Length (Default)</span>
@@ -123,11 +123,11 @@ export function initVideoConfigCogController({
                         </div>
                     </div>
 
-                    <!-- (b) LOOP VIDEO (DEFAULT ON - SOLE PLACE TO CONTROL LOOP) -->
+                    <!-- LOOP VIDEO (DEFAULT ON - SOLE PLACE TO CONTROL LOOP) -->
                     <div class="scene-cog-card">
                         <div class="scene-cog-card-header">
                             <div>
-                                <div class="scene-cog-card-title">🔁 (b) LOOP VIDEO (AUTHORITATIVE LOOP CONTROL)</div>
+                                <div class="scene-cog-card-title">🔁 LOOP VIDEO (AUTHORITATIVE LOOP CONTROL)</div>
                                 <div class="scene-cog-card-desc">When ON (Default), this video loops continuously (or repeats after Play Time). When OFF, advances to the next enabled clip in the bank.</div>
                             </div>
                             <span class="scene-cog-val-badge" id="video-cog-loop-badge">LOOP: ON</span>
@@ -138,11 +138,11 @@ export function initVideoConfigCogController({
                         </div>
                     </div>
 
-                    <!-- (c) VIDEO PLAYBACK SPEED (DEFAULT 1.0x) -->
+                    <!-- VIDEO PLAYBACK SPEED (DEFAULT 1.0x) -->
                     <div class="scene-cog-card">
                         <div class="scene-cog-card-header">
                             <div>
-                                <div class="scene-cog-card-title">⚡ (c) VIDEO PLAYBACK SPEED</div>
+                                <div class="scene-cog-card-title">⚡ VIDEO PLAYBACK SPEED</div>
                                 <div class="scene-cog-card-desc">Control playback rate for this specific video clip (Default 1.0x)</div>
                             </div>
                             <span class="scene-cog-val-badge" id="video-cog-speed-val">1.00x (Default)</span>
@@ -162,11 +162,11 @@ export function initVideoConfigCogController({
                         </div>
                     </div>
 
-                    <!-- (d) REMEMBER BRANDING (DJ, STATION, FLYER), MACRO FADERS & LIGHTING OVERRIDES -->
+                    <!-- REMEMBER BRANDING (DJ, STATION, FLYER), MACRO FADERS & LIGHTING OVERRIDES -->
                     <div class="scene-cog-card">
                         <div class="scene-cog-card-header">
                             <div>
-                                <div class="scene-cog-card-title">📸 (d) VIDEO MEMORY SNAPSHOT (LOGOS, MACRO & LIGHTING)</div>
+                                <div class="scene-cog-card-title">📸 VIDEO MEMORY SNAPSHOT (LOGOS, MACRO & LIGHTING)</div>
                                 <div class="scene-cog-card-desc">Clicking <strong>"Remember Config"</strong> saves DJ/Station/Flyer logo positions, sizes, speeds, rotation/spin, Macro Faders, and Hue/DMX Lighting for this video</div>
                             </div>
                             <span class="scene-cog-val-badge" id="video-cog-snapshot-badge">SCENE DEFAULT</span>
@@ -178,11 +178,11 @@ export function initVideoConfigCogController({
                         </div>
                     </div>
 
-                    <!-- (e) VIDEO AUTO-SWITCH TRIGGER (TRACK PLAYBACK) -->
+                    <!-- VIDEO AUTO-SWITCH TRIGGER (TRACK PLAYBACK) -->
                     <div class="scene-cog-card">
                         <div class="scene-cog-card-header">
                             <div>
-                                <div class="scene-cog-card-title">🎯 (e) TRACK PLAYBACK AUTO-SWITCH TRIGGER</div>
+                                <div class="scene-cog-card-title">🎯 TRACK PLAYBACK AUTO-SWITCH TRIGGER</div>
                                 <div class="scene-cog-card-desc">Automatically switch to Scene 23 and cue this video clip when a specific track is played on-air (1 track per scene/video)</div>
                             </div>
                             <div style="display:flex; align-items:center; gap:6px;">
@@ -247,10 +247,10 @@ export function initVideoConfigCogController({
                                     No track assigned to this video yet. Each track can only activate <strong>one scene or video at a time</strong>.
                                 </div>
 
-                                <!-- Drag & Drop from Mac folder area -->
-                                <div id="video-trig-drop-zone" class="scene-trig-drop-zone" title="Drag and drop an audio file (.mp3, .wav, .aiff, .flac, etc.) here from your Mac Finder">
-                                    📂 DRAG & DROP TRACK FILE FROM MAC FOLDER HERE
-                                    <div style="font-size:7.5px; opacity:0.75; margin-top:2px; font-weight:400; color:#cfd6e6;">(or click to browse from folder)</div>
+                                <!-- Drag & Drop audio file area -->
+                                <div id="video-trig-drop-zone" class="scene-trig-drop-zone" title="Drag and drop an audio file (.mp3, .wav, .aiff, .flac, etc.) here from your files/folders">
+                                    📂 DRAG & DROP AUDIO FILE HERE
+                                    <div style="font-size:7.5px; opacity:0.75; margin-top:2px; font-weight:400; color:#cfd6e6;">(or click to browse audio file)</div>
                                 </div>
                                 <input type="file" id="input-video-trig-file" accept="audio/*,.mp3,.wav,.aiff,.aif,.flac,.m4a,.aac" style="display:none;">
 
@@ -463,6 +463,43 @@ export function initVideoConfigCogController({
             }
         }
 
+        const vUnassignedCard = document.getElementById('video-trig-track-unassigned-card');
+
+        function setupVideoDropListeners(targetEl) {
+            if (!targetEl) return;
+            targetEl.addEventListener('dragover', (e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                if (e.dataTransfer) e.dataTransfer.dropEffect = 'copy';
+                if (vDropZone) vDropZone.classList.add('drag-over');
+                if (vUnassignedCard) vUnassignedCard.classList.add('drag-over');
+            });
+            targetEl.addEventListener('dragenter', (e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                if (e.dataTransfer) e.dataTransfer.dropEffect = 'copy';
+                if (vDropZone) vDropZone.classList.add('drag-over');
+                if (vUnassignedCard) vUnassignedCard.classList.add('drag-over');
+            });
+            targetEl.addEventListener('dragleave', (e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                if (e.relatedTarget && targetEl.contains(e.relatedTarget)) return;
+                if (vDropZone) vDropZone.classList.remove('drag-over');
+                if (vUnassignedCard) vUnassignedCard.classList.remove('drag-over');
+            });
+            targetEl.addEventListener('drop', (e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                if (vDropZone) vDropZone.classList.remove('drag-over');
+                if (vUnassignedCard) vUnassignedCard.classList.remove('drag-over');
+                const files = e.dataTransfer?.files;
+                if (files && files.length > 0) {
+                    handleVideoAudioFile(files[0]);
+                }
+            });
+        }
+
         if (vBrowseFileBtn && vFileInput) {
             vBrowseFileBtn.addEventListener('click', () => {
                 vFileInput.value = '';
@@ -475,30 +512,20 @@ export function initVideoConfigCogController({
                 vFileInput.value = '';
                 vFileInput.click();
             });
+            setupVideoDropListeners(vDropZone);
+        }
 
-            vDropZone.addEventListener('dragover', (e) => {
+        if (vUnassignedCard) {
+            setupVideoDropListeners(vUnassignedCard);
+        }
+
+        if (modalBackdrop) {
+            modalBackdrop.addEventListener('dragover', (e) => {
                 e.preventDefault();
-                e.stopPropagation();
-                vDropZone.classList.add('drag-over');
+                if (e.dataTransfer) e.dataTransfer.dropEffect = 'copy';
             });
-            vDropZone.addEventListener('dragenter', (e) => {
+            modalBackdrop.addEventListener('drop', (e) => {
                 e.preventDefault();
-                e.stopPropagation();
-                vDropZone.classList.add('drag-over');
-            });
-            vDropZone.addEventListener('dragleave', (e) => {
-                e.preventDefault();
-                e.stopPropagation();
-                vDropZone.classList.remove('drag-over');
-            });
-            vDropZone.addEventListener('drop', (e) => {
-                e.preventDefault();
-                e.stopPropagation();
-                vDropZone.classList.remove('drag-over');
-                const files = e.dataTransfer?.files;
-                if (files && files.length > 0) {
-                    handleVideoAudioFile(files[0]);
-                }
             });
         }
 
@@ -772,27 +799,50 @@ export function initVideoConfigCogController({
             snapBadge.className = 'scene-cog-val-badge ' + (cfg.hasCustomSnapshot ? 'custom' : '');
         }
 
+        // Calculate modifications against default factory profile for green highlighting
+        const def = DEFAULT_SCENE_PROFILE;
+        const modDjLogo = Boolean(dj.enabled) !== Boolean(def.djLogo.enabled) || (dj.position || 'center') !== (def.djLogo.position || 'center');
+        const modDjSpin = (dj.spin || 'off') !== (def.djLogo.spin || 'off') || Math.abs((dj.spinSpeed ?? 1) - (def.djLogo.spinSpeed ?? 1)) > 0.05 || Math.abs((dj.scale ?? 1) - (def.djLogo.scale ?? 1)) > 0.05;
+        const modStLogo = Boolean(st.enabled) !== Boolean(def.stationLogo.enabled) || (st.position || 'top-right') !== (def.stationLogo.position || 'top-right') || Math.abs((st.scale ?? 1) - (def.stationLogo.scale ?? 1)) > 0.05;
+        const modFlyer = Boolean(fl.enabled) !== Boolean(def.flyer.enabled) || (fl.position || 'bottom-right') !== (def.flyer.position || 'bottom-right') || Math.abs((fl.scale ?? 0.85) - (def.flyer.scale ?? 0.85)) > 0.05;
+
+        const modPlayTime = (cfg.playTimeSec || 0) > 0;
+        const modLoop = !cfg.loop; // Default is ON
+        const modSpeed = Math.abs((cfg.speed || 1.0) - 1.0) > 0.03;
+        const modGain = Math.abs((mc.gain ?? 1) - (def.macro?.gain ?? 1.0)) > 0.05;
+        const modSens = Math.abs((mc.sens ?? 1) - (def.macro?.sens ?? 1.0)) > 0.05;
+        const modBloom = Math.abs((mc.bloom ?? 0.35) - (def.macro?.bloom ?? 0.35)) > 0.02;
+
+        const modHueSync = Boolean(lt.hueSync) !== Boolean(def.lighting.hueSync) || (lt.hueMode || 'auto') !== (def.lighting.hueMode || 'screen_colors');
+        const modHueIntensity = Math.abs((lt.hueIntensity ?? 85) - (def.lighting.hueIntensity ?? 100)) > 1 || Math.abs((lt.hueMinBri ?? 15) - (def.lighting.hueMinBri ?? 5)) > 1;
+        const modKickStrobe = Boolean(lt.hueKickStrobe) !== Boolean(def.lighting.hueKickStrobe);
+        const modDmx = (lt.dmxUniverse ?? 1) !== (def.lighting.dmxUniverse ?? 1) || Math.abs((lt.dmxMaster ?? 85) - (def.lighting.dmxMaster ?? 100)) > 1;
+
+        const hasModLogos = modDjLogo || modDjSpin || modStLogo || modFlyer;
+        const hasModMacro = modPlayTime || modLoop || modSpeed || modGain || modSens || modBloom;
+        const hasModLighting = modHueSync || modHueIntensity || modKickStrobe || modDmx;
+
         gridEl.innerHTML = `
-            <div class="scene-cog-snap-col">
-                <div class="scene-cog-snap-heading">🎨 (a) Logos & Spin</div>
-                <div class="scene-cog-snap-row"><span>DJ Logo:</span> <strong>${dj.enabled ? 'ON' : 'OFF'} • ${(dj.position || 'center').toUpperCase()}</strong></div>
-                <div class="scene-cog-snap-row"><span>DJ Spin / Size:</span> <strong>${(dj.spin || 'off').toUpperCase()} (${Number(dj.spinSpeed ?? 1).toFixed(1)}x) • ${Number(dj.scale ?? 1).toFixed(2)}x</strong></div>
-                <div class="scene-cog-snap-row"><span>Station Logo:</span> <strong>${st.enabled ? 'ON' : 'OFF'} • ${(st.position || 'top-right').toUpperCase()} (${Number(st.scale ?? 1).toFixed(2)}x)</strong></div>
-                <div class="scene-cog-snap-row"><span>Promo Flyer:</span> <strong>${fl.enabled ? 'ON' : 'OFF'} • ${(fl.position || 'center').toUpperCase()} (${Number(fl.scale ?? 1).toFixed(2)}x)</strong></div>
+            <div class="scene-cog-snap-col ${hasModLogos ? 'has-modified' : ''}">
+                <div class="scene-cog-snap-heading">🎨 Logos & Spin ${hasModLogos ? '<span style="color:#00ffcc; font-size:7px;">● MODIFIED</span>' : ''}</div>
+                <div class="scene-cog-snap-row ${modDjLogo ? 'is-modified' : ''}"><span>DJ Logo:</span> <strong>${dj.enabled ? 'ON' : 'OFF'} • ${(dj.position || 'center').toUpperCase()}${modDjLogo ? ' ●' : ''}</strong></div>
+                <div class="scene-cog-snap-row ${modDjSpin ? 'is-modified' : ''}"><span>DJ Spin / Size:</span> <strong>${(dj.spin || 'off').toUpperCase()} (${Number(dj.spinSpeed ?? 1).toFixed(1)}x) • ${Number(dj.scale ?? 1).toFixed(2)}x${modDjSpin ? ' ●' : ''}</strong></div>
+                <div class="scene-cog-snap-row ${modStLogo ? 'is-modified' : ''}"><span>Station Logo:</span> <strong>${st.enabled ? 'ON' : 'OFF'} • ${(st.position || 'top-right').toUpperCase()} (${Number(st.scale ?? 1).toFixed(2)}x)${modStLogo ? ' ●' : ''}</strong></div>
+                <div class="scene-cog-snap-row ${modFlyer ? 'is-modified' : ''}"><span>Promo Flyer:</span> <strong>${fl.enabled ? 'ON' : 'OFF'} • ${(fl.position || 'center').toUpperCase()} (${Number(fl.scale ?? 1).toFixed(2)}x)${modFlyer ? ' ●' : ''}</strong></div>
             </div>
-            <div class="scene-cog-snap-col">
-                <div class="scene-cog-snap-heading">🎬 (b) Video & Macro</div>
-                <div class="scene-cog-snap-row"><span>Play Time:</span> <strong>${cfg.playTimeSec > 0 ? cfg.playTimeSec + 's' : 'Full Length'}</strong></div>
-                <div class="scene-cog-snap-row"><span>Loop / Speed:</span> <strong>${cfg.loop ? 'LOOP ON' : 'ONCE'} • ${Number(cfg.speed ?? 1).toFixed(2)}x</strong></div>
-                <div class="scene-cog-snap-row"><span>Gain / Sens:</span> <strong>${Number(mc.gain ?? 1).toFixed(1)}x / ${Number(mc.sens ?? 1).toFixed(1)}x</strong></div>
-                <div class="scene-cog-snap-row"><span>Bloom Glow:</span> <strong>${Number(mc.bloom ?? 0.35).toFixed(2)}x</strong></div>
+            <div class="scene-cog-snap-col ${hasModMacro ? 'has-modified' : ''}">
+                <div class="scene-cog-snap-heading">🎬 Video & Macro ${hasModMacro ? '<span style="color:#00ffcc; font-size:7px;">● MODIFIED</span>' : ''}</div>
+                <div class="scene-cog-snap-row ${modPlayTime ? 'is-modified' : ''}"><span>Play Time:</span> <strong>${cfg.playTimeSec > 0 ? cfg.playTimeSec + 's' : 'Full Length'}${modPlayTime ? ' ●' : ''}</strong></div>
+                <div class="scene-cog-snap-row ${(modLoop || modSpeed) ? 'is-modified' : ''}"><span>Loop / Speed:</span> <strong>${cfg.loop ? 'LOOP ON' : 'ONCE'} • ${Number(cfg.speed ?? 1).toFixed(2)}x${(modLoop || modSpeed) ? ' ●' : ''}</strong></div>
+                <div class="scene-cog-snap-row ${(modGain || modSens) ? 'is-modified' : ''}"><span>Gain / Sens:</span> <strong>${Number(mc.gain ?? 1).toFixed(1)}x / ${Number(mc.sens ?? 1).toFixed(1)}x${(modGain || modSens) ? ' ●' : ''}</strong></div>
+                <div class="scene-cog-snap-row ${modBloom ? 'is-modified' : ''}"><span>Bloom Glow:</span> <strong>${Number(mc.bloom ?? 0.35).toFixed(2)}x${modBloom ? ' ●' : ''}</strong></div>
             </div>
-            <div class="scene-cog-snap-col">
-                <div class="scene-cog-snap-heading">💡 (c) Hue & DMX Rig</div>
-                <div class="scene-cog-snap-row"><span>Philips Hue:</span> <strong>${lt.hueSync ? 'SYNC ON' : 'OFF'} (${lt.hueMode || 'auto'})</strong></div>
-                <div class="scene-cog-snap-row"><span>Hue Punch / Floor:</span> <strong>${lt.hueIntensity ?? 85}% / ${lt.hueMinBri ?? 15}%</strong></div>
-                <div class="scene-cog-snap-row"><span>Kick Strobe:</span> <strong>${lt.hueKickStrobe ? 'ACTIVE' : 'OFF'}</strong></div>
-                <div class="scene-cog-snap-row"><span>DMX Universe ${lt.dmxUniverse ?? 1}:</span> <strong>${lt.dmxMaster ?? 85}% Dimmer</strong></div>
+            <div class="scene-cog-snap-col ${hasModLighting ? 'has-modified' : ''}">
+                <div class="scene-cog-snap-heading">💡 Hue & DMX Rig ${hasModLighting ? '<span style="color:#00ffcc; font-size:7px;">● MODIFIED</span>' : ''}</div>
+                <div class="scene-cog-snap-row ${modHueSync ? 'is-modified' : ''}"><span>Philips Hue:</span> <strong>${lt.hueSync ? 'SYNC ON' : 'OFF'} (${lt.hueMode || 'auto'})${modHueSync ? ' ●' : ''}</strong></div>
+                <div class="scene-cog-snap-row ${modHueIntensity ? 'is-modified' : ''}"><span>Hue Punch / Floor:</span> <strong>${lt.hueIntensity ?? 85}% / ${lt.hueMinBri ?? 15}%${modHueIntensity ? ' ●' : ''}</strong></div>
+                <div class="scene-cog-snap-row ${modKickStrobe ? 'is-modified' : ''}"><span>Kick Strobe:</span> <strong>${lt.hueKickStrobe ? 'ACTIVE' : 'OFF'}${modKickStrobe ? ' ●' : ''}</strong></div>
+                <div class="scene-cog-snap-row ${modDmx ? 'is-modified' : ''}"><span>DMX Universe ${lt.dmxUniverse ?? 1}:</span> <strong>${lt.dmxMaster ?? 85}% Dimmer${modDmx ? ' ●' : ''}</strong></div>
             </div>
         `;
     }
@@ -881,7 +931,7 @@ export function initVideoConfigCogController({
             if (trackArtistEl) trackArtistEl.textContent = cfg.track.artist ? `by ${cfg.track.artist}` : 'Unknown Artist';
             if (sourceTag) {
                 const src = cfg.track.source || 'DECK';
-                sourceTag.textContent = src === 'file' ? 'MAC FILE DROP' : src.toUpperCase();
+                sourceTag.textContent = src === 'file' ? 'AUDIO FILE' : src.toUpperCase();
             }
 
             // Cover Art Image / Vinyl Fallback
