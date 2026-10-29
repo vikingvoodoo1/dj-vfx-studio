@@ -4,26 +4,24 @@
 
 ## 1. Current Active Goal
 - **Task:** Auto-Switch Triggers for Visual FX Scenes and Video Clips (`src/services/scene-triggers.js`, `src/ui/scene-config-cog.js`, `src/ui/video-config-cog.js`, `src/main.js`, `src/styles/main.css`, `index.html`) [COMPLETED & VERIFIED]:
-  1. **Per-Scene & Per-Video Trigger Configuration in Cog (`⚙️`) Settings**:
-     - Added dedicated Section (d)/(e) **🎯 SCENE / VIDEO AUTO-SWITCH TRIGGERS** to the configuration modal of every Visual FX Scene card and Cinematic Video card.
-     - Toggleable **TRIGGER: ON (ARMED) / OFF (DEFAULT)** state with cyan status badges (`🎯` on card and in Live Performance active scene banner).
-     - **Single Active Trigger Rule**: Only 1 trigger mode active at any time per scene or video clip:
-       - **🎵 Track Playback (Single Assign)**: Automatically switch to the scene or cue the video clip when a specific track plays on air.
-       - **⚡ BPM Range**: Automatically switch when the playing tempo falls within the specified min/max BPM window.
-       - **💥 Energy Drop Surge**: Automatically switch on explosive drop energy/transients exceeding the threshold.
-  2. **Strict Track Uniqueness & Conflict Transfer**:
+  1. **Dedicated Track Playback Trigger UI (Clean & Uncluttered)**:
+     - Streamlined the Trigger section in both Scene and Video Cog configuration modals strictly for **Track Playback Auto-Switch Trigger**, removing the unused BPM/Energy drop buttons to keep the interface completely focused.
+  2. **Mac Finder Audio File Drag & Drop + Folder Navigation**:
+     - Added an interactive drag & drop target zone (`.scene-trig-drop-zone`) directly in the modal: **`📂 DRAG & DROP TRACK FILE FROM MAC FOLDER HERE`**.
+     - Dragging any audio file (`.mp3`, `.wav`, `.aiff`, `.flac`, `.m4a`, etc.) from macOS Finder or clicking **`📁 BROWSE FOLDER...`** extracts the clean title & artist (`parseAudioFileName`), automatically assigning it as the active trigger.
+  3. **Strict Track Uniqueness & Conflict Transfer**:
      - Enforced single-assignment constraint: any given track can strictly trigger only **1 scene or video clip** at any time.
      - If a track is assigned to Scene A and later assigned to Scene B or Video Clip C, it is automatically unassigned from Scene A and transferred, alerting the user with an on-screen toast and a warning banner in the modal.
      - Added explicit **🗑️ REMOVE TRACK TRIGGER** button to clear the assignment at any time.
-  3. **Seamless Track Capture & Fuzzy vs Exact Matching**:
+  4. **Seamless Track Capture & Fuzzy vs Exact Matching**:
      - **🎧 USE TRACK NOW PLAYING**: Captures title and artist directly from the active hardware deck/player in 1 click.
      - **🔍 USE LAST SHAZAM MATCH**: Uses the recognized Shazam candidate track.
+     - **📂 DRAG & DROP / BROWSE**: Drops track directly from Mac folder.
      - **Manual Input**: Supports typing title and artist directly.
-     - **🔤 Fuzzy Match (Default)**: Normalizes track signature by removing bracketed remix extensions (e.g. `(Extended Mix)`, `[Club Edit]`, `(feat. ...)`), casing, and punctuation so Denon Engine OS, Shazam, and manual inputs match effortlessly.
+     - **🔤 Fuzzy Match (Default)**: Normalizes track signature by removing bracketed remix extensions (e.g. `(Extended Mix)`, `[Club Edit]`, `(feat. ...)`), casing, and punctuation so Denon Engine OS, Shazam, file names, and manual inputs match effortlessly.
      - **🎯 Exact Match**: Optional toggle for strict character-for-character matching when different remixes must trigger different visual scenes.
-  4. **Live Execution & Evaluation**:
+  5. **Live Execution & Evaluation**:
      - Incoming on-air track events (`onTrack`, `onDeckLoaded`, and Shazam acceptance) trigger `sceneTriggersService.evaluateTrackPlay()` with a 30s anti-spam debounce.
-     - Incoming BPM events trigger `sceneTriggersService.evaluateBpm()`.
      - Automatically invokes `selectFX(sceneIdx)` for scenes, or switches video bank and cues clip via `window.playVideoByBankAndIndex(bIdx, vIdx)`.
 
 ## 1a. Previous Completed Goal

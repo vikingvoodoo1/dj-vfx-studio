@@ -5,7 +5,7 @@
 // =========================================================================
 
 import { SCENE_METADATA, DEFAULT_SCENE_PROFILE, REACTIVE_TAG_DEFINITIONS, SceneProfileManager } from '../scene-profiles.js';
-import { sceneTriggersService } from '../services/scene-triggers.js';
+import { sceneTriggersService, parseAudioFileName } from '../services/scene-triggers.js';
 
 export function initSceneConfigCogController({
     vfx,
@@ -356,12 +356,12 @@ export function initSceneConfigCogController({
                         </div>
                     </div>
 
-                    <!-- SECTION 4: 🎯 SCENE AUTO-SWITCH TRIGGERS -->
+                    <!-- SECTION 4: 🎯 SCENE TRACK AUTO-SWITCH TRIGGER -->
                     <div class="scene-cog-card">
                         <div class="scene-cog-card-header">
                             <div>
-                                <div class="scene-cog-card-title">🎯 (d) SCENE AUTO-SWITCH TRIGGERS</div>
-                                <div class="scene-cog-card-desc">Automatically switch to this scene when a specific track plays or tempo shifts (1 active trigger at a time)</div>
+                                <div class="scene-cog-card-title">🎯 (d) TRACK PLAYBACK AUTO-SWITCH TRIGGER</div>
+                                <div class="scene-cog-card-desc">Automatically switch to this scene when a specific track is played on-air (1 track per scene/video)</div>
                             </div>
                             <div style="display:flex; align-items:center; gap:6px;">
                                 <button type="button" class="btn-mini" id="btn-scene-trigger-toggle" style="font-size:8px; font-weight:800; padding:3px 7px; border-radius:3px; cursor:pointer;">TRIGGER: OFF</button>
@@ -369,15 +369,8 @@ export function initSceneConfigCogController({
                             </div>
                         </div>
 
-                        <!-- Trigger Mode Selector Pills (Only 1 Active) -->
-                        <div style="margin-top:6px; margin-bottom:8px; display:flex; gap:5px; flex-wrap:wrap;">
-                            <button type="button" class="scene-cog-preset-btn active" id="btn-scene-trig-type-track" data-trigmode="track">🎵 Track Playback (Single Assign)</button>
-                            <button type="button" class="scene-cog-preset-btn" id="btn-scene-trig-type-bpm" data-trigmode="bpm">⚡ BPM Range</button>
-                            <button type="button" class="scene-cog-preset-btn" id="btn-scene-trig-type-drop" data-trigmode="drop">💥 Energy Drop Surge</button>
-                        </div>
-
-                        <!-- Mode 1: Track Playback Box -->
-                        <div id="scene-trig-box-track" class="scene-trig-subbox">
+                        <!-- Track Playback Box -->
+                        <div id="scene-trig-box-track" class="scene-trig-subbox" style="margin-top:6px;">
                             <div id="scene-trig-track-assigned-card" style="display:none; background:#12151f; border:1px solid #00ffcc; border-radius:5px; padding:7px 9px; margin-bottom:7px;">
                                 <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:6px;">
                                     <div style="min-width:0; flex:1;">
@@ -401,12 +394,23 @@ export function initSceneConfigCogController({
                                 <div style="font-size:8px; color:#9aa0b2; margin-bottom:6px;">
                                     No track assigned to this scene yet. Each track can only activate <strong>one scene or video at a time</strong>.
                                 </div>
+
+                                <!-- Drag & Drop from Mac folder area -->
+                                <div id="scene-trig-drop-zone" class="scene-trig-drop-zone" title="Drag and drop an audio file (.mp3, .wav, .aiff, .flac, etc.) here from your Mac Finder">
+                                    📂 DRAG & DROP TRACK FILE FROM MAC FOLDER HERE
+                                    <div style="font-size:7.5px; opacity:0.75; margin-top:2px; font-weight:400; color:#cfd6e6;">(or click to browse from folder)</div>
+                                </div>
+                                <input type="file" id="input-scene-trig-file" accept="audio/*,.mp3,.wav,.aiff,.aif,.flac,.m4a,.aac" style="display:none;">
+
                                 <div style="display:flex; gap:6px; flex-wrap:wrap; margin-bottom:6px;">
                                     <button type="button" class="btn-mini" id="btn-scene-trig-use-nowplaying" style="background:rgba(0,255,204,0.14); border:1px solid #00ffcc; color:#00ffcc; font-size:8px; font-weight:800; padding:4px 7px; cursor:pointer; border-radius:3px;">
                                         🎧 USE TRACK NOW PLAYING
                                     </button>
                                     <button type="button" class="btn-mini" id="btn-scene-trig-use-shazam" style="background:rgba(0,136,255,0.14); border:1px solid #0088ff; color:#00bbff; font-size:8px; font-weight:800; padding:4px 7px; cursor:pointer; border-radius:3px;">
                                         🔍 USE LAST SHAZAM MATCH
+                                    </button>
+                                    <button type="button" class="btn-mini" id="btn-scene-trig-browse-file" style="background:rgba(255,204,0,0.14); border:1px solid #ffcc00; color:#ffcc00; font-size:8px; font-weight:800; padding:4px 7px; cursor:pointer; border-radius:3px;">
+                                        📁 BROWSE FOLDER...
                                     </button>
                                 </div>
                                 <div style="display:flex; gap:5px; align-items:center;">
@@ -418,34 +422,6 @@ export function initSceneConfigCogController({
 
                             <div id="scene-trig-conflict-alert" style="display:none; font-size:7.5px; color:#ffaa00; background:rgba(255,170,0,0.12); border:1px solid rgba(255,170,0,0.35); border-radius:4px; padding:4px 7px; margin-top:4px;">
                                 ⚠️ <strong>Reassignment Note:</strong> Track was previously assigned to <span id="scene-trig-conflict-target"></span>. It has been moved to this scene.
-                            </div>
-                        </div>
-
-                        <!-- Mode 2: BPM Range Box -->
-                        <div id="scene-trig-box-bpm" class="scene-trig-subbox" style="display:none; background:#0e1017; border:1px solid #282c3c; border-radius:5px; padding:8px 10px;">
-                            <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:6px;">
-                                <span style="font-size:8px; color:#9aa0b2;">Switch to this scene when playing BPM is within range:</span>
-                                <span class="scene-cog-val-badge" id="scene-trig-bpm-range-badge">124 – 130 BPM</span>
-                            </div>
-                            <div style="display:flex; align-items:center; gap:8px;">
-                                <span style="font-size:7.5px; color:#8c909e;">MIN BPM:</span>
-                                <input type="number" id="input-scene-trig-bpm-min" value="124" min="60" max="200" class="hud-input" style="width:55px; font-size:8.5px; padding:2px 4px; text-align:center;">
-                                <span style="font-size:7.5px; color:#8c909e;">MAX BPM:</span>
-                                <input type="number" id="input-scene-trig-bpm-max" value="130" min="60" max="200" class="hud-input" style="width:55px; font-size:8.5px; padding:2px 4px; text-align:center;">
-                                <button type="button" class="btn-mini" id="btn-scene-trig-save-bpm" style="font-size:8px; font-weight:800; padding:3px 7px; cursor:pointer;">SET RANGE</button>
-                            </div>
-                        </div>
-
-                        <!-- Mode 3: Drop Energy Box -->
-                        <div id="scene-trig-box-drop" class="scene-trig-subbox" style="display:none; background:#0e1017; border:1px solid #282c3c; border-radius:5px; padding:8px 10px;">
-                            <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:6px;">
-                                <span style="font-size:8px; color:#9aa0b2;">Switch to this scene when energy/transient drop surge exceeds:</span>
-                                <span class="scene-cog-val-badge" id="scene-trig-drop-badge">0.85 (High Energy Drop)</span>
-                            </div>
-                            <div class="scene-cog-slider-wrap">
-                                <span class="scene-cog-bound">0.50</span>
-                                <input type="range" id="slider-scene-trig-drop" min="0.5" max="1.0" step="0.05" value="0.85">
-                                <span class="scene-cog-bound">1.00</span>
                             </div>
                         </div>
                     </div>
@@ -637,8 +613,81 @@ export function initSceneConfigCogController({
         const removeTrackBtn = document.getElementById('btn-scene-trig-remove-track');
         const matchFuzzyBtn = document.getElementById('btn-scene-trig-match-fuzzy');
         const matchExactBtn = document.getElementById('btn-scene-trig-match-exact');
-        const saveBpmBtn = document.getElementById('btn-scene-trig-save-bpm');
-        const dropSlider = document.getElementById('slider-scene-trig-drop');
+        const browseFileBtn = document.getElementById('btn-scene-trig-browse-file');
+        const fileInput = document.getElementById('input-scene-trig-file');
+        const dropZone = document.getElementById('scene-trig-drop-zone');
+
+        function handleAudioFile(file) {
+            if (!file) return;
+            const { title, artist } = parseAudioFileName(file.name);
+            if (!title) {
+                if (typeof showToast === 'function') showToast('⚠️ Could not determine track title from file name');
+                return;
+            }
+            const key = `scene_${activeConfigSceneId}`;
+            const meta = getSceneMeta(activeConfigSceneId);
+            const res = sceneTriggersService.assignTrack(key, {
+                title,
+                artist,
+                source: 'file',
+                targetName: `Scene ${String(activeConfigSceneId + 1).padStart(2, '0')}: ${meta.name}`
+            });
+            renderTriggerState(activeConfigSceneId);
+            refreshAllSceneCardBadges();
+            updateActiveSceneBanner();
+            if (typeof showToast === 'function') {
+                const notice = res.unassignedFrom ? ` (Transferred from ${res.unassignedFrom})` : '';
+                showToast(`📁 Dropped & Assigned "${title}" to Scene ${activeConfigSceneId + 1}${notice}!`);
+            }
+        }
+
+        if (browseFileBtn && fileInput) {
+            browseFileBtn.addEventListener('click', () => {
+                fileInput.value = '';
+                fileInput.click();
+            });
+        }
+
+        if (dropZone && fileInput) {
+            dropZone.addEventListener('click', () => {
+                fileInput.value = '';
+                fileInput.click();
+            });
+
+            dropZone.addEventListener('dragover', (e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                dropZone.classList.add('drag-over');
+            });
+            dropZone.addEventListener('dragenter', (e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                dropZone.classList.add('drag-over');
+            });
+            dropZone.addEventListener('dragleave', (e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                dropZone.classList.remove('drag-over');
+            });
+            dropZone.addEventListener('drop', (e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                dropZone.classList.remove('drag-over');
+                const files = e.dataTransfer?.files;
+                if (files && files.length > 0) {
+                    handleAudioFile(files[0]);
+                }
+            });
+        }
+
+        if (fileInput) {
+            fileInput.addEventListener('change', (e) => {
+                const files = e.target?.files;
+                if (files && files.length > 0) {
+                    handleAudioFile(files[0]);
+                }
+            });
+        }
 
         if (trigToggleBtn) {
             trigToggleBtn.addEventListener('click', () => {
@@ -654,16 +703,6 @@ export function initSceneConfigCogController({
                 }
             });
         }
-
-        trigModeBtns.forEach(btn => {
-            btn.addEventListener('click', () => {
-                const mode = btn.getAttribute('data-trigmode');
-                const key = `scene_${activeConfigSceneId}`;
-                sceneTriggersService.setTriggerMode(key, mode);
-                renderTriggerState(activeConfigSceneId);
-                refreshAllSceneCardBadges();
-            });
-        });
 
         if (useNowPlayingBtn) {
             useNowPlayingBtn.addEventListener('click', () => {
@@ -777,33 +816,6 @@ export function initSceneConfigCogController({
                 cfg.track.matchMode = 'exact';
                 sceneTriggersService.saveToStorage();
                 renderTriggerState(activeConfigSceneId);
-            });
-        }
-
-        if (saveBpmBtn) {
-            saveBpmBtn.addEventListener('click', () => {
-                const minIn = document.getElementById('input-scene-trig-bpm-min');
-                const maxIn = document.getElementById('input-scene-trig-bpm-max');
-                const minVal = parseFloat(minIn?.value) || 124;
-                const maxVal = parseFloat(maxIn?.value) || 130;
-                const key = `scene_${activeConfigSceneId}`;
-                sceneTriggersService.updateBpmConfig(key, minVal, maxVal);
-                renderTriggerState(activeConfigSceneId);
-                refreshAllSceneCardBadges();
-                if (typeof showToast === 'function') {
-                    showToast(`⚡ Set BPM trigger: ${minVal}–${maxVal} BPM`);
-                }
-            });
-        }
-
-        if (dropSlider) {
-            dropSlider.addEventListener('input', (e) => {
-                const val = parseFloat(e.target.value) || 0.85;
-                const key = `scene_${activeConfigSceneId}`;
-                sceneTriggersService.updateDropConfig(key, val);
-                const badge = document.getElementById('scene-trig-drop-badge');
-                if (badge) badge.textContent = `${val.toFixed(2)} (High Energy Drop)`;
-                refreshAllSceneCardBadges();
             });
         }
     }
@@ -1025,20 +1037,6 @@ export function initSceneConfigCogController({
             trigStatusBadge.style.borderColor = cfg.enabled ? 'rgba(0, 255, 204, 0.5)' : '';
         }
 
-        // Highlight selected trigger mode button (Only 1 active)
-        const trigModeBtns = document.querySelectorAll('#scene-cog-modal [data-trigmode]');
-        trigModeBtns.forEach(btn => {
-            btn.classList.toggle('active', btn.getAttribute('data-trigmode') === (cfg.mode || 'track'));
-        });
-
-        // Toggle sub-boxes
-        const boxTrack = document.getElementById('scene-trig-box-track');
-        const boxBpm = document.getElementById('scene-trig-box-bpm');
-        const boxDrop = document.getElementById('scene-trig-box-drop');
-        if (boxTrack) boxTrack.style.display = (cfg.mode === 'track') ? 'block' : 'none';
-        if (boxBpm) boxBpm.style.display = (cfg.mode === 'bpm') ? 'block' : 'none';
-        if (boxDrop) boxDrop.style.display = (cfg.mode === 'drop') ? 'block' : 'none';
-
         // Track Box State
         const assignedCard = document.getElementById('scene-trig-track-assigned-card');
         const unassignedCard = document.getElementById('scene-trig-track-unassigned-card');
@@ -1055,24 +1053,13 @@ export function initSceneConfigCogController({
         if (hasTrack) {
             if (trackTitleEl) trackTitleEl.textContent = cfg.track.title;
             if (trackArtistEl) trackArtistEl.textContent = cfg.track.artist ? `by ${cfg.track.artist}` : 'Unknown Artist';
-            if (sourceTag) sourceTag.textContent = (cfg.track.source || 'DECK').toUpperCase();
+            if (sourceTag) {
+                const src = cfg.track.source || 'DECK';
+                sourceTag.textContent = src === 'file' ? 'MAC FILE DROP' : src.toUpperCase();
+            }
             if (matchFuzzyBtn) matchFuzzyBtn.classList.toggle('active', cfg.track.matchMode !== 'exact');
             if (matchExactBtn) matchExactBtn.classList.toggle('active', cfg.track.matchMode === 'exact');
         }
-
-        // BPM Box State
-        const bpmMinIn = document.getElementById('input-scene-trig-bpm-min');
-        const bpmMaxIn = document.getElementById('input-scene-trig-bpm-max');
-        const bpmBadge = document.getElementById('scene-trig-bpm-range-badge');
-        if (bpmMinIn) bpmMinIn.value = String(cfg.bpm?.min || 124);
-        if (bpmMaxIn) bpmMaxIn.value = String(cfg.bpm?.max || 130);
-        if (bpmBadge) bpmBadge.textContent = `${cfg.bpm?.min || 124} – ${cfg.bpm?.max || 130} BPM`;
-
-        // Drop Box State
-        const dropSlider = document.getElementById('slider-scene-trig-drop');
-        const dropBadge = document.getElementById('scene-trig-drop-badge');
-        if (dropSlider) dropSlider.value = String(cfg.drop?.minEnergy || 0.85);
-        if (dropBadge) dropBadge.textContent = `${Number(cfg.drop?.minEnergy || 0.85).toFixed(2)} (High Energy Drop)`;
     }
 
     function renderModalState(sceneId) {

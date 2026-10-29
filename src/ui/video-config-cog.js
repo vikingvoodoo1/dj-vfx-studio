@@ -10,7 +10,7 @@
 // =========================================================================
 
 import { DEFAULT_SCENE_PROFILE } from '../scene-profiles.js';
-import { sceneTriggersService } from '../services/scene-triggers.js';
+import { sceneTriggersService, parseAudioFileName } from '../services/scene-triggers.js';
 
 export function getDefaultVideoConfig() {
     return {
@@ -177,12 +177,12 @@ export function initVideoConfigCogController({
                         </div>
                     </div>
 
-                    <!-- (e) VIDEO AUTO-SWITCH TRIGGERS -->
+                    <!-- (e) VIDEO AUTO-SWITCH TRIGGER (TRACK PLAYBACK) -->
                     <div class="scene-cog-card">
                         <div class="scene-cog-card-header">
                             <div>
-                                <div class="scene-cog-card-title">🎯 (e) VIDEO AUTO-SWITCH TRIGGERS</div>
-                                <div class="scene-cog-card-desc">Automatically switch to Scene 23 and cue this video clip when a specific track plays or tempo shifts (1 active trigger at a time)</div>
+                                <div class="scene-cog-card-title">🎯 (e) TRACK PLAYBACK AUTO-SWITCH TRIGGER</div>
+                                <div class="scene-cog-card-desc">Automatically switch to Scene 23 and cue this video clip when a specific track is played on-air (1 track per scene/video)</div>
                             </div>
                             <div style="display:flex; align-items:center; gap:6px;">
                                 <button type="button" class="btn-mini" id="btn-video-trigger-toggle" style="font-size:8px; font-weight:800; padding:3px 7px; border-radius:3px; cursor:pointer;">TRIGGER: OFF</button>
@@ -190,15 +190,8 @@ export function initVideoConfigCogController({
                             </div>
                         </div>
 
-                        <!-- Trigger Mode Selector Pills (Only 1 Active) -->
-                        <div style="margin-top:6px; margin-bottom:8px; display:flex; gap:5px; flex-wrap:wrap;">
-                            <button type="button" class="scene-cog-preset-btn active" id="btn-video-trig-type-track" data-vtrigmode="track">🎵 Track Playback (Single Assign)</button>
-                            <button type="button" class="scene-cog-preset-btn" id="btn-video-trig-type-bpm" data-vtrigmode="bpm">⚡ BPM Range</button>
-                            <button type="button" class="scene-cog-preset-btn" id="btn-video-trig-type-drop" data-vtrigmode="drop">💥 Energy Drop Surge</button>
-                        </div>
-
-                        <!-- Mode 1: Track Playback Box -->
-                        <div id="video-trig-box-track" class="scene-trig-subbox">
+                        <!-- Track Playback Box -->
+                        <div id="video-trig-box-track" class="scene-trig-subbox" style="margin-top:6px;">
                             <div id="video-trig-track-assigned-card" style="display:none; background:#12151f; border:1px solid #00ffcc; border-radius:5px; padding:7px 9px; margin-bottom:7px;">
                                 <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:6px;">
                                     <div style="min-width:0; flex:1;">
@@ -222,12 +215,23 @@ export function initVideoConfigCogController({
                                 <div style="font-size:8px; color:#9aa0b2; margin-bottom:6px;">
                                     No track assigned to this video yet. Each track can only activate <strong>one scene or video at a time</strong>.
                                 </div>
+
+                                <!-- Drag & Drop from Mac folder area -->
+                                <div id="video-trig-drop-zone" class="scene-trig-drop-zone" title="Drag and drop an audio file (.mp3, .wav, .aiff, .flac, etc.) here from your Mac Finder">
+                                    📂 DRAG & DROP TRACK FILE FROM MAC FOLDER HERE
+                                    <div style="font-size:7.5px; opacity:0.75; margin-top:2px; font-weight:400; color:#cfd6e6;">(or click to browse from folder)</div>
+                                </div>
+                                <input type="file" id="input-video-trig-file" accept="audio/*,.mp3,.wav,.aiff,.aif,.flac,.m4a,.aac" style="display:none;">
+
                                 <div style="display:flex; gap:6px; flex-wrap:wrap; margin-bottom:6px;">
                                     <button type="button" class="btn-mini" id="btn-video-trig-use-nowplaying" style="background:rgba(0,255,204,0.14); border:1px solid #00ffcc; color:#00ffcc; font-size:8px; font-weight:800; padding:4px 7px; cursor:pointer; border-radius:3px;">
                                         🎧 USE TRACK NOW PLAYING
                                     </button>
                                     <button type="button" class="btn-mini" id="btn-video-trig-use-shazam" style="background:rgba(0,136,255,0.14); border:1px solid #0088ff; color:#00bbff; font-size:8px; font-weight:800; padding:4px 7px; cursor:pointer; border-radius:3px;">
                                         🔍 USE LAST SHAZAM MATCH
+                                    </button>
+                                    <button type="button" class="btn-mini" id="btn-video-trig-browse-file" style="background:rgba(255,204,0,0.14); border:1px solid #ffcc00; color:#ffcc00; font-size:8px; font-weight:800; padding:4px 7px; cursor:pointer; border-radius:3px;">
+                                        📁 BROWSE FOLDER...
                                     </button>
                                 </div>
                                 <div style="display:flex; gap:5px; align-items:center;">
@@ -239,34 +243,6 @@ export function initVideoConfigCogController({
 
                             <div id="video-trig-conflict-alert" style="display:none; font-size:7.5px; color:#ffaa00; background:rgba(255,170,0,0.12); border:1px solid rgba(255,170,0,0.35); border-radius:4px; padding:4px 7px; margin-top:4px;">
                                 ⚠️ <strong>Reassignment Note:</strong> Track was previously assigned to <span id="video-trig-conflict-target"></span>. It has been moved to this video.
-                            </div>
-                        </div>
-
-                        <!-- Mode 2: BPM Range Box -->
-                        <div id="video-trig-box-bpm" class="scene-trig-subbox" style="display:none; background:#0e1017; border:1px solid #282c3c; border-radius:5px; padding:8px 10px;">
-                            <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:6px;">
-                                <span style="font-size:8px; color:#9aa0b2;">Switch to this video when playing BPM is within range:</span>
-                                <span class="scene-cog-val-badge" id="video-trig-bpm-range-badge">124 – 130 BPM</span>
-                            </div>
-                            <div style="display:flex; align-items:center; gap:8px;">
-                                <span style="font-size:7.5px; color:#8c909e;">MIN BPM:</span>
-                                <input type="number" id="input-video-trig-bpm-min" value="124" min="60" max="200" class="hud-input" style="width:55px; font-size:8.5px; padding:2px 4px; text-align:center;">
-                                <span style="font-size:7.5px; color:#8c909e;">MAX BPM:</span>
-                                <input type="number" id="input-video-trig-bpm-max" value="130" min="60" max="200" class="hud-input" style="width:55px; font-size:8.5px; padding:2px 4px; text-align:center;">
-                                <button type="button" class="btn-mini" id="btn-video-trig-save-bpm" style="font-size:8px; font-weight:800; padding:3px 7px; cursor:pointer;">SET RANGE</button>
-                            </div>
-                        </div>
-
-                        <!-- Mode 3: Drop Energy Box -->
-                        <div id="video-trig-box-drop" class="scene-trig-subbox" style="display:none; background:#0e1017; border:1px solid #282c3c; border-radius:5px; padding:8px 10px;">
-                            <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:6px;">
-                                <span style="font-size:8px; color:#9aa0b2;">Switch to this video when energy/transient drop surge exceeds:</span>
-                                <span class="scene-cog-val-badge" id="video-trig-drop-badge">0.85 (High Energy Drop)</span>
-                            </div>
-                            <div class="scene-cog-slider-wrap">
-                                <span class="scene-cog-bound">0.50</span>
-                                <input type="range" id="slider-video-trig-drop" min="0.5" max="1.0" step="0.05" value="0.85">
-                                <span class="scene-cog-bound">1.00</span>
                             </div>
                         </div>
                     </div>
@@ -406,15 +382,87 @@ export function initVideoConfigCogController({
 
         // Video Auto-Switch Trigger event listeners
         const vTrigToggleBtn = document.getElementById('btn-video-trigger-toggle');
-        const vTrigModeBtns = document.querySelectorAll('#video-cog-modal [data-vtrigmode]');
         const vUseNowPlayingBtn = document.getElementById('btn-video-trig-use-nowplaying');
         const vUseShazamBtn = document.getElementById('btn-video-trig-use-shazam');
+        const vBrowseFileBtn = document.getElementById('btn-video-trig-browse-file');
+        const vFileInput = document.getElementById('input-video-trig-file');
+        const vDropZone = document.getElementById('video-trig-drop-zone');
         const vSaveManualBtn = document.getElementById('btn-video-trig-save-manual');
         const vRemoveTrackBtn = document.getElementById('btn-video-trig-remove-track');
         const vMatchFuzzyBtn = document.getElementById('btn-video-trig-match-fuzzy');
         const vMatchExactBtn = document.getElementById('btn-video-trig-match-exact');
-        const vSaveBpmBtn = document.getElementById('btn-video-trig-save-bpm');
-        const vDropSlider = document.getElementById('slider-video-trig-drop');
+
+        function handleVideoAudioFile(file) {
+            if (!file) return;
+            const { title, artist } = parseAudioFileName(file.name);
+            if (!title) {
+                if (typeof showToast === 'function') showToast('⚠️ Could not determine track title from file name');
+                return;
+            }
+            const key = `video_${activeBankIdx}_${activeVidIdx}`;
+            const res = sceneTriggersService.assignTrack(key, {
+                title,
+                artist,
+                source: 'file',
+                targetType: 'video',
+                targetId: { bankIdx: activeBankIdx, vidIdx: activeVidIdx },
+                targetName: `Video: ${activeVidObj?.title || ('Slot #' + (activeVidIdx + 1))}`
+            });
+            renderVideoTriggerState(activeBankIdx, activeVidIdx);
+            if (typeof activeOnSaveCallback === 'function') activeOnSaveCallback(activeVidObj);
+            if (typeof showToast === 'function') {
+                const notice = res.unassignedFrom ? ` (Transferred from ${res.unassignedFrom})` : '';
+                showToast(`📁 Dropped & Assigned "${title}" to Video "${activeVidObj?.title || 'Clip'}"${notice}!`);
+            }
+        }
+
+        if (vBrowseFileBtn && vFileInput) {
+            vBrowseFileBtn.addEventListener('click', () => {
+                vFileInput.value = '';
+                vFileInput.click();
+            });
+        }
+
+        if (vDropZone && vFileInput) {
+            vDropZone.addEventListener('click', () => {
+                vFileInput.value = '';
+                vFileInput.click();
+            });
+
+            vDropZone.addEventListener('dragover', (e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                vDropZone.classList.add('drag-over');
+            });
+            vDropZone.addEventListener('dragenter', (e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                vDropZone.classList.add('drag-over');
+            });
+            vDropZone.addEventListener('dragleave', (e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                vDropZone.classList.remove('drag-over');
+            });
+            vDropZone.addEventListener('drop', (e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                vDropZone.classList.remove('drag-over');
+                const files = e.dataTransfer?.files;
+                if (files && files.length > 0) {
+                    handleVideoAudioFile(files[0]);
+                }
+            });
+        }
+
+        if (vFileInput) {
+            vFileInput.addEventListener('change', (e) => {
+                const files = e.target?.files;
+                if (files && files.length > 0) {
+                    handleVideoAudioFile(files[0]);
+                }
+            });
+        }
 
         if (vTrigToggleBtn) {
             vTrigToggleBtn.addEventListener('click', () => {
@@ -429,16 +477,6 @@ export function initVideoConfigCogController({
                 }
             });
         }
-
-        vTrigModeBtns.forEach(btn => {
-            btn.addEventListener('click', () => {
-                const mode = btn.getAttribute('data-vtrigmode');
-                const key = `video_${activeBankIdx}_${activeVidIdx}`;
-                sceneTriggersService.setTriggerMode(key, mode);
-                renderVideoTriggerState(activeBankIdx, activeVidIdx);
-                if (typeof activeOnSaveCallback === 'function') activeOnSaveCallback(activeVidObj);
-            });
-        });
 
         if (vUseNowPlayingBtn) {
             vUseNowPlayingBtn.addEventListener('click', () => {
@@ -547,32 +585,6 @@ export function initVideoConfigCogController({
                 cfg.track.matchMode = 'exact';
                 sceneTriggersService.saveToStorage();
                 renderVideoTriggerState(activeBankIdx, activeVidIdx);
-            });
-        }
-
-        if (vSaveBpmBtn) {
-            vSaveBpmBtn.addEventListener('click', () => {
-                const minIn = document.getElementById('input-video-trig-bpm-min');
-                const maxIn = document.getElementById('input-video-trig-bpm-max');
-                const minVal = parseFloat(minIn?.value) || 124;
-                const maxVal = parseFloat(maxIn?.value) || 130;
-                const key = `video_${activeBankIdx}_${activeVidIdx}`;
-                sceneTriggersService.updateBpmConfig(key, minVal, maxVal);
-                renderVideoTriggerState(activeBankIdx, activeVidIdx);
-                if (typeof activeOnSaveCallback === 'function') activeOnSaveCallback(activeVidObj);
-                if (typeof showToast === 'function') {
-                    showToast(`⚡ Set Video BPM trigger: ${minVal}–${maxVal} BPM`);
-                }
-            });
-        }
-
-        if (vDropSlider) {
-            vDropSlider.addEventListener('input', (e) => {
-                const val = parseFloat(e.target.value) || 0.85;
-                const badge = document.getElementById('video-trig-drop-badge');
-                if (badge) badge.textContent = `${val.toFixed(2)} (High Energy Drop)`;
-                const key = `video_${activeBankIdx}_${activeVidIdx}`;
-                sceneTriggersService.updateDropConfig(key, val);
             });
         }
     }
@@ -747,20 +759,6 @@ export function initVideoConfigCogController({
             trigStatusBadge.style.borderColor = cfg.enabled ? 'rgba(0, 255, 204, 0.5)' : '';
         }
 
-        // Highlight selected trigger mode button (Only 1 active)
-        const trigModeBtns = document.querySelectorAll('#video-cog-modal [data-vtrigmode]');
-        trigModeBtns.forEach(btn => {
-            btn.classList.toggle('active', btn.getAttribute('data-vtrigmode') === (cfg.mode || 'track'));
-        });
-
-        // Toggle sub-boxes
-        const boxTrack = document.getElementById('video-trig-box-track');
-        const boxBpm = document.getElementById('video-trig-box-bpm');
-        const boxDrop = document.getElementById('video-trig-box-drop');
-        if (boxTrack) boxTrack.style.display = (cfg.mode === 'track') ? 'block' : 'none';
-        if (boxBpm) boxBpm.style.display = (cfg.mode === 'bpm') ? 'block' : 'none';
-        if (boxDrop) boxDrop.style.display = (cfg.mode === 'drop') ? 'block' : 'none';
-
         // Track Box State
         const assignedCard = document.getElementById('video-trig-track-assigned-card');
         const unassignedCard = document.getElementById('video-trig-track-unassigned-card');
@@ -777,24 +775,13 @@ export function initVideoConfigCogController({
         if (hasTrack) {
             if (trackTitleEl) trackTitleEl.textContent = cfg.track.title;
             if (trackArtistEl) trackArtistEl.textContent = cfg.track.artist ? `by ${cfg.track.artist}` : 'Unknown Artist';
-            if (sourceTag) sourceTag.textContent = (cfg.track.source || 'DECK').toUpperCase();
+            if (sourceTag) {
+                const src = cfg.track.source || 'DECK';
+                sourceTag.textContent = src === 'file' ? 'MAC FILE DROP' : src.toUpperCase();
+            }
             if (matchFuzzyBtn) matchFuzzyBtn.classList.toggle('active', cfg.track.matchMode !== 'exact');
             if (matchExactBtn) matchExactBtn.classList.toggle('active', cfg.track.matchMode === 'exact');
         }
-
-        // BPM Box State
-        const bpmMinIn = document.getElementById('input-video-trig-bpm-min');
-        const bpmMaxIn = document.getElementById('input-video-trig-bpm-max');
-        const bpmBadge = document.getElementById('video-trig-bpm-range-badge');
-        if (bpmMinIn) bpmMinIn.value = String(cfg.bpm?.min || 124);
-        if (bpmMaxIn) bpmMaxIn.value = String(cfg.bpm?.max || 130);
-        if (bpmBadge) bpmBadge.textContent = `${cfg.bpm?.min || 124} – ${cfg.bpm?.max || 130} BPM`;
-
-        // Drop Box State
-        const dropSlider = document.getElementById('slider-video-trig-drop');
-        const dropBadge = document.getElementById('video-trig-drop-badge');
-        if (dropSlider) dropSlider.value = String(cfg.drop?.minEnergy || 0.85);
-        if (dropBadge) dropBadge.textContent = `${Number(cfg.drop?.minEnergy || 0.85).toFixed(2)} (High Energy Drop)`;
     }
 
     function openVideoConfigModal(vidObj, bankIdx = 0, vidIdx = 0, onSaveCallback = null) {

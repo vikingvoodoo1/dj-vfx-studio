@@ -35,6 +35,30 @@ export function normalizeExactSignature(title = '', artist = '') {
     return `${t}:::${a}`;
 }
 
+export function parseAudioFileName(filename = '') {
+    if (!filename) return { title: '', artist: '' };
+    // Remove audio extension (.mp3, .wav, .aiff, .flac, .m4a, .aac, etc.)
+    let base = filename.replace(/\.[a-zA-Z0-9]{2,5}$/, '').trim();
+    // Remove leading track numbers like "01. ", "01 - ", "1-01 ", "01_"
+    base = base.replace(/^[0-9]+[\s._\-]+/, '').trim();
+
+    // Check for "Artist - Title"
+    if (base.includes(' - ')) {
+        const parts = base.split(' - ');
+        const artist = parts[0].trim();
+        const title = parts.slice(1).join(' - ').trim();
+        return { title, artist };
+    }
+    // Check for "Artist _ Title"
+    if (base.includes(' _ ')) {
+        const parts = base.split(' _ ');
+        const artist = parts[0].trim();
+        const title = parts.slice(1).join(' _ ').trim();
+        return { title, artist };
+    }
+    return { title: base, artist: '' };
+}
+
 export class SceneTriggersService {
     constructor() {
         this.triggers = new Map(); // targetKey -> TriggerConfig
@@ -389,3 +413,4 @@ export class SceneTriggersService {
 }
 
 export const sceneTriggersService = new SceneTriggersService();
+
