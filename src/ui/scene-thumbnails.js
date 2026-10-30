@@ -448,69 +448,100 @@ export function initSceneCardThumbnails() {
                     break;
                 }
                 case 24: {
-                    // ❤️ Another Chance (Roger Sanchez): Beating NYC Red Heart & Rain Reflections
-                    ctx.fillStyle = '#0a0a14';
+                    // ❤️ Another Chance: 3D Ray-Shaded Heart, Spotlight Beam & Slow Majestic Pulse
+                    ctx.fillStyle = '#06070e';
                     ctx.fillRect(0, 0, w, h);
 
-                    // City Skyline Silhouettes
-                    ctx.fillStyle = '#0f1422';
-                    ctx.fillRect(4, h * 0.35, 12, h * 0.65);
-                    ctx.fillRect(18, h * 0.28, 14, h * 0.72);
-                    ctx.fillRect(34, h * 0.42, 10, h * 0.58);
-                    ctx.fillRect(w - 22, h * 0.30, 16, h * 0.70);
-                    // Lit windows
-                    ctx.fillStyle = '#ffcc44';
-                    ctx.fillRect(22, h * 0.38, 2, 2);
-                    ctx.fillRect(26, h * 0.48, 2, 2);
-                    ctx.fillRect(w - 18, h * 0.42, 2, 2);
-
-                    // Wet asphalt reflection ground
-                    const groundY = h * 0.72;
-                    ctx.fillStyle = '#121218';
-                    ctx.fillRect(0, groundY, w, h - groundY);
-                    // Rain reflection ripple
-                    const rippleAlpha = 0.3 + 0.2 * Math.sin(t * 4);
-                    ctx.fillStyle = `rgba(255, 8, 68, ${rippleAlpha})`;
-                    ctx.fillRect(w / 2 - 14, groundY + 4, 28, 2);
-
-                    // Dual-phase "lub-dub" heartbeat pulse
-                    const beatPhase = (t * 2.2) % 1.0;
-                    let pulse = 1.0;
-                    if (beatPhase < 0.15) {
-                        pulse = 1.0 + Math.sin((beatPhase / 0.15) * Math.PI) * 0.22;
-                    } else if (beatPhase >= 0.22 && beatPhase < 0.37) {
-                        pulse = 1.0 + Math.sin(((beatPhase - 0.22) / 0.15) * Math.PI) * 0.12;
+                    // Soft Circular Sodium Bokeh in Background
+                    for (let k = 0; k < 6; k++) {
+                        const bx = (k * 25 + Math.sin(t * 0.3 + k) * 6) % w;
+                        const by = 8 + (k * 7) % (h * 0.5);
+                        const bRad = 3 + (k % 3) * 2;
+                        const bAlpha = 0.18 + 0.12 * Math.sin(t + k);
+                        ctx.fillStyle = `rgba(255, 175, 70, ${bAlpha})`;
+                        ctx.beginPath();
+                        ctx.arc(bx, by, bRad, 0, Math.PI * 2);
+                        ctx.fill();
                     }
 
-                    // Floating red heart embers
-                    for (let e = 0; e < 5; e++) {
-                        const ex = (w * 0.3) + ((e * 19 + t * 14) % (w * 0.4));
-                        const ey = groundY - ((t * 20 + e * 15) % 28);
-                        ctx.fillStyle = 'rgba(255, 51, 102, 0.7)';
-                        ctx.fillRect(ex, ey, 1.5, 1.5);
-                    }
-
-                    // Center Beating Heart
-                    const hx = w / 2;
-                    const hy = h * 0.42;
-                    const size = 11 * pulse;
+                    // Visible Overhead Spotlight Ray Beam descending from top-right onto heart
                     ctx.save();
-                    ctx.translate(hx, hy);
                     ctx.beginPath();
-                    ctx.moveTo(0, size * 0.3);
-                    ctx.bezierCurveTo(-size, -size * 0.6, -size * 1.3, size * 0.4, 0, size * 1.1);
-                    ctx.bezierCurveTo(size * 1.3, size * 0.4, size, -size * 0.6, 0, size * 0.3);
-                    ctx.fillStyle = '#ff0844';
-                    ctx.shadowColor = '#ff3366';
-                    ctx.shadowBlur = 8;
+                    ctx.moveTo(w * 0.72, 0); // Spotlight apex
+                    ctx.lineTo(w * 0.28, h * 0.85); // Left beam edge on ground
+                    ctx.lineTo(w * 0.88, h * 0.85); // Right beam edge on ground
+                    ctx.closePath();
+                    const beamGrad = ctx.createLinearGradient(w * 0.72, 0, w * 0.55, h * 0.85);
+                    beamGrad.addColorStop(0, 'rgba(255, 245, 230, 0.32)');
+                    beamGrad.addColorStop(0.5, 'rgba(255, 240, 220, 0.15)');
+                    beamGrad.addColorStop(1, 'rgba(255, 240, 220, 0.0)');
+                    ctx.fillStyle = beamGrad;
                     ctx.fill();
                     ctx.restore();
 
-                    // Mini Track Label
-                    ctx.fillStyle = '#ffffff';
-                    ctx.font = 'bold 7px sans-serif';
-                    ctx.textAlign = 'center';
-                    ctx.fillText('ANOTHER CHANCE', w / 2, h - 3);
+                    // Wet asphalt reflection ground
+                    const groundY = h * 0.74;
+                    ctx.fillStyle = '#0a0b12';
+                    ctx.fillRect(0, groundY, w, h - groundY);
+
+                    // Red heart glow reflection & pool
+                    const rippleAlpha = 0.25 + 0.15 * Math.sin(t * 2);
+                    ctx.fillStyle = `rgba(255, 8, 68, ${rippleAlpha})`;
+                    ctx.fillRect(w / 2 - 16, groundY + 3, 32, 2.5);
+
+                    // Spotlight pool on wet asphalt
+                    ctx.fillStyle = 'rgba(255, 245, 230, 0.18)';
+                    ctx.fillRect(w / 2 - 8, groundY + 5, 20, 1.5);
+
+                    // Slow, Deep Resting Heartbeat Pulse (~48 slow beats per min)
+                    const beatPhase = (t * 0.78) % 1.0;
+                    let pulse = 1.0;
+                    if (beatPhase < 0.22) {
+                        pulse = 1.0 + Math.sin((beatPhase / 0.22) * Math.PI) * 0.18;
+                    } else if (beatPhase >= 0.30 && beatPhase < 0.48) {
+                        pulse = 1.0 + Math.sin(((beatPhase - 0.30) / 0.18) * Math.PI) * 0.09;
+                    }
+
+                    // Slow 3D Rotation Projection (Y-axis turntable effect)
+                    const rotY = t * 0.26;
+                    const cosRot = Math.cos(rotY);
+                    const scaleX = (0.7 + 0.3 * Math.abs(cosRot)) * (cosRot >= 0 ? 1 : -1);
+
+                    // Center 3D Volumetric Heart with Specular Ray Glint
+                    const hx = w / 2;
+                    const hy = h * 0.44;
+                    const size = 11.5 * pulse;
+
+                    ctx.save();
+                    ctx.translate(hx, hy);
+                    ctx.scale(scaleX, 1.0); // 3D rotating perspective foreshortening
+
+                    // Heart Base Path
+                    ctx.beginPath();
+                    ctx.moveTo(0, size * 0.3);
+                    ctx.bezierCurveTo(-size, -size * 0.6, -size * 1.3, size * 0.4, 0, size * 1.15);
+                    ctx.bezierCurveTo(size * 1.3, size * 0.4, size, -size * 0.6, 0, size * 0.3);
+
+                    // Deep velvet red gradient
+                    const heartGrad = ctx.createRadialGradient(-size * 0.3, -size * 0.2, 1, 0, 0, size * 1.2);
+                    heartGrad.addColorStop(0, '#ff3366');
+                    heartGrad.addColorStop(0.65, '#cc0033');
+                    heartGrad.addColorStop(1, '#550011');
+                    ctx.fillStyle = heartGrad;
+                    ctx.shadowColor = '#ff0844';
+                    ctx.shadowBlur = 10;
+                    ctx.fill();
+
+                    // Ray-shaded Specular Glint from Spotlight
+                    ctx.shadowBlur = 0;
+                    const glintX = -size * 0.25 + Math.sin(rotY) * (size * 0.3);
+                    const glintY = -size * 0.35;
+                    ctx.beginPath();
+                    ctx.ellipse(glintX, glintY, size * 0.28, size * 0.16, -0.4, 0, Math.PI * 2);
+                    ctx.fillStyle = 'rgba(255, 250, 240, 0.75)';
+                    ctx.fill();
+
+                    ctx.restore();
                     break;
                 }
                 case 12: {

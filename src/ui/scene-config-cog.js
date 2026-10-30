@@ -438,7 +438,7 @@ export function initSceneConfigCogController({
                         <div class="scene-cog-card-header">
                             <div>
                                 <div class="scene-cog-card-title" style="color:#ff3366;">❤️ ANOTHER CHANCE — NYC RED HEART CONFIGURATION</div>
-                                <div class="scene-cog-card-desc">Tribute to Roger Sanchez's 2001 classic: beating 3D heart, wet asphalt rain &amp; sodium city bokeh</div>
+                                <div class="scene-cog-card-desc">3D Ray-Shaded Heart with spotlight rays, slow rotation, deep pulse &amp; wet asphalt</div>
                             </div>
                             <span class="scene-cog-val-badge" style="color:#ff0844; border-color:rgba(255,8,68,0.4);">SCENE 25 EXCLUSIVE</span>
                         </div>
