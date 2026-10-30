@@ -480,25 +480,33 @@ export function initSceneCardThumbnails() {
 
                     // Rising Particles: red molecules on floor -> hearts near top
                     for (let p = 0; p < 4; p++) {
-                        const px = 15 + ((p * 32 + t * 10) % (w - 30));
-                        const py = groundY - ((t * 14 + p * 12) % (groundY + 8));
-                        if (py > groundY * 0.6) {
-                            // Red glowing molecule near the floor
-                            ctx.fillStyle = 'rgba(255, 30, 80, 0.85)';
+                        const px = 15 + ((p * 32 + t * 9) % (w - 30));
+                        const py = groundY - ((t * 13 + p * 11) % (groundY + 8));
+                        if (py > groundY * 0.55) {
+                            // Red glowing molecule with orbital ring near floor
+                            ctx.fillStyle = 'rgba(255, 30, 70, 0.95)';
                             ctx.beginPath();
-                            ctx.arc(px, py, 1.8, 0, Math.PI * 2);
+                            ctx.arc(px, py, 2.4, 0, Math.PI * 2);
                             ctx.fill();
+                            ctx.strokeStyle = 'rgba(255, 200, 220, 0.8)';
+                            ctx.lineWidth = 0.8;
+                            ctx.beginPath();
+                            ctx.ellipse(px, py, 3.4, 1.4, -0.4, 0, Math.PI * 2);
+                            ctx.stroke();
                         } else {
-                            // Mini heart near the top
-                            const hs = 2.2;
+                            // Defined mini heart near top
+                            const hs = 3.0;
                             ctx.save();
                             ctx.translate(px, py);
                             ctx.beginPath();
                             ctx.moveTo(0, hs * 0.3);
                             ctx.bezierCurveTo(-hs, -hs * 0.6, -hs * 1.3, hs * 0.4, 0, hs * 1.15);
                             ctx.bezierCurveTo(hs * 1.3, hs * 0.4, hs, -hs * 0.6, 0, hs * 0.3);
-                            ctx.fillStyle = 'rgba(255, 8, 68, 0.9)';
+                            ctx.fillStyle = 'rgba(220, 20, 45, 0.95)';
                             ctx.fill();
+                            ctx.strokeStyle = 'rgba(255, 180, 200, 0.8)';
+                            ctx.lineWidth = 0.6;
+                            ctx.stroke();
                             ctx.restore();
                         }
                     }
