@@ -1,23 +1,23 @@
 # Active Task: Roger Sanchez Tribute 3D Heart Prop & Calm Right-Side-Up Particles
 
 ## 1. User Goals
-- **Smooth 3D Prop Heart**: Pure smooth, solid, opaque red fiberglass surface matching the Roger Sanchez "Another Chance" music video prop; zero inside graphics, zero seams, zero folds, and zero internal shadow creases.
+- **Perfect 3D Heart Shape**: True iconic heart geometry matching the Roger Sanchez "Another Chance" music video prop. It must feature two tall, bulbous rounded upper lobes, a deep clean V-cleft notch in the center, and sleek convex flanks tapering down to a graceful bottom point—not an indented sphere or apple shape.
+- **Pure Solid Surface**: Completely smooth, solid, opaque red fiberglass surface with zero internal graphics, zero seams, zero folds, and zero shadow lines.
 - **Calm, Sparse, Right-Side-Up Particles**: Rising particles that start on the floor as red molecules with subtle orbital rings and morph into heart shapes as they ascend; strictly right-side up (lobes at top, tip at bottom), softened satin brightness (no neon blowout), sparse count (16 total), and kept away from the front of the 3D heart so the heart's surface remains 100% clean and unobstructed.
 - **Organic Motion**: Gentle macro swell (small to large and back down over an 18s wave) and slow resting heartbeat pulse.
 
 ## 2. Root Cause Analysis & Architectural Fixes
-1. **Internal Fold & Creases**:
-   - The prior piecewise cleft condition caused a discontinuity at the equator ($y=0$), causing the upper hemisphere to pull down through the lower hemisphere and self-intersect.
-   - **Fix**: Implemented a mathematically continuous $C^1$ deformation on a high-density `THREE.SphereGeometry(1.5, 128, 96)` where the cleft smoothly decays to zero at the equator ($upper^{1.4}$). Checked normal vectors ($0$ NaN, $0$ inward normals), eliminating any internal folds, seams, or shadow artifacts.
-2. **Particles Appearing Inside the Heart**:
-   - Particles floating directly in front of the 3D heart created the visual appearance of shapes/graphics inside the heart.
-   - **Fix**: Added strict view-corridor clearance (`getParticleClearancePos` + real-time drift deflection) so all 16 particles rise exclusively along the left flank ($X \le -2.8$), right flank ($X \ge 2.8$), or background depth ($Z \le -2.5$). The front face of the 3D heart is 100% clean and unobstructed.
-3. **Inverted Particle Orientation**:
-   - WebGL point sprite coordinate mapping combined with Three.js canvas flip caused sprite UVs to sample inverted.
-   - **Fix**: Configured `texture.flipY = false` on both `moleculeTex` and `heartTex`, directly aligning `gl_PointCoord` (0 at top, 1 at bottom) with canvas rows so heart lobes are strictly at the top and tip is at the bottom.
-4. **Harsh Brightness & Particle Density**:
-   - Additive neon blending and pale pink cores caused bloom blowout, and 30+ particles felt crowded.
-   - **Fix**: Switched to `THREE.NormalBlending` with rich satin crimson gradients (`#e6243c`, `#d8152e`, `#8c0a18`) and $0.65$ alpha; reduced total particle count to 16 (only 3–5 gentle embers visible on screen at any time).
+1. **Deformed Sphere vs. True Mathematical Heart Surface**:
+   - Deforming a single sphere by depressing the top pole with an exponential cleft produces an apple-like indent with a single round dome, rather than the quintessential two tall, bulbous upper lobes and deep V-cleft of a true heart.
+   - **Fix**: Rebuilt `createVolumetricHeartGeometry` using the true **Julia / Wolfram 3D Parametric Heart Surface**:
+     $$X(u, v) = [15\sin(u) - 4\sin(3u)] \cdot \sin(v) \cdot \text{scale}$$
+     $$Y(u, v) = [15\cos(u) - 5\cos(2u) - 2\cos(3u) - \cos(4u) + 3.25] \cdot \sin(v) \cdot \text{scale}$$
+     $$Z(u, v) = 8.5\cos(v) \cdot \text{scale}$$
+     This formulation generates the exact mathematical cardioid with two distinct towering lobes ($Y = 1.51$), a deep center cleft ($Y = 0.94$), and a tapered bottom tip ($Y = -1.45$), inflated into a 3D volumetric fiberglass prop.
+2. **Pole Fan Triangulation & Normal Precision**:
+   - Replaced degenerate quad poles with welded triangle fans at the front (+Z) and back (-Z) poles, guaranteeing $0$ NaN normals and exact unit normal vectors $(0, 0, \pm 1)$ at the apexes.
+3. **View-Corridor Particle Clearance**:
+   - Kept all 16 particles restricted strictly to the flanks ($|X| \ge 2.8$) and deep background ($Z \le -2.5$), ensuring no particles ever cross or occlude the front face of the 3D heart.
 
 ## 3. Modified Files
 - [src/vfx/another-chance.js](file:///Users/jarikuhanen/agy/dj-vfx-studio/src/vfx/another-chance.js)
