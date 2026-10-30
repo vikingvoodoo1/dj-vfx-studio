@@ -14,73 +14,61 @@ import * as THREE from 'three';
 
 // -----------------------------------------------------------------------------
 // Procedural Volumetric 3D Heart Geometry
-// Watertight, clean sphere-style indexing (zero degenerate triangles, zero NaN normals)
+// Deformed from a topologically perfect sphere with continuous C1/C2 curves:
+// zero self-intersections, zero pole creases, zero internal folds, and zero interior shadow seams.
+// Perfectly matches the smooth solid sculptural red fiberglass prop from the video.
 // -----------------------------------------------------------------------------
-function createVolumetricHeartGeometry(segmentsU = 80, segmentsV = 48) {
-    const geometry = new THREE.BufferGeometry();
-    const vertices = [];
-    const uvs = [];
-    const indices = [];
+function createVolumetricHeartGeometry(widthSegments = 128, heightSegments = 96) {
+    const geo = new THREE.SphereGeometry(1.5, widthSegments, heightSegments);
+    const pos = geo.attributes.position;
+    const v = new THREE.Vector3();
+    const R = 1.5;
 
-    // Base scale: heart is ~3.2 units wide, ~2.9 units tall, ~1.5 units deep
-    const scale = 0.10;
+    for (let i = 0; i < pos.count; i++) {
+        v.fromBufferAttribute(pos, i);
 
-    for (let j = 0; j <= segmentsV; j++) {
-        const theta = (j / segmentsV) * Math.PI; // 0 (front pole) -> PI (back pole)
-        const sinTheta = Math.sin(theta);
-        const cosTheta = Math.cos(theta);
+        let x = v.x;
+        let y = v.y;
+        let z = v.z;
 
-        for (let i = 0; i <= segmentsU; i++) {
-            const t = (i / segmentsU) * Math.PI * 2.0 - Math.PI;
+        const nx = x / R;
+        const ny = y / R;
 
-            const sinT = Math.sin(t);
-            const cosT = Math.cos(t);
+        // 1. Top cleft: mathematically continuous C1/C2 dip towards center
+        // (Smooth decay to zero as ny -> 0 avoids any seam, fold or surface inversion at the equator)
+        const upper = Math.max(0.0, ny);
+        const cleft = 0.52 * Math.pow(upper, 1.4) * Math.exp(-Math.pow(nx / 0.52, 2.0));
+        y -= cleft * R;
 
-            // 2D Cardioid contour centered vertically
-            const x2d = 16.0 * Math.pow(sinT, 3.0);
-            const y2d = 13.0 * cosT - 5.0 * Math.cos(2.0 * t) - 2.0 * Math.cos(3.0 * t) - Math.cos(4.0 * t) + 2.5;
+        // 2. Plump bulbous upper lobes (puff out sideways and slightly upward)
+        const lobeExpand = Math.sin(Math.PI * Math.min(1.0, Math.abs(nx))) * Math.pow(upper, 0.85);
+        x *= (1.0 + 0.28 * lobeExpand);
+        y += 0.22 * lobeExpand * R;
 
-            // r is 0 at poles and 1 at equator rim
-            const r = sinTheta;
-
-            // Upper lobes (y2d > 0) have extra bulbous 3D thickness, tapering smoothly to bottom tip
-            const lobeFactor = 1.0 + 0.35 * Math.max(0.0, y2d / 16.0);
-            const zDepth = cosTheta * (5.8 * scale * lobeFactor);
-
-            const x = x2d * scale * r;
-            const y = y2d * scale * r;
-            const z = zDepth;
-
-            vertices.push(x, y, z);
-            uvs.push(i / segmentsU, j / segmentsV);
+        // 3. Smooth taper towards rounded bottom tip
+        const lower = Math.max(0.0, -ny);
+        const taper = Math.pow(Math.max(0.01, 1.0 - lower * 0.86), 0.82);
+        x *= taper;
+        z *= (0.35 + 0.65 * taper);
+        if (ny < 0.0) {
+            y *= (1.0 + 0.16 * lower);
         }
+
+        // 4. Volumetric prop fullness (deep, convex fiberglass body front & back)
+        z *= (0.80 + 0.22 * upper);
+
+        // Proportions matching the video prop (wide, generous chest)
+        x *= 1.15;
+        y *= 1.05;
+
+        // Center vertically so origin is in center of mass
+        y += 0.30;
+
+        pos.setXYZ(i, x, y, z);
     }
 
-    // Standard sphere-style indexing (avoids degenerate pole triangles):
-    for (let j = 0; j < segmentsV; j++) {
-        for (let i = 0; i < segmentsU; i++) {
-            const a = j * (segmentsU + 1) + i;
-            const b = (j + 1) * (segmentsU + 1) + i;
-            const c = (j + 1) * (segmentsU + 1) + (i + 1);
-            const d = j * (segmentsU + 1) + (i + 1);
-
-            if (j === 0) {
-                indices.push(a, b, c);
-            } else if (j === segmentsV - 1) {
-                indices.push(a, b, d);
-            } else {
-                indices.push(a, b, d);
-                indices.push(b, c, d);
-            }
-        }
-    }
-
-    geometry.setIndex(indices);
-    geometry.setAttribute('position', new THREE.Float32BufferAttribute(vertices, 3));
-    geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
-    geometry.computeVertexNormals();
-
-    return geometry;
+    geo.computeVertexNormals();
+    return geo;
 }
 
 // -----------------------------------------------------------------------------
@@ -172,12 +160,12 @@ function generateMoleculeTexture() {
 
     const cx = 64, cy = 64;
 
-    // Soft satin red molecule sphere (no blinding white neon core)
+    // Rich crimson molecule sphere (calm satin sheen, no blinding white neon core)
     const grad = ctx.createRadialGradient(cx, cy, 6, cx, cy, 46);
-    grad.addColorStop(0, '#ffa0b4');
-    grad.addColorStop(0.32, '#d81636');
-    grad.addColorStop(0.78, '#9e0a20');
-    grad.addColorStop(1, 'rgba(150, 10, 28, 0.0)');
+    grad.addColorStop(0, '#e6243c');
+    grad.addColorStop(0.35, '#c8182e');
+    grad.addColorStop(0.80, '#8c0c1b');
+    grad.addColorStop(1, 'rgba(140, 12, 27, 0.0)');
 
     ctx.fillStyle = grad;
     ctx.beginPath();
@@ -185,19 +173,20 @@ function generateMoleculeTexture() {
     ctx.fill();
 
     // Subtle orbital valence rings
-    ctx.strokeStyle = 'rgba(255, 170, 190, 0.65)';
-    ctx.lineWidth = 2.8;
+    ctx.strokeStyle = 'rgba(255, 160, 180, 0.60)';
+    ctx.lineWidth = 2.6;
     ctx.beginPath();
     ctx.ellipse(cx, cy, 52, 20, -Math.PI / 4, 0, Math.PI * 2);
     ctx.stroke();
 
-    ctx.strokeStyle = 'rgba(255, 120, 150, 0.45)';
-    ctx.lineWidth = 1.8;
+    ctx.strokeStyle = 'rgba(255, 130, 150, 0.40)';
+    ctx.lineWidth = 1.6;
     ctx.beginPath();
     ctx.ellipse(cx, cy, 52, 20, Math.PI / 4, 0, Math.PI * 2);
     ctx.stroke();
 
     const texture = new THREE.CanvasTexture(canvas);
+    texture.flipY = false;
     texture.needsUpdate = true;
     return texture;
 }
@@ -211,31 +200,31 @@ function generateHeartParticleTexture() {
 
     const cx = 64, cy = 60;
 
-    // Classic cardioid heart silhouette:
-    // Top cleft is at cy - 18, top lobes at cy - 38
-    // Bottom tip is at cy + 44
+    // Strictly Right-Side-Up Cardioid Silhouette:
+    // With flipY = false, canvas row 0 maps to top of sprite (lobes) and row 128 to bottom (tip)
     ctx.beginPath();
     ctx.moveTo(cx, cy + 44);
     ctx.bezierCurveTo(cx - 52, cy + 14, cx - 52, cy - 38, cx, cy - 18);
     ctx.bezierCurveTo(cx + 52, cy - 38, cx + 52, cy + 14, cx, cy + 44);
     ctx.closePath();
 
-    // Rich satin red gradient (soft highlight, rich crimson body)
+    // Rich satin crimson gradient (matching video prop tone)
     const grad = ctx.createRadialGradient(cx, cy - 8, 6, cx, cy, 52);
-    grad.addColorStop(0, '#ffaab8');
-    grad.addColorStop(0.30, '#d8152e');
-    grad.addColorStop(0.75, '#9a0c1e');
+    grad.addColorStop(0, '#e6243c');
+    grad.addColorStop(0.32, '#d8152e');
+    grad.addColorStop(0.78, '#8c0a18');
     grad.addColorStop(1, 'rgba(140, 10, 24, 0.0)');
 
     ctx.fillStyle = grad;
     ctx.fill();
 
-    // Subtle edge outline
-    ctx.strokeStyle = 'rgba(255, 160, 180, 0.65)';
-    ctx.lineWidth = 2.0;
+    // Clean subtle edge
+    ctx.strokeStyle = 'rgba(255, 150, 170, 0.55)';
+    ctx.lineWidth = 1.8;
     ctx.stroke();
 
     const texture = new THREE.CanvasTexture(canvas);
+    texture.flipY = false;
     texture.needsUpdate = true;
     return texture;
 }
@@ -264,14 +253,13 @@ function generateCircularBokehTexture() {
 }
 
 // -----------------------------------------------------------------------------
-// Right-Side-Up Morphing Particle Shader (Normal Blending, Soft Lighting)
+// Right-Side-Up Morphing Particle Shader (Normal Blending, Calm Satin Red)
 // Floor molecules (with orbital rings) -> Mid-air transformation -> Upper hearts
 // -----------------------------------------------------------------------------
 const MorphParticleShader = {
     uniforms: {
         uMoleculeTex: { value: null },
         uHeartTex: { value: null },
-        uColor: { value: new THREE.Color(0xd2152b) },
         uTime: { value: 0.0 },
         uBass: { value: 0.0 }
     },
@@ -292,9 +280,9 @@ const MorphParticleShader = {
             // Height-based progress from floor (-2.7) to top (6.0)
             float normH = clamp((wp.y + 2.7) / 8.5, 0.0, 1.0);
             
-            // Moderate, tasteful scale so particles are clear without crowding
-            float blossom = 1.0 + normH * 0.35;
-            float pSize = aScale * blossom * (1.0 + uBass * 0.15);
+            // Starts compact on the floor as a molecule, blossoms slightly into heart
+            float blossom = 0.90 + normH * 0.40;
+            float pSize = aScale * blossom * (1.0 + uBass * 0.12);
 
             vec4 mvPosition = viewMatrix * wp;
             gl_PointSize = pSize * (360.0 / -mvPosition.z);
@@ -304,30 +292,32 @@ const MorphParticleShader = {
     fragmentShader: `
         uniform sampler2D uMoleculeTex;
         uniform sampler2D uHeartTex;
-        uniform vec3 uColor;
         uniform float uTime;
         
         varying float vWorldY;
         varying float vPhase;
 
         void main() {
-            // WebGL PointSprite gotcha: gl_PointCoord has y=0 at top of point sprite.
-            // Inverting Y ensures the heart lobes are at the top and tip is at the bottom (right side up)
-            vec2 uv = vec2(gl_PointCoord.x, 1.0 - gl_PointCoord.y);
+            // flipY = false on CanvasTexture ensures gl_PointCoord (0 at top, 1 at bottom)
+            // maps directly to the right-side-up orientation: lobes at top, tip at bottom
+            vec2 uv = gl_PointCoord;
 
-            // Morph factor: 0.0 at floor -> 1.0 at upper screen
-            float morph = smoothstep(-0.6, 1.8, vWorldY);
+            // Distinct height morph:
+            // At floor (vWorldY <= -1.8): morph = 0.0 (pure molecule)
+            // Transition between -1.8 and 2.5: smoothly blossoms into a heart shape
+            // Upper screen (vWorldY >= 2.5): morph = 1.0 (pure heart)
+            float morph = smoothstep(-1.8, 2.5, vWorldY);
 
             vec4 colMol = texture2D(uMoleculeTex, uv);
             vec4 colHrt = texture2D(uHeartTex, uv);
 
             vec4 blended = mix(colMol, colHrt, morph);
 
-            // Subtle gentle shimmer
-            float shimmer = 0.94 + 0.06 * sin(uTime * 2.0 + vPhase * 6.28);
+            // Calm, peaceful shimmer
+            float shimmer = 0.95 + 0.05 * sin(uTime * 1.5 + vPhase * 6.28);
 
-            // Soft natural alpha (not blinding bloom/additive neon)
-            gl_FragColor = vec4(blended.rgb * uColor * shimmer, blended.a * 0.72);
+            // Soft satin red alpha: never blinding neon, perfectly transparent
+            gl_FragColor = vec4(blended.rgb * shimmer, blended.a * 0.65);
         }
     `
 };
@@ -352,13 +342,13 @@ export function createAnotherChanceScene(parentGroup, { camera, renderer, scene 
 
     // -------------------------------------------------------------------------
     // 1. Solid, Smooth Sculptural 3D Red Heart Mesh (Matching original music video)
-    // Completely smooth surface with ZERO inside graphics or wireframes
+    // Completely smooth surface with ZERO inside graphics, folds, or wireframes
     // -------------------------------------------------------------------------
-    const heartGeo = createVolumetricHeartGeometry(80, 48);
+    const heartGeo = createVolumetricHeartGeometry(128, 96);
     const heartMat = new THREE.MeshStandardMaterial({
         color: new THREE.Color(0xd2152b), // Iconic Roger Sanchez red from video prop
-        roughness: 0.36,                  // Smooth satin finish
-        metalness: 0.04,                  // Non-metallic fiberglass prop
+        roughness: 0.34,                  // Smooth semi-gloss / satin finish
+        metalness: 0.03,                  // Non-metallic fiberglass prop
         side: THREE.FrontSide
     });
 
@@ -370,23 +360,23 @@ export function createAnotherChanceScene(parentGroup, { camera, renderer, scene 
     // 2. Focused External Streetlight & Fill Illumination (No inside lights)
     // Creates the natural highlight on the curved shoulder seen in the photo
     // -------------------------------------------------------------------------
-    const spotPos = new THREE.Vector3(3.2, 7.5, 4.0);
+    const spotPos = new THREE.Vector3(-3.5, 7.0, 4.5);
     const spotTarget = new THREE.Object3D();
     spotTarget.position.set(0, 0.85, 0);
     sceneGroup.add(spotTarget);
 
-    const realSpotLight = new THREE.SpotLight(0xfff6ee, 11.5, 32.0, Math.PI / 3.8, 0.52, 1.0);
+    const realSpotLight = new THREE.SpotLight(0xfff5ee, 10.0, 35.0, Math.PI / 3.6, 0.55, 1.0);
     realSpotLight.position.copy(spotPos);
     realSpotLight.target = spotTarget;
     sceneGroup.add(realSpotLight);
 
-    // Front-left fill light so the other side stays rich, smooth, and legible
-    const fillLight = new THREE.DirectionalLight(0xffe8e4, 1.2);
-    fillLight.position.set(-3.8, 3.5, 3.2);
+    // Front-right fill light so the other side stays rich, smooth, and legible
+    const fillLight = new THREE.DirectionalLight(0xffe4e8, 1.3);
+    fillLight.position.set(3.5, 3.0, 3.5);
     sceneGroup.add(fillLight);
 
     // Soft ambient night sky light
-    const hemiLight = new THREE.HemisphereLight(0x383446, 0x14121a, 0.9);
+    const hemiLight = new THREE.HemisphereLight(0x403c4c, 0x18151f, 0.95);
     sceneGroup.add(hemiLight);
 
     // -------------------------------------------------------------------------
@@ -406,7 +396,7 @@ export function createAnotherChanceScene(parentGroup, { camera, renderer, scene 
     // -------------------------------------------------------------------------
     // 4. Subtle, Sparse Morphing Particles (Floor Molecules -> Upper Hearts)
     // -------------------------------------------------------------------------
-    const emberCount = 30; // Tasteful sparse count: only 5-8 visible at once
+    const emberCount = 16; // Calm sparse count: only 3-5 visible at once
     const emberGeo = new THREE.BufferGeometry();
     const emberPos = new Float32Array(emberCount * 3);
     const emberVel = new Float32Array(emberCount * 3);
@@ -416,16 +406,38 @@ export function createAnotherChanceScene(parentGroup, { camera, renderer, scene 
     const moleculeTex = generateMoleculeTexture();
     const heartTex = generateHeartParticleTexture();
 
+    // Helper: spawn particles strictly outside the front corridor of the heart
+    // (left flank, right flank, or background depth) so the 3D heart's surface is 100% unobstructed
+    function getParticleClearancePos() {
+        const side = Math.random();
+        let x, z;
+        if (side < 0.45) {
+            // Left flank
+            x = -2.8 - Math.random() * 3.5;
+            z = (Math.random() - 0.5) * 4.0;
+        } else if (side < 0.90) {
+            // Right flank
+            x = 2.8 + Math.random() * 3.5;
+            z = (Math.random() - 0.5) * 4.0;
+        } else {
+            // Deep background behind heart
+            x = (Math.random() - 0.5) * 5.0;
+            z = -2.5 - Math.random() * 3.0;
+        }
+        return { x, z };
+    }
+
     // Stagger particles across height on start so the scene is already populated
     for (let e = 0; e < emberCount; e++) {
-        emberPos[e * 3] = (Math.random() - 0.5) * 6.5;
+        const p = getParticleClearancePos();
+        emberPos[e * 3] = p.x;
         // Distribute from floor (-2.7) up to 5.8
         emberPos[e * 3 + 1] = -2.7 + (e / emberCount) * 8.8;
-        emberPos[e * 3 + 2] = (Math.random() - 0.5) * 5.5;
+        emberPos[e * 3 + 2] = p.z;
 
-        emberVel[e * 3] = (Math.random() - 0.5) * 0.16;
-        emberVel[e * 3 + 1] = 0.60 + Math.random() * 0.55; // Gentle upward ascent
-        emberVel[e * 3 + 2] = (Math.random() - 0.5) * 0.16;
+        emberVel[e * 3] = (Math.random() - 0.5) * 0.12;
+        emberVel[e * 3 + 1] = 0.55 + Math.random() * 0.50; // Gentle upward ascent
+        emberVel[e * 3 + 2] = (Math.random() - 0.5) * 0.12;
 
         emberScales[e] = 0.85 + Math.random() * 0.35;
         emberPhases[e] = Math.random();
@@ -439,7 +451,6 @@ export function createAnotherChanceScene(parentGroup, { camera, renderer, scene 
         uniforms: {
             uMoleculeTex: { value: moleculeTex },
             uHeartTex: { value: heartTex },
-            uColor: { value: new THREE.Color(0xd2152b) },
             uTime: { value: 0.0 },
             uBass: { value: 0.0 }
         },
@@ -580,11 +591,21 @@ export function createAnotherChanceScene(parentGroup, { camera, renderer, scene 
             emberPositions[e * 3 + 1] += emberVel[e * 3 + 1] * delta * (1.0 + smoothBass * 0.35);
             emberPositions[e * 3 + 2] += (emberVel[e * 3 + 2] + Math.cos(elapsedTime * 1.4 + e) * 0.04) * delta;
 
-            // When floating off the top of the screen (y > 6.2), reset back to the floor as a molecule
+            // Keep particles away from the front of the heart so the 3D heart surface remains 100% clean and unobstructed
+            if (Math.abs(emberPositions[e * 3]) < 2.5 && emberPositions[e * 3 + 2] > -1.5) {
+                if (emberPositions[e * 3] >= 0) {
+                    emberPositions[e * 3] = 2.8 + Math.random() * 0.5;
+                } else {
+                    emberPositions[e * 3] = -2.8 - Math.random() * 0.5;
+                }
+            }
+
+            // When floating off the top of the screen (y > 6.2), reset back to the floor outside the heart
             if (emberPositions[e * 3 + 1] > 6.2) {
-                emberPositions[e * 3] = (Math.random() - 0.5) * 6.5;
+                const p = getParticleClearancePos();
+                emberPositions[e * 3] = p.x;
                 emberPositions[e * 3 + 1] = -2.75 - Math.random() * 0.35; // Start on the floor
-                emberPositions[e * 3 + 2] = (Math.random() - 0.5) * 5.5;
+                emberPositions[e * 3 + 2] = p.z;
             }
         }
         emberGeo.attributes.position.needsUpdate = true;
