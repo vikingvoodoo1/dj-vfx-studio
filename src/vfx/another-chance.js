@@ -1,7 +1,11 @@
 // =============================================================================
 // ANOTHER CHANCE (FX 25 / SCENE 25) — ROGER SANCHEZ TRIBUTE
 // 3D Volumetric Red Heart with Spotlight Shading, Slow Majestic Rotation & Deep Pulse.
-// Non-glitchy, 100% stable PBR mesh with zero light-ray clutter or blocky artifacts.
+// Features:
+//   - Volumetric 3D organic heart that smoothly swells from small to large over time and back down.
+//   - Rising particles starting as red molecules on the floor, smoothly morphing into hearts
+//     as they ascend toward and off the top of the screen.
+//   - Non-glitchy, 100% stable PBR mesh with zero light-ray clutter or blocky artifacts.
 // =============================================================================
 
 import * as THREE from 'three';
@@ -16,7 +20,7 @@ function createVolumetricHeartGeometry(segmentsU = 80, segmentsV = 48) {
     const uvs = [];
     const indices = [];
 
-    // Scale so heart is ~3.2 units wide, ~2.9 units tall, ~1.45 units deep
+    // Base scale: heart is ~3.2 units wide, ~2.9 units tall, ~1.45 units deep
     const scale = 0.10;
 
     for (let j = 0; j <= segmentsV; j++) {
@@ -59,13 +63,10 @@ function createVolumetricHeartGeometry(segmentsU = 80, segmentsV = 48) {
             const d = j * (segmentsU + 1) + (i + 1);
 
             if (j === 0) {
-                // Top cap: single triangle
                 indices.push(a, b, c);
             } else if (j === segmentsV - 1) {
-                // Bottom cap: single triangle
                 indices.push(a, b, d);
             } else {
-                // Middle body: quad split into 2 triangles
                 indices.push(a, b, d);
                 indices.push(b, c, d);
             }
@@ -102,6 +103,7 @@ export const WetAsphaltShader = {
         uBass: { value: 0.0 },
         uHeartPos: { value: new THREE.Vector3(0, 0.85, 0) },
         uHeartColor: { value: new THREE.Color(0xff0844) },
+        uHeartScale: { value: 1.0 },
         uRainIntensity: { value: 1.0 }
     },
     vertexShader: `
@@ -120,6 +122,7 @@ export const WetAsphaltShader = {
         uniform float uBass;
         uniform vec3 uHeartPos;
         uniform vec3 uHeartColor;
+        uniform float uHeartScale;
         uniform float uRainIntensity;
 
         varying vec2 vUv;
@@ -134,13 +137,13 @@ export const WetAsphaltShader = {
 
         void main() {
             float distToHeart = length(vWorldPos.xz - uHeartPos.xz);
-            float heartReflection = exp(-distToHeart * 0.38);
+            float heartReflection = exp(-distToHeart * (0.42 / max(0.5, uHeartScale)));
 
             vec3 asphaltBase = vec3(0.022, 0.025, 0.035);
             float rip = ripple(vUv, uTime) * uRainIntensity;
 
-            // Red heart glow pooling on wet ground
-            vec3 reflectedHeart = uHeartColor * heartReflection * (1.1 + uBass * 0.4 + rip);
+            // Red heart glow pooling on wet ground (dynamically scales with heart size)
+            vec3 reflectedHeart = uHeartColor * (heartReflection * (0.8 + 0.5 * uHeartScale + uBass * 0.4 + rip));
 
             // Warm spotlight ground reflection pool
             float spotGroundDist = length(vWorldPos.xz - vec2(0.4, 0.2));
@@ -154,26 +157,51 @@ export const WetAsphaltShader = {
 };
 
 // -----------------------------------------------------------------------------
-// Circular Particle Textures
+// Particle Canvas Texture Generators: Red Molecule & Heart
 // -----------------------------------------------------------------------------
+function generateMoleculeTexture() {
+    const canvas = document.createElement('canvas');
+    canvas.width = 64;
+    canvas.height = 64;
+    const ctx = canvas.getContext('2d');
+    ctx.clearRect(0, 0, 64, 64);
+
+    // Glowing spherical molecule with bright core and soft falloff
+    const grad = ctx.createRadialGradient(32, 32, 2, 32, 32, 28);
+    grad.addColorStop(0, 'rgba(255, 255, 255, 1.0)');
+    grad.addColorStop(0.28, 'rgba(255, 95, 130, 0.95)');
+    grad.addColorStop(0.65, 'rgba(255, 15, 60, 0.7)');
+    grad.addColorStop(0.88, 'rgba(255, 8, 40, 0.2)');
+    grad.addColorStop(1, 'rgba(255, 8, 40, 0.0)');
+
+    ctx.fillStyle = grad;
+    ctx.beginPath();
+    ctx.arc(32, 32, 28, 0, Math.PI * 2);
+    ctx.fill();
+
+    const texture = new THREE.CanvasTexture(canvas);
+    texture.needsUpdate = true;
+    return texture;
+}
+
 function generateHeartParticleTexture() {
     const canvas = document.createElement('canvas');
     canvas.width = 64;
     canvas.height = 64;
     const ctx = canvas.getContext('2d');
-
     ctx.clearRect(0, 0, 64, 64);
+
     const cx = 32, cy = 30;
     ctx.beginPath();
     ctx.moveTo(cx, cy + 18);
-    ctx.bezierCurveTo(cx - 22, cy + 6, cx - 22, cy - 14, cx, cy - 7);
-    ctx.bezierCurveTo(cx + 22, cy - 14, cx + 22, cy + 6, cx, cy + 18);
+    ctx.bezierCurveTo(cx - 24, cy + 6, cx - 24, cy - 14, cx, cy - 7);
+    ctx.bezierCurveTo(cx + 24, cy - 14, cx + 24, cy + 6, cx, cy + 18);
     ctx.closePath();
 
     const grad = ctx.createRadialGradient(cx, cy, 2, cx, cy, 22);
     grad.addColorStop(0, 'rgba(255, 255, 255, 1.0)');
-    grad.addColorStop(0.35, 'rgba(255, 60, 110, 0.9)');
-    grad.addColorStop(0.75, 'rgba(255, 8, 68, 0.35)');
+    grad.addColorStop(0.35, 'rgba(255, 70, 120, 0.95)');
+    grad.addColorStop(0.75, 'rgba(255, 8, 68, 0.75)');
     grad.addColorStop(1, 'rgba(255, 8, 68, 0.0)');
 
     ctx.fillStyle = grad;
@@ -208,6 +236,71 @@ function generateCircularBokehTexture() {
 }
 
 // -----------------------------------------------------------------------------
+// Morphing Particle Shader
+// Starts as a red molecule on the floor and smoothly morphs into a heart
+// as it rises toward and off the top of the screen
+// -----------------------------------------------------------------------------
+const MorphParticleShader = {
+    uniforms: {
+        uMoleculeTex: { value: null },
+        uHeartTex: { value: null },
+        uColor: { value: new THREE.Color(0xff0844) },
+        uTime: { value: 0.0 },
+        uBass: { value: 0.0 }
+    },
+    vertexShader: `
+        uniform float uTime;
+        uniform float uBass;
+        attribute float aScale;
+        attribute float aPhase;
+        
+        varying float vWorldY;
+        varying float vPhase;
+
+        void main() {
+            vec4 wp = modelMatrix * vec4(position, 1.0);
+            vWorldY = wp.y;
+            vPhase = aPhase;
+
+            // Height-based progress from floor (-2.7) to top (6.0)
+            float normH = clamp((wp.y + 2.7) / 8.5, 0.0, 1.0);
+            
+            // Particle expands gracefully as it transforms from molecule to heart
+            float blossom = 1.0 + normH * 0.5;
+            float pSize = aScale * blossom * (1.0 + uBass * 0.22);
+
+            vec4 mvPosition = viewMatrix * wp;
+            gl_PointSize = pSize * (220.0 / -mvPosition.z);
+            gl_Position = projectionMatrix * mvPosition;
+        }
+    `,
+    fragmentShader: `
+        uniform sampler2D uMoleculeTex;
+        uniform sampler2D uHeartTex;
+        uniform vec3 uColor;
+        uniform float uTime;
+        
+        varying float vWorldY;
+        varying float vPhase;
+
+        void main() {
+            // Smooth morph from molecule (floor to y=-1.0) into heart (y=+2.2 and above)
+            float morph = smoothstep(-1.2, 2.2, vWorldY);
+
+            vec4 colMol = texture2D(uMoleculeTex, gl_PointCoord);
+            vec4 colHrt = texture2D(uHeartTex, gl_PointCoord);
+
+            vec4 blended = mix(colMol, colHrt, morph);
+
+            // Shimmer / gentle twinkle
+            float shimmer = 0.88 + 0.12 * sin(uTime * 2.4 + vPhase * 6.28);
+
+            gl_FragColor = vec4(blended.rgb * uColor * shimmer, blended.a);
+        }
+    `
+};
+
+// -----------------------------------------------------------------------------
 // Main Scene Factory: createAnotherChanceScene
 // -----------------------------------------------------------------------------
 export function createAnotherChanceScene(parentGroup, { camera, renderer, scene }) {
@@ -227,7 +320,6 @@ export function createAnotherChanceScene(parentGroup, { camera, renderer, scene 
 
     // -------------------------------------------------------------------------
     // 1. Volumetric 3D Organic Heart Mesh (Three.js MeshPhysicalMaterial)
-    // Rich PBR with clearcoat candy ray-reflections & velvet sheen
     // -------------------------------------------------------------------------
     const heartGeo = createVolumetricHeartGeometry(80, 48);
     const heartMat = new THREE.MeshPhysicalMaterial({
@@ -248,16 +340,16 @@ export function createAnotherChanceScene(parentGroup, { camera, renderer, scene 
     sceneGroup.add(heartMesh);
 
     // Core point lights inside and around heart
-    const heartPointLight = new THREE.PointLight(0xff0844, 2.8, 14.0);
+    const heartPointLight = new THREE.PointLight(0xff0844, 2.8, 16.0);
     heartPointLight.position.set(0, 0.85, 0.8);
     sceneGroup.add(heartPointLight);
 
-    const heartAmbientLight = new THREE.PointLight(0xff3366, 1.4, 10.0);
+    const heartAmbientLight = new THREE.PointLight(0xff3366, 1.4, 12.0);
     heartAmbientLight.position.set(0, 0.85, -0.8);
     sceneGroup.add(heartAmbientLight);
 
     // -------------------------------------------------------------------------
-    // 2. Focused Spotlight (Shading from an overhead light spot - NO volumetric ray cone)
+    // 2. Focused Spotlight (Shading from an overhead light spot)
     // -------------------------------------------------------------------------
     const spotPos = new THREE.Vector3(2.5, 7.0, 3.8);
     const spotTarget = new THREE.Object3D();
@@ -299,37 +391,56 @@ export function createAnotherChanceScene(parentGroup, { camera, renderer, scene 
     });
     const floorMesh = new THREE.Mesh(floorGeo, floorMat);
     floorMesh.rotation.x = -Math.PI / 2.0;
-    floorMesh.position.set(0, -2.8, 0); // Safely 2.15+ units below bottom of heart
+    floorMesh.position.set(0, -2.8, 0);
     sceneGroup.add(floorMesh);
 
     // -------------------------------------------------------------------------
-    // 5. Floating Heart Embers Point Cloud
+    // 5. Morphing Particles (Molecules on floor -> Hearts at the top)
     // -------------------------------------------------------------------------
-    const emberCount = 140;
+    const emberCount = 160;
     const emberGeo = new THREE.BufferGeometry();
     const emberPos = new Float32Array(emberCount * 3);
     const emberVel = new Float32Array(emberCount * 3);
+    const emberScales = new Float32Array(emberCount);
+    const emberPhases = new Float32Array(emberCount);
 
+    const moleculeTex = generateMoleculeTexture();
+    const heartTex = generateHeartParticleTexture();
+
+    // Stagger particles across height on start so the scene is already populated
     for (let e = 0; e < emberCount; e++) {
-        emberPos[e * 3] = (Math.random() - 0.5) * 4.5;
-        emberPos[e * 3 + 1] = -1.8 + Math.random() * 6.5;
-        emberPos[e * 3 + 2] = (Math.random() - 0.5) * 4.5;
+        emberPos[e * 3] = (Math.random() - 0.5) * 6.5;
+        // Distribute from floor (-2.7) up to 5.8
+        emberPos[e * 3 + 1] = -2.7 + (e / emberCount) * 8.8;
+        emberPos[e * 3 + 2] = (Math.random() - 0.5) * 6.0;
 
-        emberVel[e * 3] = (Math.random() - 0.5) * 0.2;
-        emberVel[e * 3 + 1] = 0.3 + Math.random() * 0.7;
-        emberVel[e * 3 + 2] = (Math.random() - 0.5) * 0.2;
+        emberVel[e * 3] = (Math.random() - 0.5) * 0.22;
+        emberVel[e * 3 + 1] = 0.65 + Math.random() * 0.75; // Upward ascent
+        emberVel[e * 3 + 2] = (Math.random() - 0.5) * 0.22;
+
+        emberScales[e] = 0.38 + Math.random() * 0.22;
+        emberPhases[e] = Math.random();
     }
 
     emberGeo.setAttribute('position', new THREE.BufferAttribute(emberPos, 3));
-    const heartTex = generateHeartParticleTexture();
-    const emberMat = new THREE.PointsMaterial({
-        size: 0.38,
-        map: heartTex,
+    emberGeo.setAttribute('aScale', new THREE.BufferAttribute(emberScales, 1));
+    emberGeo.setAttribute('aPhase', new THREE.BufferAttribute(emberPhases, 1));
+
+    const emberMat = new THREE.ShaderMaterial({
+        uniforms: {
+            uMoleculeTex: { value: moleculeTex },
+            uHeartTex: { value: heartTex },
+            uColor: { value: new THREE.Color(0xff0844) },
+            uTime: { value: 0.0 },
+            uBass: { value: 0.0 }
+        },
+        vertexShader: MorphParticleShader.vertexShader,
+        fragmentShader: MorphParticleShader.fragmentShader,
         transparent: true,
-        opacity: 0.8,
         blending: THREE.AdditiveBlending,
         depthWrite: false
     });
+
     const emberPoints = new THREE.Points(emberGeo, emberMat);
     sceneGroup.add(emberPoints);
 
@@ -410,17 +521,16 @@ export function createAnotherChanceScene(parentGroup, { camera, renderer, scene 
     steamVentGroup.add(steamPoints);
 
     // -------------------------------------------------------------------------
-    // Animation Loop: Slow Heartbeat & Majestic Continuous 3D Rotation
+    // Animation Loop: Heart Swell Cycle (Small to Large) & Morphing Particles
     // -------------------------------------------------------------------------
     let lastBeatPhase = 0.0;
     let smoothBass = 0.0;
 
     function update(delta, elapsedTime, audio) {
-        // 1. Slow, Deep Resting Heartbeat Rate (~45 slow beats per minute = 0.75 Hz)
+        // 1. Slow Resting Heartbeat Pulse (~45 BPM = 0.75 Hz)
         const slowBeatRate = 0.75;
         const beatProgress = (elapsedTime * slowBeatRate) % 1.0;
 
-        // Physiological "lub-dub" curve:
         const p1 = Math.exp(-Math.pow(beatProgress, 2.0) * 45.0);
         const p2 = Math.exp(-Math.pow(beatProgress - 0.28, 2.0) * 60.0) * 0.5;
         const slowPulse = (p1 + p2) * config.heartbeatIntensity;
@@ -429,9 +539,18 @@ export function createAnotherChanceScene(parentGroup, { camera, renderer, scene 
         const bassIn = audio ? (audio.bass || 0.0) : 0.0;
         smoothBass += (bassIn - smoothBass) * Math.min(1.0, delta * 12.0);
 
-        const effectivePulse = slowPulse + smoothBass * 0.28;
+        const effectivePulse = slowPulse + smoothBass * 0.25;
 
-        // 2. Slow, Majestic Continuous 3D Rotation
+        // 2. Continuous Macro Swell Cycle: Heart smoothly grows from small to large and back down
+        // Full gentle breathing wave over ~18 seconds
+        const swellPeriod = 18.0;
+        const swellFactor = (1.0 - Math.cos((elapsedTime / swellPeriod) * Math.PI * 2.0)) * 0.5; // 0.0 to 1.0
+        // Scale ranges from 0.48 (small in distance) up to 1.35 (large & majestic)
+        const macroScale = 0.48 + swellFactor * 0.87;
+        const currentScale = macroScale * (1.0 + effectivePulse * 0.12);
+        heartMesh.scale.set(currentScale, currentScale, currentScale);
+
+        // 3. Slow, Majestic Continuous 3D Rotation
         const rotSpeed = 0.22 * config.rotationSpeed;
         heartMesh.rotation.y = elapsedTime * rotSpeed;
         heartMesh.rotation.x = Math.sin(elapsedTime * 0.2) * 0.07;
@@ -440,52 +559,53 @@ export function createAnotherChanceScene(parentGroup, { camera, renderer, scene 
         // Gentle floating levitation safely above the floor
         heartMesh.position.y = 0.85 + Math.sin(elapsedTime * 0.7) * 0.08 + effectivePulse * 0.04;
 
-        // Smooth volumetric scale pulsation
-        const scaleVal = 1.0 + effectivePulse * 0.14;
-        heartMesh.scale.set(scaleVal, scaleVal, scaleVal);
+        // Dynamic PBR emissive glow breathing with the heartbeat & scale
+        heartMat.emissiveIntensity = 0.35 + macroScale * 0.2 + effectivePulse * 0.6;
 
-        // Dynamic PBR emissive glow breathing with the heartbeat
-        heartMat.emissiveIntensity = 0.40 + effectivePulse * 0.65;
-
-        // 3. Shockwave ring expansion on systolic beat
+        // 4. Shockwave ring expansion on systolic beat
         if (p1 > 0.82 && lastBeatPhase <= 0.82) {
-            shockwaveScale = 1.0;
+            shockwaveScale = 0.8 * macroScale;
             shockwaveOpacity = 0.65;
         }
         lastBeatPhase = p1;
 
         if (shockwaveOpacity > 0.01) {
-            shockwaveScale += delta * 6.0;
+            shockwaveScale += delta * 5.5;
             shockwaveOpacity -= delta * 1.2;
             shockRingMesh.scale.set(shockwaveScale, shockwaveScale, shockwaveScale);
             shockRingMat.opacity = Math.max(0.0, shockwaveOpacity);
         }
 
-        // Point light pulsation
-        heartPointLight.intensity = 2.8 + effectivePulse * 3.5;
-        heartAmbientLight.intensity = 1.4 + smoothBass * 1.2;
+        // Point lights scale with the heart's size
+        heartPointLight.intensity = (2.0 + macroScale * 2.2) + effectivePulse * 3.0;
+        heartPointLight.distance = 10.0 + macroScale * 8.0;
+        heartAmbientLight.intensity = 1.2 + macroScale * 0.8;
 
-        // Floor shader update
+        // Floor shader update with current heart scale
         floorMat.uniforms.uTime.value = elapsedTime;
         floorMat.uniforms.uBass.value = smoothBass;
+        floorMat.uniforms.uHeartScale.value = macroScale;
         floorMat.uniforms.uHeartPos.value.copy(heartMesh.position);
 
-        // 4. Animate ascending embers
+        // 5. Animate Rising Particles (Floor molecules -> hearts at top -> off-screen reset)
         const emberPositions = emberGeo.attributes.position.array;
         for (let e = 0; e < emberCount; e++) {
-            emberPositions[e * 3] += emberVel[e * 3] * delta;
-            emberPositions[e * 3 + 1] += emberVel[e * 3 + 1] * delta * (1.0 + smoothBass * 0.5);
-            emberPositions[e * 3 + 2] += emberVel[e * 3 + 2] * delta;
+            emberPositions[e * 3] += (emberVel[e * 3] + Math.sin(elapsedTime * 1.5 + e) * 0.05) * delta;
+            emberPositions[e * 3 + 1] += emberVel[e * 3 + 1] * delta * (1.0 + smoothBass * 0.4);
+            emberPositions[e * 3 + 2] += (emberVel[e * 3 + 2] + Math.cos(elapsedTime * 1.5 + e) * 0.05) * delta;
 
-            if (emberPositions[e * 3 + 1] > 5.5) {
-                emberPositions[e * 3] = (Math.random() - 0.5) * 4.0;
-                emberPositions[e * 3 + 1] = -1.8;
-                emberPositions[e * 3 + 2] = (Math.random() - 0.5) * 4.0;
+            // When floating off the top of the screen (y > 6.2), reset back to the floor as a molecule
+            if (emberPositions[e * 3 + 1] > 6.2) {
+                emberPositions[e * 3] = (Math.random() - 0.5) * 6.5;
+                emberPositions[e * 3 + 1] = -2.75 - Math.random() * 0.35; // Start on the floor
+                emberPositions[e * 3 + 2] = (Math.random() - 0.5) * 6.0;
             }
         }
         emberGeo.attributes.position.needsUpdate = true;
+        emberMat.uniforms.uTime.value = elapsedTime;
+        emberMat.uniforms.uBass.value = smoothBass;
 
-        // 5. Animate subway steam vents
+        // 6. Animate subway steam vents
         if (config.steamVents) {
             steamPoints.visible = true;
             const steamPositions = steamGeo.attributes.position.array;
@@ -504,7 +624,7 @@ export function createAnotherChanceScene(parentGroup, { camera, renderer, scene 
             steamPoints.visible = false;
         }
 
-        // 6. Animate soft bokeh discs
+        // 7. Animate soft bokeh discs
         if (config.bokehOrbs) {
             bokehPoints.visible = true;
             bokehPoints.rotation.y = elapsedTime * 0.025;
@@ -523,6 +643,7 @@ export function createAnotherChanceScene(parentGroup, { camera, renderer, scene 
             const c = new THREE.Color(config.heartColor);
             heartMat.color.copy(c);
             floorMat.uniforms.uHeartColor.value.copy(c);
+            emberMat.uniforms.uColor.value.copy(c);
             heartPointLight.color.copy(c);
         }
 

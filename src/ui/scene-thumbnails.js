@@ -478,6 +478,31 @@ export function initSceneCardThumbnails() {
                     ctx.fillStyle = 'rgba(255, 245, 230, 0.18)';
                     ctx.fillRect(w / 2 - 8, groundY + 5, 20, 1.5);
 
+                    // Rising Particles: red molecules on floor -> hearts near top
+                    for (let p = 0; p < 4; p++) {
+                        const px = 15 + ((p * 32 + t * 10) % (w - 30));
+                        const py = groundY - ((t * 14 + p * 12) % (groundY + 8));
+                        if (py > groundY * 0.6) {
+                            // Red glowing molecule near the floor
+                            ctx.fillStyle = 'rgba(255, 30, 80, 0.85)';
+                            ctx.beginPath();
+                            ctx.arc(px, py, 1.8, 0, Math.PI * 2);
+                            ctx.fill();
+                        } else {
+                            // Mini heart near the top
+                            const hs = 2.2;
+                            ctx.save();
+                            ctx.translate(px, py);
+                            ctx.beginPath();
+                            ctx.moveTo(0, hs * 0.3);
+                            ctx.bezierCurveTo(-hs, -hs * 0.6, -hs * 1.3, hs * 0.4, 0, hs * 1.15);
+                            ctx.bezierCurveTo(hs * 1.3, hs * 0.4, hs, -hs * 0.6, 0, hs * 0.3);
+                            ctx.fillStyle = 'rgba(255, 8, 68, 0.9)';
+                            ctx.fill();
+                            ctx.restore();
+                        }
+                    }
+
                     // Slow, Deep Resting Heartbeat Pulse (~48 slow beats per min)
                     const beatPhase = (t * 0.78) % 1.0;
                     let pulse = 1.0;
@@ -487,6 +512,9 @@ export function initSceneCardThumbnails() {
                         pulse = 1.0 + Math.sin(((beatPhase - 0.30) / 0.18) * Math.PI) * 0.09;
                     }
 
+                    // Macro breathing cycle: grows small to large and back down
+                    const macroSwell = 0.62 + 0.42 * (0.5 + 0.5 * Math.sin(t * 0.35));
+
                     // Slow 3D Rotation Projection (Y-axis turntable effect)
                     const rotY = t * 0.26;
                     const cosRot = Math.cos(rotY);
@@ -495,7 +523,7 @@ export function initSceneCardThumbnails() {
                     // Center 3D Volumetric Heart with Specular Ray Glint
                     const hx = w / 2;
                     const hy = h * 0.44;
-                    const size = 11.5 * pulse;
+                    const size = 11.0 * pulse * macroSwell;
 
                     ctx.save();
                     ctx.translate(hx, hy);
