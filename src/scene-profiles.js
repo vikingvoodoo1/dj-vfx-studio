@@ -314,8 +314,8 @@ export const SCENE_METADATA = [
         id: 19,
         name: 'VHS Dreamlover',
         hotkey: 'P',
-        category: 'wire',
-        categoryLabel: 'Cyber, Retro & Matrix',
+        category: 'anthems',
+        categoryLabel: 'Track Anthems',
         icon: '📼',
         reactiveTags: ['audio_fft', 'bpm_sync', 'transients'],
         requirements: { audio: true, deck: false, internet: false, strictDeck: false },
@@ -369,6 +369,18 @@ export const SCENE_METADATA = [
         requirements: { audio: true, deck: false, internet: false, strictDeck: false },
         summary: '3-Line rotating VHS glitch typography, custom light tint & phosphor',
         description: 'Customizable 3-line rotating VHS CRT glitch typography with customizable phosphor color, godray light tint, CRT text styles, DJ profile branding, and automatic clean track title extraction.'
+    },
+    {
+        id: 24,
+        name: 'Another Chance',
+        hotkey: '\'',
+        category: 'anthems',
+        categoryLabel: 'Track Anthems',
+        icon: '❤️',
+        reactiveTags: ['audio_fft', 'bpm_sync', 'transients'],
+        requirements: { audio: true, deck: false, internet: false, strictDeck: false },
+        summary: 'Pulsating NYC red heart, rain reflections, sodium bokeh & house beat expansion',
+        description: 'Tribute to Roger Sanchez\'s iconic house anthem: A massive procedural red glowing heart beats in dual-phase systolic sync to the 4/4 rhythm. Expands and radiates warm crimson light on kicks, surrounded by wet Manhattan asphalt rain reflections, atmospheric steam plumes, and sodium streetlamp bokeh.'
     }
 ];
 
@@ -464,6 +476,17 @@ export const DEFAULT_SCENE_PROFILE = {
         textColor: '#ffffff',
         lightColor: '#ffd866',
         rotationBeats: 16
+    },
+    anotherChance: {
+        heartColor: '#ff0844',
+        heartGlow: '#ff3366',
+        cityNightTone: 'nyc_rain', // 'nyc_rain' | 'warm_sodium' | 'times_square' | 'subway_neon'
+        heartbeatIntensity: 1.0,
+        rainReflections: true,
+        bokehOrbs: true,
+        steamVents: true,
+        filmGrain: 0.35,
+        customPhrase: 'ANOTHER CHANCE'
     }
 };
 
@@ -488,6 +511,20 @@ export function getDefaultProfileForScene(sceneIndex) {
             textColor: '#ffffff',
             lightColor: '#ffd866',
             rotationBeats: 16
+        };
+    } else if (Number(sceneIndex) === 24) {
+        // Scene 25: Roger Sanchez - Another Chance defaults
+        base.djLogo.position = 'center';
+        base.anotherChance = {
+            heartColor: '#ff0844',
+            heartGlow: '#ff3366',
+            cityNightTone: 'nyc_rain',
+            heartbeatIntensity: 1.0,
+            rainReflections: true,
+            bokehOrbs: true,
+            steamVents: true,
+            filmGrain: 0.35,
+            customPhrase: 'ANOTHER CHANCE'
         };
     }
     return base;

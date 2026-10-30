@@ -38,7 +38,8 @@ const FX_NAMES = [
     'Scene 13: Warp Starfield', 'Scene 14: Spiral Galaxy Vortex', 'Scene 15: Hyper Particle Stream', 'Scene 16: Time.is Clock',
     'Scene 17: Sweeping Godrays', 'Scene 18: White Godrays & Fog', 'Scene 19: Disco Floor & Godrays', 'Scene 20: VHS Dreamlover',
     'Scene 21: Pumpkin Disco', 'Scene 22: Haunted Manor', 'Scene 23: Cyber Cinema 3D',
-    'Scene 24: Retro VHS Text'
+    'Scene 24: Retro VHS Text',
+    'Scene 25: Another Chance'
 ];
 window.FX_NAMES = FX_NAMES;
 
@@ -687,7 +688,7 @@ async function init() {
     let isLogoActive = true;
     let isAutoVJ = false;
     let autoVJBeatCounter = 0;
-    const TOTAL_FX = 24;
+    const TOTAL_FX = 25;
 
     // -------------------------------------------------------------------------
     // Cross-Window State & Audio Synchronizer (Detachable Console / 2nd Screen / OBS)
@@ -7775,6 +7776,12 @@ async function init() {
                 const vhsConfig = profile.retroVhsText || DEFAULT_SCENE_PROFILE.retroVhsText;
                 vfx.retroVhsTextScene.updateConfig(vhsConfig);
             }
+
+            // 7. Another Chance Scene Parameters (Scene 25 / Index 24)
+            if (sceneIndex === 24 && vfx && vfx.anotherChanceScene) {
+                const acConfig = profile.anotherChance || DEFAULT_SCENE_PROFILE.anotherChance;
+                vfx.anotherChanceScene.updateConfig(acConfig);
+            }
         } catch (err) {
             console.warn('[SceneProfileManager] Error applying profile:', err);
         } finally {
@@ -11587,7 +11594,8 @@ async function init() {
         '[': 20,
         ']': 21,
         'v': 22, 'V': 22,
-        '\\': 23
+        '\\': 23,
+        '\'': 24, '/': 24
     };
 
     window.addEventListener('keydown', (e) => {

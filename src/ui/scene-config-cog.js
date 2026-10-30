@@ -433,6 +433,79 @@ export function initSceneConfigCogController({
                         </div>
                     </div>
 
+                    <!-- SECTION 1E: ❤️ ANOTHER CHANCE (NYC RED HEART CONFIGURATION - SCENE 25) -->
+                    <div class="scene-cog-card" id="scene-cog-anotherchance-section" style="display:none; border-color:rgba(255,8,68,0.45); background:linear-gradient(180deg, rgba(30,12,18,0.92) 0%, rgba(14,10,14,0.95) 100%);">
+                        <div class="scene-cog-card-header">
+                            <div>
+                                <div class="scene-cog-card-title" style="color:#ff3366;">❤️ ANOTHER CHANCE — NYC RED HEART CONFIGURATION</div>
+                                <div class="scene-cog-card-desc">Tribute to Roger Sanchez's 2001 classic: beating 3D heart, wet asphalt rain &amp; sodium city bokeh</div>
+                            </div>
+                            <span class="scene-cog-val-badge" style="color:#ff0844; border-color:rgba(255,8,68,0.4);">SCENE 25 EXCLUSIVE</span>
+                        </div>
+
+                        <div style="display:flex; flex-direction:column; gap:8px; margin-top:8px;">
+                            <!-- Heart Color & Glow -->
+                            <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">
+                                <div style="display:flex; flex-direction:column; gap:4px;">
+                                    <div style="display:flex; justify-content:space-between; align-items:center;">
+                                        <label style="font-size:8px; font-weight:800; color:#cfd6e6; text-transform:uppercase;">Heart Core Velvet</label>
+                                        <input type="color" id="picker-ac-heart-color" value="#ff0844" style="width:20px; height:20px; border:none; padding:0; background:none; cursor:pointer;" />
+                                    </div>
+                                    <div class="scene-cog-preset-row" id="swatches-ac-heart-color">
+                                        <button type="button" class="btn-mini ac-heart-swatch" data-color="#ff0844" style="background:#ff0844; width:18px; height:18px; border-radius:3px; padding:0; border:1px solid #ff0844;" title="Iconic Crimson Red"></button>
+                                        <button type="button" class="btn-mini ac-heart-swatch" data-color="#ff0055" style="background:#ff0055; width:18px; height:18px; border-radius:3px; padding:0; border:1px solid #ff0055;" title="Neon Ruby"></button>
+                                        <button type="button" class="btn-mini ac-heart-swatch" data-color="#aa00ff" style="background:#aa00ff; width:18px; height:18px; border-radius:3px; padding:0; border:1px solid #aa00ff;" title="Passion Purple"></button>
+                                        <button type="button" class="btn-mini ac-heart-swatch" data-color="#ffaa00" style="background:#ffaa00; width:18px; height:18px; border-radius:3px; padding:0; border:1px solid #ffaa00;" title="Amber Gold"></button>
+                                    </div>
+                                </div>
+                                <div style="display:flex; flex-direction:column; gap:4px;">
+                                    <div style="display:flex; justify-content:space-between; align-items:center;">
+                                        <label style="font-size:8px; font-weight:800; color:#cfd6e6; text-transform:uppercase;">Fresnel Rim Glow</label>
+                                        <input type="color" id="picker-ac-glow-color" value="#ff3366" style="width:20px; height:20px; border:none; padding:0; background:none; cursor:pointer;" />
+                                    </div>
+                                    <div class="scene-cog-preset-row" id="swatches-ac-glow-color">
+                                        <button type="button" class="btn-mini ac-glow-swatch" data-color="#ff3366" style="background:#ff3366; width:18px; height:18px; border-radius:3px; padding:0; border:1px solid #ff3366;" title="Hot Magenta Glow"></button>
+                                        <button type="button" class="btn-mini ac-glow-swatch" data-color="#ff00aa" style="background:#ff00aa; width:18px; height:18px; border-radius:3px; padding:0; border:1px solid #ff00aa;" title="Cyber Pink"></button>
+                                        <button type="button" class="btn-mini ac-glow-swatch" data-color="#00e5ff" style="background:#00e5ff; width:18px; height:18px; border-radius:3px; padding:0; border:1px solid #00e5ff;" title="Electric Cyan"></button>
+                                        <button type="button" class="btn-mini ac-glow-swatch" data-color="#ffffff" style="background:#ffffff; width:18px; height:18px; border-radius:3px; padding:0; border:1px solid #ffffff;" title="Clean White"></button>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <!-- Heartbeat Pulse Intensity -->
+                            <div style="display:flex; flex-direction:column; gap:3px;">
+                                <div style="display:flex; justify-content:space-between; align-items:center;">
+                                    <label style="font-size:8px; font-weight:800; color:#cfd6e6; text-transform:uppercase;">Systolic "Lub-Dub" Pulse Intensity</label>
+                                    <span id="label-ac-pulse-intensity-val" style="font-size:8px; font-weight:800; color:#ff0844; font-family:'JetBrains Mono',monospace;">1.0x</span>
+                                </div>
+                                <input type="range" id="slider-ac-pulse-intensity" min="0.2" max="2.5" step="0.1" value="1.0" style="accent-color:#ff0844; cursor:pointer; height:4px;" />
+                            </div>
+
+                            <!-- City Night Atmosphere Mood & Toggles -->
+                            <div style="display:grid; grid-template-columns:1.2fr 1fr; gap:8px;">
+                                <div style="display:flex; flex-direction:column; gap:3px;">
+                                    <label style="font-size:8px; font-weight:800; color:#cfd6e6; text-transform:uppercase;">City Night Atmosphere</label>
+                                    <select id="select-ac-mood" class="hud-select" style="font-size:8.5px; padding:4px 6px;">
+                                        <option value="nyc_rain">NYC Rainy Night (Reflective Asphalt)</option>
+                                        <option value="warm_sodium">Warm Sodium Streetlamps &amp; Golden Haze</option>
+                                        <option value="times_square">Times Square Neon &amp; Cyan/Magenta</option>
+                                        <option value="subway_neon">Subway Ambient &amp; Amber Mist</option>
+                                    </select>
+                                </div>
+                                <div style="display:flex; flex-direction:column; gap:4px; justify-content:center;">
+                                    <label style="display:flex; align-items:center; gap:5px; font-size:7.5px; color:#cfd6e6; cursor:pointer;">
+                                        <input type="checkbox" id="chk-ac-rain" checked style="accent-color:#ff0844;" />
+                                        <span>Wet Asphalt Rain Ripples</span>
+                                    </label>
+                                    <label style="display:flex; align-items:center; gap:5px; font-size:7.5px; color:#cfd6e6; cursor:pointer;">
+                                        <input type="checkbox" id="chk-ac-steam" checked style="accent-color:#ff0844;" />
+                                        <span>Subway Steam Vents</span>
+                                    </label>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
                     <!-- SECTION 2: PERFORMANCE MACRO FADERS FOR THIS SCENE -->
                     <div class="scene-cog-card">
                         <div class="scene-cog-card-header">
@@ -1242,6 +1315,65 @@ export function initSceneConfigCogController({
                 saveRetroVhsParam('lightColor', col);
             });
         });
+
+        // Another Chance (Scene 25 / id 24) Controls
+        const acPickerHeart = document.getElementById('picker-ac-heart-color');
+        const acPickerGlow = document.getElementById('picker-ac-glow-color');
+        const acSliderPulse = document.getElementById('slider-ac-pulse-intensity');
+        const acLabelPulse = document.getElementById('label-ac-pulse-intensity-val');
+        const acSelectMood = document.getElementById('select-ac-mood');
+        const acChkRain = document.getElementById('chk-ac-rain');
+        const acChkSteam = document.getElementById('chk-ac-steam');
+
+        function saveAnotherChanceParam(param, val) {
+            if (activeConfigSceneId !== 24) return;
+            const prof = SceneProfileManager.getProfile(24);
+            if (!prof.anotherChance) prof.anotherChance = { ...getDefaultProfileForScene(24).anotherChance };
+            prof.anotherChance[param] = val;
+            SceneProfileManager.updateParam(24, 'anotherChance', param, val);
+            if (vfx && vfx.anotherChanceScene && typeof vfx.anotherChanceScene.updateConfig === 'function') {
+                vfx.anotherChanceScene.updateConfig(prof.anotherChance);
+            }
+            renderSnapshotSummary(24);
+            refreshAllSceneCardBadges();
+        }
+
+        if (acPickerHeart) {
+            acPickerHeart.addEventListener('input', (e) => saveAnotherChanceParam('heartColor', e.target.value));
+        }
+        if (acPickerGlow) {
+            acPickerGlow.addEventListener('input', (e) => saveAnotherChanceParam('glowColor', e.target.value));
+        }
+        document.querySelectorAll('#swatches-ac-heart-color .ac-heart-swatch').forEach(b => {
+            b.addEventListener('click', () => {
+                const col = b.getAttribute('data-color');
+                if (acPickerHeart) acPickerHeart.value = col;
+                saveAnotherChanceParam('heartColor', col);
+            });
+        });
+        document.querySelectorAll('#swatches-ac-glow-color .ac-glow-swatch').forEach(b => {
+            b.addEventListener('click', () => {
+                const col = b.getAttribute('data-color');
+                if (acPickerGlow) acPickerGlow.value = col;
+                saveAnotherChanceParam('glowColor', col);
+            });
+        });
+        if (acSliderPulse) {
+            acSliderPulse.addEventListener('input', (e) => {
+                const val = parseFloat(e.target.value);
+                if (acLabelPulse) acLabelPulse.textContent = `${val.toFixed(1)}x`;
+                saveAnotherChanceParam('pulseIntensity', val);
+            });
+        }
+        if (acSelectMood) {
+            acSelectMood.addEventListener('change', (e) => saveAnotherChanceParam('cityMood', e.target.value));
+        }
+        if (acChkRain) {
+            acChkRain.addEventListener('change', (e) => saveAnotherChanceParam('rainRipples', e.target.checked));
+        }
+        if (acChkSteam) {
+            acChkSteam.addEventListener('change', (e) => saveAnotherChanceParam('subwaySteam', e.target.checked));
+        }
     }
 
     function applySpeedToScene(sceneId, speedVal) {
@@ -1735,6 +1867,33 @@ export function initSceneConfigCogController({
             if (retroVhsSection) retroVhsSection.style.display = 'none';
         }
 
+        // Another Chance Section (Scene 25 / id 24)
+        const anotherChanceSection = document.getElementById('scene-cog-anotherchance-section');
+        if (activeConfigSceneId === 24) {
+            if (anotherChanceSection) anotherChanceSection.style.display = 'block';
+            const ac = profile?.anotherChance || getDefaultProfileForScene(24).anotherChance;
+            const pickHeartEl = document.getElementById('picker-ac-heart-color');
+            const pickGlowEl = document.getElementById('picker-ac-glow-color');
+            const sliderPulseEl = document.getElementById('slider-ac-pulse-intensity');
+            const labelPulseEl = document.getElementById('label-ac-pulse-intensity-val');
+            const selectMoodEl = document.getElementById('select-ac-mood');
+            const chkRainEl = document.getElementById('chk-ac-rain');
+            const chkSteamEl = document.getElementById('chk-ac-steam');
+
+            if (pickHeartEl) pickHeartEl.value = ac.heartColor || '#ff0844';
+            if (pickGlowEl) pickGlowEl.value = ac.glowColor || '#ff3366';
+            if (sliderPulseEl) {
+                const pVal = ac.pulseIntensity ?? 1.0;
+                sliderPulseEl.value = String(pVal);
+                if (labelPulseEl) labelPulseEl.textContent = `${Number(pVal).toFixed(1)}x`;
+            }
+            if (selectMoodEl) selectMoodEl.value = ac.cityMood || 'nyc_rain';
+            if (chkRainEl) chkRainEl.checked = ac.rainRipples !== false;
+            if (chkSteamEl) chkSteamEl.checked = ac.subwaySteam !== false;
+        } else {
+            if (anotherChanceSection) anotherChanceSection.style.display = 'none';
+        }
+
         renderSnapshotSummary(activeConfigSceneId);
         renderTriggerState(activeConfigSceneId);
     }
@@ -1794,8 +1953,8 @@ export function initSceneConfigCogController({
         }
     });
 
-    // Initialize saved speeds for all 24 scenes from SceneProfileManager on startup
-    for (let i = 0; i < 24; i++) {
+    // Initialize saved speeds for all 25 scenes from SceneProfileManager on startup
+    for (let i = 0; i < 25; i++) {
         const p = SceneProfileManager.getProfile(i);
         if (p && p.fx) {
             if (!isDeckReactiveLockedScene(i) && p.fx.speed !== undefined && vfx && typeof vfx.setSceneSpeed === 'function') {

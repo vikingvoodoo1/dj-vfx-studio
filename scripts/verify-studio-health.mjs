@@ -63,6 +63,7 @@ const jsFilesToCheck = [
     'src/vfx/textures-haunted.js',
     'src/vfx/deck-hud-renderer.js',
     'src/vfx/retro-vhs-text.js',
+    'src/vfx/another-chance.js',
     'server/stagelinq-bridge.js',
     'server/waveform-service.js',
     'server/hue-service.js',

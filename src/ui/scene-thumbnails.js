@@ -447,6 +447,72 @@ export function initSceneCardThumbnails() {
                     ctx.fillText(phrase, w / 2, h / 2 + 3);
                     break;
                 }
+                case 24: {
+                    // ❤️ Another Chance (Roger Sanchez): Beating NYC Red Heart & Rain Reflections
+                    ctx.fillStyle = '#0a0a14';
+                    ctx.fillRect(0, 0, w, h);
+
+                    // City Skyline Silhouettes
+                    ctx.fillStyle = '#0f1422';
+                    ctx.fillRect(4, h * 0.35, 12, h * 0.65);
+                    ctx.fillRect(18, h * 0.28, 14, h * 0.72);
+                    ctx.fillRect(34, h * 0.42, 10, h * 0.58);
+                    ctx.fillRect(w - 22, h * 0.30, 16, h * 0.70);
+                    // Lit windows
+                    ctx.fillStyle = '#ffcc44';
+                    ctx.fillRect(22, h * 0.38, 2, 2);
+                    ctx.fillRect(26, h * 0.48, 2, 2);
+                    ctx.fillRect(w - 18, h * 0.42, 2, 2);
+
+                    // Wet asphalt reflection ground
+                    const groundY = h * 0.72;
+                    ctx.fillStyle = '#121218';
+                    ctx.fillRect(0, groundY, w, h - groundY);
+                    // Rain reflection ripple
+                    const rippleAlpha = 0.3 + 0.2 * Math.sin(t * 4);
+                    ctx.fillStyle = `rgba(255, 8, 68, ${rippleAlpha})`;
+                    ctx.fillRect(w / 2 - 14, groundY + 4, 28, 2);
+
+                    // Dual-phase "lub-dub" heartbeat pulse
+                    const beatPhase = (t * 2.2) % 1.0;
+                    let pulse = 1.0;
+                    if (beatPhase < 0.15) {
+                        pulse = 1.0 + Math.sin((beatPhase / 0.15) * Math.PI) * 0.22;
+                    } else if (beatPhase >= 0.22 && beatPhase < 0.37) {
+                        pulse = 1.0 + Math.sin(((beatPhase - 0.22) / 0.15) * Math.PI) * 0.12;
+                    }
+
+                    // Floating red heart embers
+                    for (let e = 0; e < 5; e++) {
+                        const ex = (w * 0.3) + ((e * 19 + t * 14) % (w * 0.4));
+                        const ey = groundY - ((t * 20 + e * 15) % 28);
+                        ctx.fillStyle = 'rgba(255, 51, 102, 0.7)';
+                        ctx.fillRect(ex, ey, 1.5, 1.5);
+                    }
+
+                    // Center Beating Heart
+                    const hx = w / 2;
+                    const hy = h * 0.42;
+                    const size = 11 * pulse;
+                    ctx.save();
+                    ctx.translate(hx, hy);
+                    ctx.beginPath();
+                    ctx.moveTo(0, size * 0.3);
+                    ctx.bezierCurveTo(-size, -size * 0.6, -size * 1.3, size * 0.4, 0, size * 1.1);
+                    ctx.bezierCurveTo(size * 1.3, size * 0.4, size, -size * 0.6, 0, size * 0.3);
+                    ctx.fillStyle = '#ff0844';
+                    ctx.shadowColor = '#ff3366';
+                    ctx.shadowBlur = 8;
+                    ctx.fill();
+                    ctx.restore();
+
+                    // Mini Track Label
+                    ctx.fillStyle = '#ffffff';
+                    ctx.font = 'bold 7px sans-serif';
+                    ctx.textAlign = 'center';
+                    ctx.fillText('ANOTHER CHANCE', w / 2, h - 3);
+                    break;
+                }
                 case 12: {
                     // 🚀 Warp Starfield: Stars accelerating from center
                     const cx = w / 2, cy = h / 2;

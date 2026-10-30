@@ -823,14 +823,14 @@
                         <input type="text" id="fx-search-input" class="fx-search-input" placeholder="Search 24 shaders (e.g. laser, disco, pumpkin, grid, eq, vhs)..." autocomplete="off" spellcheck="false">
                         <button class="fx-search-clear" id="btn-fx-search-clear" title="Clear Search">✕</button>
                     </div>
-                    <span class="fx-search-count" id="fx-search-count">24 / 24</span>
+                    <span class="fx-search-count" id="fx-search-count">25 / 25</span>
                 </div>
 
                 <!-- Category Filter Segmented Tabs (Browser-Style Multi-Row) -->
                 <div class="fx-category-bar" id="fx-pane-cat-pills">
-                    <button class="fx-category-btn active" data-fxcat="all" title="View all 24 visual scenes">
+                    <button class="fx-category-btn active" data-fxcat="all" title="View all 25 visual scenes">
                         <span class="tab-led"></span>
-                        <span>⚡ ALL (24)</span>
+                        <span>⚡ ALL (25)</span>
                     </button>
                     <button class="fx-category-btn" data-fxcat="eq" title="Equalizers &amp; Audio Decks">
                         <span class="tab-led"></span>
@@ -846,7 +846,11 @@
                     </button>
                     <button class="fx-category-btn" data-fxcat="wire" title="Cyber, Retro &amp; Matrix">
                         <span class="tab-led"></span>
-                        <span>🕸️ CYBER (7)</span>
+                        <span>🕸️ CYBER (6)</span>
+                    </button>
+                    <button class="fx-category-btn" data-fxcat="anthems" title="🎵 Track Anthems &amp; Dedicated Scenes">
+                        <span class="tab-led"></span>
+                        <span>🎵 ANTHEMS (2)</span>
                     </button>
                     <button class="fx-category-btn" data-fxcat="space" title="Space, Galaxy &amp; Particle Voids">
                         <span class="tab-led"></span>
@@ -1197,7 +1201,8 @@
                     </div>
 
                     <!-- Scene 20: VHS Dreamlover (Cyber, Retro & Matrix) -->
-                    <div class="fx-pane-card" data-fx="19" data-fxcat="wire" title="Hot key: P • Scene 20: VHS Dreamlover">
+                    <!-- Scene 20: VHS Dreamlover (Track Anthems) -->
+                    <div class="fx-pane-card" data-fx="19" data-fxcat="anthems" title="Hot key: P • Scene 20: VHS Dreamlover">
                         <div class="fx-card-thumb-wrap">
                             <canvas class="fx-card-thumb-canvas" width="140" height="44" data-fx-thumb="19"></canvas>
                             <div class="fx-card-thumb-overlay"></div>
@@ -1207,7 +1212,7 @@
                                 <span class="fx-pane-scene-badge">SCENE 20</span>
                                 <span class="fx-pane-key" title="Keyboard Shortcut">P</span>
                             </div>
-                            <span class="fx-pane-cat-tag">Cyber &amp; Retro</span>
+                            <span class="fx-pane-cat-tag">🎵 Track Anthems</span>
                         </div>
                         <div class="fx-pane-card-title">📼 20: VHS Dreamlover</div>
                     </div>
@@ -1279,6 +1284,22 @@
                             <span class="fx-pane-cat-tag">Cyber &amp; Retro</span>
                         </div>
                         <div class="fx-pane-card-title">📼 24: Retro VHS Text</div>
+                    </div>
+
+                    <!-- Scene 25: Another Chance (Track Anthems) -->
+                    <div class="fx-pane-card" data-fx="24" data-fxcat="anthems" title="Hot key: ' • Scene 25: Another Chance">
+                        <div class="fx-card-thumb-wrap">
+                            <canvas class="fx-card-thumb-canvas" width="140" height="44" data-fx-thumb="24"></canvas>
+                            <div class="fx-card-thumb-overlay"></div>
+                        </div>
+                        <div class="fx-pane-card-top">
+                            <div style="display:flex; align-items:center; gap:4px;">
+                                <span class="fx-pane-scene-badge">SCENE 25</span>
+                                <span class="fx-pane-key" title="Keyboard Shortcut">'</span>
+                            </div>
+                            <span class="fx-pane-cat-tag">🎵 Track Anthems</span>
+                        </div>
+                        <div class="fx-pane-card-title">❤️ 25: Another Chance</div>
                     </div>
                 </div>
             </div>
@@ -3177,11 +3198,12 @@
         <!-- Category Filter Tabs -->
         <div class="category-tabs">
             <div class="cat-tab-group">
-                <button class="cat-tab active" data-category="all">⚡ All (24)</button>
+                <button class="cat-tab active" data-category="all">⚡ All (25)</button>
                 <button class="cat-tab" data-category="eq">📊 Equalizers &amp; Decks</button>
                 <button class="cat-tab" data-category="disco">🪩 Disco &amp; Stage</button>
                 <button class="cat-tab" data-category="laser">⚡ Lasers</button>
                 <button class="cat-tab" data-category="wire">🕸️ Cyber &amp; Retro</button>
+                <button class="cat-tab" data-category="anthems">🎵 Track Anthems</button>
                 <button class="cat-tab" data-category="space">🌌 Space &amp; Galaxy</button>
                 <button class="cat-tab" data-category="spooky">🎃 Halloween Spooky</button>
                 <button class="cat-tab" data-category="video">🎬 Video Loops</button>
@@ -3193,7 +3215,7 @@
             </div>
         </div>
 
-        <!-- FX Preset Buttons Row (24 Presets in Numerical Order - 2-Row Hardware Rack) -->
+        <!-- FX Preset Buttons Row (25 Presets in Numerical Order - 2-Row Hardware Rack) -->
         <div class="fx-presets-row all-mode" id="fx-presets-row">
             <button class="fx-btn active" data-fx="0" data-cat="eq" title="Scene 01: 3D Studio EQ [1]"><span class="fx-key">1</span> 📊 01: Studio EQ</button>
             <button class="fx-btn" data-fx="1" data-cat="eq" title="Scene 02: Circular Spectrum [2]"><span class="fx-key">2</span> 🎯 02: Circular Spectrum</button>
@@ -3214,11 +3236,12 @@
             <button class="fx-btn" data-fx="16" data-cat="disco" title="Scene 17: Sweeping Godrays [U]"><span class="fx-key">U</span> 🔦 17: Sweeping Godrays</button>
             <button class="fx-btn" data-fx="17" data-cat="disco" title="Scene 18: White Godrays &amp; Fog [I]"><span class="fx-key">I</span> ☁️ 18: White Godrays</button>
             <button class="fx-btn" data-fx="18" data-cat="disco" title="Scene 19: Disco Floor &amp; Godrays [O]"><span class="fx-key">O</span> 🪩 19: Disco Floor</button>
-            <button class="fx-btn" data-fx="19" data-cat="wire" title="Scene 20: VHS Dreamlover [P]"><span class="fx-key">P</span> 📼 20: VHS Dreamlover</button>
+            <button class="fx-btn" data-fx="19" data-cat="anthems" title="Scene 20: VHS Dreamlover [P]"><span class="fx-key">P</span> 📼 20: VHS Dreamlover</button>
             <button class="fx-btn" data-fx="20" data-cat="spooky" title="Scene 21: Pumpkin Disco [[]"><span class="fx-key">[</span> 🎃 21: Pumpkin Disco</button>
             <button class="fx-btn" data-fx="21" data-cat="spooky" title="Scene 22: Haunted Manor []]"><span class="fx-key">]</span> 🏚️ 22: Haunted Manor</button>
             <button class="fx-btn" data-fx="22" data-cat="video" title="Scene 23: Cyber Cinema 3D Video Arena [Hotkey: V]"><span class="fx-key">V</span> 🎬 23: Cyber Cinema</button>
             <button class="fx-btn" data-fx="23" data-cat="wire" title="Scene 24: Retro VHS Text [\]"><span class="fx-key">\</span> 📼 24: Retro VHS Text</button>
+            <button class="fx-btn" data-fx="24" data-cat="anthems" title="Scene 25: Another Chance [']"><span class="fx-key">'</span> ❤️ 25: Another Chance</button>
         </div></div>
     </div>
 
