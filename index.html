@@ -350,7 +350,10 @@
             <!-- Global Top Bar inside Panel -->
             <div class="hud-header">
                 <div class="hud-header-top">
-                    <div class="hud-title">⚡ DJ VFX STUDIO</div>
+                    <div class="hud-title" style="display:flex; align-items:center; gap:6px;">
+                        <span>⚡ DJ VFX STUDIO</span>
+                        <span class="hud-badge" id="hud-dj-badge" style="border-color:rgba(0,255,204,0.4); color:#00ffcc; font-size:7.5px; font-weight:800; cursor:pointer; letter-spacing:0.5px;" title="Configured DJ Stage Identity (Click to edit in Setup)">🎧 JKMCLAREN</span>
+                    </div>
                     <div class="hud-status-line">
                         <span class="power-led" id="hud-power-led" style="background:#00ffcc; box-shadow:0 0 6px #00ffcc;"></span>
                         <span class="hud-badge" id="hud-status">STANDBY</span>
@@ -829,33 +832,33 @@
                         <span class="tab-led"></span>
                         <span>⚡ ALL (24)</span>
                     </button>
-                    <button class="fx-category-btn" id="btn-fxcat-video" data-fxcat="video" title="🎬 Video Loops &amp; Cyber Cinema 3D Scene">
-                        <span class="tab-led"></span>
-                        <span>🎬 VIDEO (1)</span>
-                    </button>
-                    <button class="fx-category-btn" data-fxcat="eq" title="Equalizers & Audio Decks">
+                    <button class="fx-category-btn" data-fxcat="eq" title="Equalizers &amp; Audio Decks">
                         <span class="tab-led"></span>
                         <span>📊 EQ (4)</span>
                     </button>
-                    <button class="fx-category-btn" data-fxcat="laser" title="Concert Lasers & Beams">
-                        <span class="tab-led"></span>
-                        <span>⚡ LASERS (3)</span>
-                    </button>
-                    <button class="fx-category-btn" data-fxcat="disco" title="Disco Balls & Stage Lights">
+                    <button class="fx-category-btn" data-fxcat="disco" title="Disco Balls &amp; Stage Lights">
                         <span class="tab-led"></span>
                         <span>🪩 DISCO (4)</span>
                     </button>
-                    <button class="fx-category-btn" data-fxcat="spooky" title="🎃 Halloween & Spooky Special">
+                    <button class="fx-category-btn" data-fxcat="laser" title="Concert Lasers &amp; Beams">
                         <span class="tab-led"></span>
-                        <span>🎃 SPOOKY (2)</span>
+                        <span>⚡ LASERS (3)</span>
                     </button>
-                    <button class="fx-category-btn" data-fxcat="wire" title="Cyber, Retro & Matrix">
+                    <button class="fx-category-btn" data-fxcat="wire" title="Cyber, Retro &amp; Matrix">
                         <span class="tab-led"></span>
                         <span>🕸️ CYBER (7)</span>
                     </button>
-                    <button class="fx-category-btn" data-fxcat="space" title="Space, Galaxy & Particle Voids">
+                    <button class="fx-category-btn" data-fxcat="space" title="Space, Galaxy &amp; Particle Voids">
                         <span class="tab-led"></span>
                         <span>🌌 SPACE (3)</span>
+                    </button>
+                    <button class="fx-category-btn" data-fxcat="spooky" title="🎃 Halloween &amp; Spooky Special">
+                        <span class="tab-led"></span>
+                        <span>🎃 SPOOKY (3)</span>
+                    </button>
+                    <button class="fx-category-btn" id="btn-fxcat-video" data-fxcat="video" title="🎬 Video Loops &amp; Cyber Cinema 3D Scene">
+                        <span class="tab-led"></span>
+                        <span>🎬 VIDEO (1)</span>
                     </button>
                 </div>
 
@@ -887,9 +890,9 @@
                     </div>
                 </div>
 
-                <!-- FX Cards Grid (23 Shaders with Live Animated Thumbnails & Scene Numbers) -->
+                <!-- FX Cards Grid (24 Shaders in Numerical Order with Live Animated Thumbnails & Scene Numbers) -->
                 <div class="fx-pane-grid" id="fx-pane-grid">
-                    <!-- 📊 Equalizers & Decks -->
+                    <!-- Scene 01: 3D Studio EQ (EQ & Decks) -->
                     <div class="fx-pane-card active" data-fx="0" data-fxcat="eq" title="Hot key: 1 • Scene 01: 3D Studio EQ">
                         <div class="fx-card-thumb-wrap">
                             <canvas class="fx-card-thumb-canvas" width="140" height="44" data-fx-thumb="0"></canvas>
@@ -904,6 +907,8 @@
                         </div>
                         <div class="fx-pane-card-title">📊 01: 3D Studio EQ</div>
                     </div>
+
+                    <!-- Scene 02: Circular Spectrum (EQ & Decks) -->
                     <div class="fx-pane-card" data-fx="1" data-fxcat="eq" title="Hot key: 2 • Scene 02: Circular Spectrum">
                         <div class="fx-card-thumb-wrap">
                             <canvas class="fx-card-thumb-canvas" width="140" height="44" data-fx-thumb="1"></canvas>
@@ -918,6 +923,8 @@
                         </div>
                         <div class="fx-pane-card-title">🎯 02: Circular Spectrum</div>
                     </div>
+
+                    <!-- Scene 03: Fluid Wave Matrix (EQ & Decks) -->
                     <div class="fx-pane-card" data-fx="2" data-fxcat="eq" title="Hot key: 3 • Scene 03: Fluid Wave Matrix">
                         <div class="fx-card-thumb-wrap">
                             <canvas class="fx-card-thumb-canvas" width="140" height="44" data-fx-thumb="2"></canvas>
@@ -932,7 +939,9 @@
                         </div>
                         <div class="fx-pane-card-title">🌊 03: Fluid Wave Matrix</div>
                     </div>
-                    <div class="fx-pane-card" data-fx="3" data-fxcat="spooky" title="Hot key: 4 • Scene 04: Hellfire Waveforms">
+
+                    <!-- Scene 04: Hellfire Waveforms (EQ & Decks / Halloween Spooky) -->
+                    <div class="fx-pane-card" data-fx="3" data-fxcat="eq spooky" title="Hot key: 4 • Scene 04: Hellfire Waveforms">
                         <div class="fx-card-thumb-wrap">
                             <canvas class="fx-card-thumb-canvas" width="140" height="44" data-fx-thumb="3"></canvas>
                             <div class="fx-card-thumb-overlay"></div>
@@ -942,12 +951,28 @@
                                 <span class="fx-pane-scene-badge">SCENE 04</span>
                                 <span class="fx-pane-key" title="Keyboard Shortcut">4</span>
                             </div>
-                            <span class="fx-pane-cat-tag">🎃 Spooky Special</span>
+                            <span class="fx-pane-cat-tag">🎃 Spooky &amp; Decks</span>
                         </div>
                         <div class="fx-pane-card-title">🔥 04: Hellfire Waveforms</div>
                     </div>
 
-                    <!-- ⚡ Lasers -->
+                    <!-- Scene 05: Spinning Disco Ball (Disco & Stage Lights) -->
+                    <div class="fx-pane-card" data-fx="4" data-fxcat="disco" title="Hot key: 5 • Scene 05: Spinning Disco Ball">
+                        <div class="fx-card-thumb-wrap">
+                            <canvas class="fx-card-thumb-canvas" width="140" height="44" data-fx-thumb="4"></canvas>
+                            <div class="fx-card-thumb-overlay"></div>
+                        </div>
+                        <div class="fx-pane-card-top">
+                            <div style="display:flex; align-items:center; gap:4px;">
+                                <span class="fx-pane-scene-badge">SCENE 05</span>
+                                <span class="fx-pane-key" title="Keyboard Shortcut">5</span>
+                            </div>
+                            <span class="fx-pane-cat-tag">Disco &amp; Stage</span>
+                        </div>
+                        <div class="fx-pane-card-title">🪩 05: Disco Ball</div>
+                    </div>
+
+                    <!-- Scene 06: Dual-Bank Lasers (Lasers & Beams) -->
                     <div class="fx-pane-card" data-fx="5" data-fxcat="laser" title="Hot key: 6 • Scene 06: Dual-Bank Lasers">
                         <div class="fx-card-thumb-wrap">
                             <canvas class="fx-card-thumb-canvas" width="140" height="44" data-fx-thumb="5"></canvas>
@@ -962,6 +987,8 @@
                         </div>
                         <div class="fx-pane-card-title">⚡ 06: Dual Lasers</div>
                     </div>
+
+                    <!-- Scene 07: Saber Multi-Beams (Lasers & Beams) -->
                     <div class="fx-pane-card" data-fx="6" data-fxcat="laser" title="Hot key: 7 • Scene 07: Saber Multi-Beams">
                         <div class="fx-card-thumb-wrap">
                             <canvas class="fx-card-thumb-canvas" width="140" height="44" data-fx-thumb="6"></canvas>
@@ -976,6 +1003,8 @@
                         </div>
                         <div class="fx-pane-card-title">💥 07: Multi-Beams</div>
                     </div>
+
+                    <!-- Scene 08: Strobe Rings (Lasers & Beams) -->
                     <div class="fx-pane-card" data-fx="7" data-fxcat="laser" title="Hot key: 8 • Scene 08: Strobe Rings">
                         <div class="fx-card-thumb-wrap">
                             <canvas class="fx-card-thumb-canvas" width="140" height="44" data-fx-thumb="7"></canvas>
@@ -991,21 +1020,135 @@
                         <div class="fx-pane-card-title">💫 08: Strobe Rings</div>
                     </div>
 
-                    <!-- 🪩 Disco & Stage Lights -->
-                    <div class="fx-pane-card" data-fx="4" data-fxcat="disco" title="Hot key: 5 • Scene 05: Spinning Disco Ball">
+                    <!-- Scene 09: Synthwave Grid (Cyber, Retro & Matrix) -->
+                    <div class="fx-pane-card" data-fx="8" data-fxcat="wire" title="Hot key: 9 • Scene 09: Synthwave Grid">
                         <div class="fx-card-thumb-wrap">
-                            <canvas class="fx-card-thumb-canvas" width="140" height="44" data-fx-thumb="4"></canvas>
+                            <canvas class="fx-card-thumb-canvas" width="140" height="44" data-fx-thumb="8"></canvas>
                             <div class="fx-card-thumb-overlay"></div>
                         </div>
                         <div class="fx-pane-card-top">
                             <div style="display:flex; align-items:center; gap:4px;">
-                                <span class="fx-pane-scene-badge">SCENE 05</span>
-                                <span class="fx-pane-key" title="Keyboard Shortcut">5</span>
+                                <span class="fx-pane-scene-badge">SCENE 09</span>
+                                <span class="fx-pane-key" title="Keyboard Shortcut">9</span>
                             </div>
-                            <span class="fx-pane-cat-tag">Disco &amp; Stage</span>
+                            <span class="fx-pane-cat-tag">Cyber &amp; Retro</span>
                         </div>
-                        <div class="fx-pane-card-title">🪩 05: Disco Ball</div>
+                        <div class="fx-pane-card-title">🌅 09: Synthwave Grid</div>
                     </div>
+
+                    <!-- Scene 10: Synthwave River & Sun (Cyber, Retro & Matrix) -->
+                    <div class="fx-pane-card" data-fx="9" data-fxcat="wire" title="Hot key: 0 • Scene 10: Synthwave River &amp; Sun">
+                        <div class="fx-card-thumb-wrap">
+                            <canvas class="fx-card-thumb-canvas" width="140" height="44" data-fx-thumb="9"></canvas>
+                            <div class="fx-card-thumb-overlay"></div>
+                        </div>
+                        <div class="fx-pane-card-top">
+                            <div style="display:flex; align-items:center; gap:4px;">
+                                <span class="fx-pane-scene-badge">SCENE 10</span>
+                                <span class="fx-pane-key" title="Keyboard Shortcut">0</span>
+                            </div>
+                            <span class="fx-pane-cat-tag">Cyber &amp; Retro</span>
+                        </div>
+                        <div class="fx-pane-card-title">🌄 10: River &amp; Sun</div>
+                    </div>
+
+                    <!-- Scene 11: Matrix Code Rain (Cyber, Retro & Matrix) -->
+                    <div class="fx-pane-card" data-fx="10" data-fxcat="wire" title="Hot key: Q • Scene 11: Matrix Code Rain">
+                        <div class="fx-card-thumb-wrap">
+                            <canvas class="fx-card-thumb-canvas" width="140" height="44" data-fx-thumb="10"></canvas>
+                            <div class="fx-card-thumb-overlay"></div>
+                        </div>
+                        <div class="fx-pane-card-top">
+                            <div style="display:flex; align-items:center; gap:4px;">
+                                <span class="fx-pane-scene-badge">SCENE 11</span>
+                                <span class="fx-pane-key" title="Keyboard Shortcut">Q</span>
+                            </div>
+                            <span class="fx-pane-cat-tag">Cyber &amp; Retro</span>
+                        </div>
+                        <div class="fx-pane-card-title">💻 11: Matrix Rain</div>
+                    </div>
+
+                    <!-- Scene 12: Retro Arcade 80s (Cyber, Retro & Matrix) -->
+                    <div class="fx-pane-card" data-fx="11" data-fxcat="wire" title="Hot key: W • Scene 12: Retro Arcade 80s">
+                        <div class="fx-card-thumb-wrap">
+                            <canvas class="fx-card-thumb-canvas" width="140" height="44" data-fx-thumb="11"></canvas>
+                            <div class="fx-card-thumb-overlay"></div>
+                        </div>
+                        <div class="fx-pane-card-top">
+                            <div style="display:flex; align-items:center; gap:4px;">
+                                <span class="fx-pane-scene-badge">SCENE 12</span>
+                                <span class="fx-pane-key" title="Keyboard Shortcut">W</span>
+                            </div>
+                            <span class="fx-pane-cat-tag">Cyber &amp; Retro</span>
+                        </div>
+                        <div class="fx-pane-card-title">👾 12: Arcade 80s</div>
+                    </div>
+
+                    <!-- Scene 13: Warp Starfield (Space & Galaxy) -->
+                    <div class="fx-pane-card" data-fx="12" data-fxcat="space" title="Hot key: E • Scene 13: Warp Starfield">
+                        <div class="fx-card-thumb-wrap">
+                            <canvas class="fx-card-thumb-canvas" width="140" height="44" data-fx-thumb="12"></canvas>
+                            <div class="fx-card-thumb-overlay"></div>
+                        </div>
+                        <div class="fx-pane-card-top">
+                            <div style="display:flex; align-items:center; gap:4px;">
+                                <span class="fx-pane-scene-badge">SCENE 13</span>
+                                <span class="fx-pane-key" title="Keyboard Shortcut">E</span>
+                            </div>
+                            <span class="fx-pane-cat-tag">Space &amp; Galaxy</span>
+                        </div>
+                        <div class="fx-pane-card-title">🚀 13: Warp Starfield</div>
+                    </div>
+
+                    <!-- Scene 14: Spiral Galaxy Vortex (Space & Galaxy) -->
+                    <div class="fx-pane-card" data-fx="13" data-fxcat="space" title="Hot key: R • Scene 14: Spiral Galaxy Vortex">
+                        <div class="fx-card-thumb-wrap">
+                            <canvas class="fx-card-thumb-canvas" width="140" height="44" data-fx-thumb="13"></canvas>
+                            <div class="fx-card-thumb-overlay"></div>
+                        </div>
+                        <div class="fx-pane-card-top">
+                            <div style="display:flex; align-items:center; gap:4px;">
+                                <span class="fx-pane-scene-badge">SCENE 14</span>
+                                <span class="fx-pane-key" title="Keyboard Shortcut">R</span>
+                            </div>
+                            <span class="fx-pane-cat-tag">Space &amp; Galaxy</span>
+                        </div>
+                        <div class="fx-pane-card-title">🌌 14: Spiral Galaxy</div>
+                    </div>
+
+                    <!-- Scene 15: Hyper Particle Stream (Space & Galaxy) -->
+                    <div class="fx-pane-card" data-fx="14" data-fxcat="space" title="Hot key: T • Scene 15: Hyper Particle Stream">
+                        <div class="fx-card-thumb-wrap">
+                            <canvas class="fx-card-thumb-canvas" width="140" height="44" data-fx-thumb="14"></canvas>
+                            <div class="fx-card-thumb-overlay"></div>
+                        </div>
+                        <div class="fx-pane-card-top">
+                            <div style="display:flex; align-items:center; gap:4px;">
+                                <span class="fx-pane-scene-badge">SCENE 15</span>
+                                <span class="fx-pane-key" title="Keyboard Shortcut">T</span>
+                            </div>
+                            <span class="fx-pane-cat-tag">Space &amp; Galaxy</span>
+                        </div>
+                        <div class="fx-pane-card-title">✨ 15: Particle Stream</div>
+                    </div>
+
+                    <!-- Scene 16: Time.is Clock (Cyber, Retro & Matrix) -->
+                    <div class="fx-pane-card" data-fx="15" data-fxcat="wire" title="Hot key: Y • Scene 16: Time.is Clock">
+                        <div class="fx-card-thumb-wrap">
+                            <canvas class="fx-card-thumb-canvas" width="140" height="44" data-fx-thumb="15"></canvas>
+                            <div class="fx-card-thumb-overlay"></div>
+                        </div>
+                        <div class="fx-pane-card-top">
+                            <div style="display:flex; align-items:center; gap:4px;">
+                                <span class="fx-pane-scene-badge">SCENE 16</span>
+                                <span class="fx-pane-key" title="Keyboard Shortcut">Y</span>
+                            </div>
+                            <span class="fx-pane-cat-tag">Cyber &amp; Retro</span>
+                        </div>
+                        <div class="fx-pane-card-title">⏱️ 16: Time.is Clock</div>
+                    </div>
+
+                    <!-- Scene 17: Sweeping Godrays (Disco & Stage Lights) -->
                     <div class="fx-pane-card" data-fx="16" data-fxcat="disco" title="Hot key: U • Scene 17: Sweeping Godrays">
                         <div class="fx-card-thumb-wrap">
                             <canvas class="fx-card-thumb-canvas" width="140" height="44" data-fx-thumb="16"></canvas>
@@ -1020,6 +1163,8 @@
                         </div>
                         <div class="fx-pane-card-title">🔦 17: Sweeping Godrays</div>
                     </div>
+
+                    <!-- Scene 18: White Godrays & Fog (Disco & Stage Lights) -->
                     <div class="fx-pane-card" data-fx="17" data-fxcat="disco" title="Hot key: I • Scene 18: White Godrays &amp; Fog">
                         <div class="fx-card-thumb-wrap">
                             <canvas class="fx-card-thumb-canvas" width="140" height="44" data-fx-thumb="17"></canvas>
@@ -1034,6 +1179,8 @@
                         </div>
                         <div class="fx-pane-card-title">☁️ 18: White Godrays &amp; Fog</div>
                     </div>
+
+                    <!-- Scene 19: Disco Floor & Godrays (Disco & Stage Lights) -->
                     <div class="fx-pane-card" data-fx="18" data-fxcat="disco" title="Hot key: O • Scene 19: Disco Floor &amp; Godrays">
                         <div class="fx-card-thumb-wrap">
                             <canvas class="fx-card-thumb-canvas" width="140" height="44" data-fx-thumb="18"></canvas>
@@ -1049,7 +1196,23 @@
                         <div class="fx-pane-card-title">🪩 19: Disco Floor &amp; Godrays</div>
                     </div>
 
-                    <!-- 🎃 Halloween & Spooky Special -->
+                    <!-- Scene 20: VHS Dreamlover (Cyber, Retro & Matrix) -->
+                    <div class="fx-pane-card" data-fx="19" data-fxcat="wire" title="Hot key: P • Scene 20: VHS Dreamlover">
+                        <div class="fx-card-thumb-wrap">
+                            <canvas class="fx-card-thumb-canvas" width="140" height="44" data-fx-thumb="19"></canvas>
+                            <div class="fx-card-thumb-overlay"></div>
+                        </div>
+                        <div class="fx-pane-card-top">
+                            <div style="display:flex; align-items:center; gap:4px;">
+                                <span class="fx-pane-scene-badge">SCENE 20</span>
+                                <span class="fx-pane-key" title="Keyboard Shortcut">P</span>
+                            </div>
+                            <span class="fx-pane-cat-tag">Cyber &amp; Retro</span>
+                        </div>
+                        <div class="fx-pane-card-title">📼 20: VHS Dreamlover</div>
+                    </div>
+
+                    <!-- Scene 21: Pumpkin Disco (Halloween Spooky Special) -->
                     <div class="fx-pane-card" data-fx="20" data-fxcat="spooky" title="Hot key: [ • Scene 21: Pumpkin Disco">
                         <div class="fx-card-thumb-wrap">
                             <canvas class="fx-card-thumb-canvas" width="140" height="44" data-fx-thumb="20"></canvas>
@@ -1064,6 +1227,8 @@
                         </div>
                         <div class="fx-pane-card-title">🎃 21: Pumpkin Disco Ball</div>
                     </div>
+
+                    <!-- Scene 22: Haunted Manor (Halloween Spooky Special) -->
                     <div class="fx-pane-card" data-fx="21" data-fxcat="spooky" title="Hot key: ] • Scene 22: Haunted Manor">
                         <div class="fx-card-thumb-wrap">
                             <canvas class="fx-card-thumb-canvas" width="140" height="44" data-fx-thumb="21"></canvas>
@@ -1079,7 +1244,7 @@
                         <div class="fx-pane-card-title">🏚️ 22: Haunted Manor</div>
                     </div>
 
-                    <!-- 🎬 Video & Cinema Placeholder Card -->
+                    <!-- Scene 23: Cyber Cinema 3D Video Arena (Video Loops & Media) -->
                     <div class="fx-pane-card" data-fx="22" data-fxcat="video" title="Hot key: V • Scene 23: Cyber Cinema 3D Video Arena">
                         <div class="fx-card-thumb-wrap">
                             <canvas class="fx-card-thumb-canvas" width="140" height="44" data-fx-thumb="22"></canvas>
@@ -1100,91 +1265,7 @@
                         </div>
                     </div>
 
-                    <!-- 🕸️ Cyber & Retro -->
-                    <div class="fx-pane-card" data-fx="8" data-fxcat="wire" title="Hot key: 9 • Scene 09: Synthwave Grid">
-                        <div class="fx-card-thumb-wrap">
-                            <canvas class="fx-card-thumb-canvas" width="140" height="44" data-fx-thumb="8"></canvas>
-                            <div class="fx-card-thumb-overlay"></div>
-                        </div>
-                        <div class="fx-pane-card-top">
-                            <div style="display:flex; align-items:center; gap:4px;">
-                                <span class="fx-pane-scene-badge">SCENE 09</span>
-                                <span class="fx-pane-key" title="Keyboard Shortcut">9</span>
-                            </div>
-                            <span class="fx-pane-cat-tag">Cyber &amp; Retro</span>
-                        </div>
-                        <div class="fx-pane-card-title">🌅 09: Synthwave Grid</div>
-                    </div>
-                    <div class="fx-pane-card" data-fx="9" data-fxcat="wire" title="Hot key: 0 • Scene 10: Synthwave River &amp; Sun">
-                        <div class="fx-card-thumb-wrap">
-                            <canvas class="fx-card-thumb-canvas" width="140" height="44" data-fx-thumb="9"></canvas>
-                            <div class="fx-card-thumb-overlay"></div>
-                        </div>
-                        <div class="fx-pane-card-top">
-                            <div style="display:flex; align-items:center; gap:4px;">
-                                <span class="fx-pane-scene-badge">SCENE 10</span>
-                                <span class="fx-pane-key" title="Keyboard Shortcut">0</span>
-                            </div>
-                            <span class="fx-pane-cat-tag">Cyber &amp; Retro</span>
-                        </div>
-                        <div class="fx-pane-card-title">🌄 10: River &amp; Sun</div>
-                    </div>
-                    <div class="fx-pane-card" data-fx="10" data-fxcat="wire" title="Hot key: Q • Scene 11: Matrix Code Rain">
-                        <div class="fx-card-thumb-wrap">
-                            <canvas class="fx-card-thumb-canvas" width="140" height="44" data-fx-thumb="10"></canvas>
-                            <div class="fx-card-thumb-overlay"></div>
-                        </div>
-                        <div class="fx-pane-card-top">
-                            <div style="display:flex; align-items:center; gap:4px;">
-                                <span class="fx-pane-scene-badge">SCENE 11</span>
-                                <span class="fx-pane-key" title="Keyboard Shortcut">Q</span>
-                            </div>
-                            <span class="fx-pane-cat-tag">Cyber &amp; Retro</span>
-                        </div>
-                        <div class="fx-pane-card-title">💻 11: Matrix Rain</div>
-                    </div>
-                    <div class="fx-pane-card" data-fx="11" data-fxcat="wire" title="Hot key: W • Scene 12: Retro Arcade 80s">
-                        <div class="fx-card-thumb-wrap">
-                            <canvas class="fx-card-thumb-canvas" width="140" height="44" data-fx-thumb="11"></canvas>
-                            <div class="fx-card-thumb-overlay"></div>
-                        </div>
-                        <div class="fx-pane-card-top">
-                            <div style="display:flex; align-items:center; gap:4px;">
-                                <span class="fx-pane-scene-badge">SCENE 12</span>
-                                <span class="fx-pane-key" title="Keyboard Shortcut">W</span>
-                            </div>
-                            <span class="fx-pane-cat-tag">Cyber &amp; Retro</span>
-                        </div>
-                        <div class="fx-pane-card-title">👾 12: Arcade 80s</div>
-                    </div>
-                    <div class="fx-pane-card" data-fx="15" data-fxcat="wire" title="Hot key: Y • Scene 16: Time.is Clock">
-                        <div class="fx-card-thumb-wrap">
-                            <canvas class="fx-card-thumb-canvas" width="140" height="44" data-fx-thumb="15"></canvas>
-                            <div class="fx-card-thumb-overlay"></div>
-                        </div>
-                        <div class="fx-pane-card-top">
-                            <div style="display:flex; align-items:center; gap:4px;">
-                                <span class="fx-pane-scene-badge">SCENE 16</span>
-                                <span class="fx-pane-key" title="Keyboard Shortcut">Y</span>
-                            </div>
-                            <span class="fx-pane-cat-tag">Cyber &amp; Retro</span>
-                        </div>
-                        <div class="fx-pane-card-title">⏱️ 16: Time.is Clock</div>
-                    </div>
-                    <div class="fx-pane-card" data-fx="19" data-fxcat="wire" title="Hot key: P • Scene 20: VHS Dreamlover">
-                        <div class="fx-card-thumb-wrap">
-                            <canvas class="fx-card-thumb-canvas" width="140" height="44" data-fx-thumb="19"></canvas>
-                            <div class="fx-card-thumb-overlay"></div>
-                        </div>
-                        <div class="fx-pane-card-top">
-                            <div style="display:flex; align-items:center; gap:4px;">
-                                <span class="fx-pane-scene-badge">SCENE 20</span>
-                                <span class="fx-pane-key" title="Keyboard Shortcut">P</span>
-                            </div>
-                            <span class="fx-pane-cat-tag">Cyber &amp; Retro</span>
-                        </div>
-                        <div class="fx-pane-card-title">📼 20: VHS Dreamlover</div>
-                    </div>
+                    <!-- Scene 24: Retro VHS Text (Cyber, Retro & Matrix) -->
                     <div class="fx-pane-card" data-fx="23" data-fxcat="wire" title="Hot key: \ • Scene 24: Retro VHS Text">
                         <div class="fx-card-thumb-wrap">
                             <canvas class="fx-card-thumb-canvas" width="140" height="44" data-fx-thumb="23"></canvas>
@@ -1198,50 +1279,6 @@
                             <span class="fx-pane-cat-tag">Cyber &amp; Retro</span>
                         </div>
                         <div class="fx-pane-card-title">📼 24: Retro VHS Text</div>
-                    </div>
-
-                    <!-- 🌌 Space & Galaxy -->
-                    <div class="fx-pane-card" data-fx="12" data-fxcat="space" title="Hot key: E • Scene 13: Warp Starfield">
-                        <div class="fx-card-thumb-wrap">
-                            <canvas class="fx-card-thumb-canvas" width="140" height="44" data-fx-thumb="12"></canvas>
-                            <div class="fx-card-thumb-overlay"></div>
-                        </div>
-                        <div class="fx-pane-card-top">
-                            <div style="display:flex; align-items:center; gap:4px;">
-                                <span class="fx-pane-scene-badge">SCENE 13</span>
-                                <span class="fx-pane-key" title="Keyboard Shortcut">E</span>
-                            </div>
-                            <span class="fx-pane-cat-tag">Space &amp; Galaxy</span>
-                        </div>
-                        <div class="fx-pane-card-title">🚀 13: Warp Starfield</div>
-                    </div>
-                    <div class="fx-pane-card" data-fx="13" data-fxcat="space" title="Hot key: R • Scene 14: Spiral Galaxy Vortex">
-                        <div class="fx-card-thumb-wrap">
-                            <canvas class="fx-card-thumb-canvas" width="140" height="44" data-fx-thumb="13"></canvas>
-                            <div class="fx-card-thumb-overlay"></div>
-                        </div>
-                        <div class="fx-pane-card-top">
-                            <div style="display:flex; align-items:center; gap:4px;">
-                                <span class="fx-pane-scene-badge">SCENE 14</span>
-                                <span class="fx-pane-key" title="Keyboard Shortcut">R</span>
-                            </div>
-                            <span class="fx-pane-cat-tag">Space &amp; Galaxy</span>
-                        </div>
-                        <div class="fx-pane-card-title">🌌 14: Spiral Galaxy</div>
-                    </div>
-                    <div class="fx-pane-card" data-fx="14" data-fxcat="space" title="Hot key: T • Scene 15: Hyper Particle Stream">
-                        <div class="fx-card-thumb-wrap">
-                            <canvas class="fx-card-thumb-canvas" width="140" height="44" data-fx-thumb="14"></canvas>
-                            <div class="fx-card-thumb-overlay"></div>
-                        </div>
-                        <div class="fx-pane-card-top">
-                            <div style="display:flex; align-items:center; gap:4px;">
-                                <span class="fx-pane-scene-badge">SCENE 15</span>
-                                <span class="fx-pane-key" title="Keyboard Shortcut">T</span>
-                            </div>
-                            <span class="fx-pane-cat-tag">Space &amp; Galaxy</span>
-                        </div>
-                        <div class="fx-pane-card-title">✨ 15: Particle Stream</div>
                     </div>
                 </div>
             </div>
@@ -2793,6 +2830,117 @@
                     </div>
                 </div>
 
+                <!-- SUB-DRAWER 5: DJ PROFILE & REGISTRATION -->
+                <div id="setup-content-profile" class="setup-subcontent" style="display:none;">
+                    <div style="background: linear-gradient(135deg, rgba(0, 255, 204, 0.08) 0%, rgba(20, 22, 30, 0.95) 100%); border: 1px solid rgba(0, 255, 204, 0.35); border-radius: 6px; padding: 12px 14px; box-shadow: 0 4px 12px rgba(0,0,0,0.4); display: flex; flex-direction: column; gap: 10px;">
+                        <div style="display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid rgba(255,255,255,0.08); padding-bottom: 8px;">
+                            <div style="display: flex; align-items: center; gap: 8px;">
+                                <span style="font-size: 16px;">🎧</span>
+                                <div>
+                                    <div style="font-size: 11px; font-weight: 800; color: #ffffff; letter-spacing: 0.5px;">DJ IDENTITY &amp; REGISTRATION</div>
+                                    <div style="font-size: 8px; color: #00ffcc;">Official stage identity, booking email, watermark branding and live social links</div>
+                                </div>
+                            </div>
+                            <span class="hud-badge" style="border-color: #00ffcc; color: #00ffcc; font-size: 7.5px;">REGISTERED DJ</span>
+                        </div>
+
+                        <!-- Live Profile Card Preview -->
+                        <div style="background: rgba(0,0,0,0.45); border: 1px solid rgba(0,255,204,0.3); border-radius: 6px; padding: 10px 12px; display: flex; flex-direction: column; gap: 6px;">
+                            <div style="display: flex; align-items: center; justify-content: space-between;">
+                                <div>
+                                    <div id="preview-dj-name" style="font-size: 15px; font-weight: 900; color: #ffffff; letter-spacing: 1px; text-transform: uppercase; text-shadow: 0 0 10px rgba(0,255,204,0.5);">JKMCLAREN</div>
+                                    <div id="preview-dj-tagline" style="font-size: 8.5px; color: #a0aec0; margin-top: 1px;">LIVE IN THE MIX</div>
+                                </div>
+                                <div style="display: flex; flex-direction: column; align-items: flex-end; gap: 2px;">
+                                    <span id="preview-dj-email" style="font-size: 8px; color: #00ffcc; font-family: 'JetBrains Mono', monospace; font-weight: 700;">✉️ info@jkmclaren.com</span>
+                                    <span id="preview-dj-bio" style="font-size: 7.5px; color: #718096; font-style: italic;">Professional DJ &amp; Audio-Visual Producer</span>
+                                </div>
+                            </div>
+                            <!-- Social Badges Preview Row -->
+                            <div style="display: flex; flex-wrap: wrap; gap: 5px; padding-top: 4px; border-top: 1px solid rgba(255,255,255,0.06);" id="preview-dj-socials-row">
+                                <span id="preview-dj-instagram" style="font-size: 7.5px; color: #ff66aa; font-family: 'JetBrains Mono', monospace; background: rgba(255,102,170,0.1); padding: 1px 5px; border-radius: 3px; border: 1px solid rgba(255,102,170,0.25);">📸 @jkmclaren</span>
+                                <span id="preview-dj-facebook" style="font-size: 7.5px; color: #4267b2; font-family: 'JetBrains Mono', monospace; background: rgba(66,103,178,0.15); padding: 1px 5px; border-radius: 3px; border: 1px solid rgba(66,103,178,0.3);">📘 jkmclaren</span>
+                                <span id="preview-dj-youtube" style="font-size: 7.5px; color: #ff3333; font-family: 'JetBrains Mono', monospace; background: rgba(255,51,51,0.12); padding: 1px 5px; border-radius: 3px; border: 1px solid rgba(255,51,51,0.3);">▶️ @jkmclaren</span>
+                                <span id="preview-dj-soundcloud" style="font-size: 7.5px; color: #ff8833; font-family: 'JetBrains Mono', monospace; background: rgba(255,136,51,0.12); padding: 1px 5px; border-radius: 3px; border: 1px solid rgba(255,136,51,0.3);">☁️ jkmclaren</span>
+                                <span id="preview-dj-mixcloud" style="font-size: 7.5px; color: #7f55ff; font-family: 'JetBrains Mono', monospace; background: rgba(80,0,255,0.15); padding: 1px 5px; border-radius: 3px; border: 1px solid rgba(80,0,255,0.35);">🎧 jkmclaren</span>
+                                <span id="preview-dj-website" style="font-size: 7.5px; color: #00ffcc; font-family: 'JetBrains Mono', monospace; background: rgba(0,255,204,0.1); padding: 1px 5px; border-radius: 3px; border: 1px solid rgba(0,255,204,0.25);">🌐 jkmclaren.com</span>
+                            </div>
+                        </div>
+
+                        <!-- Primary Stage & Booking Details Grid (4 inputs) -->
+                        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px;">
+                            <div style="display: flex; flex-direction: column; gap: 3px;">
+                                <label style="font-size: 8px; font-weight: 700; color: #00ffcc; text-transform: uppercase;">DJ Stage Name (Primary)</label>
+                                <input type="text" id="input-dj-name" value="jkmclaren" placeholder="e.g. jkmclaren" style="font-size: 11px; font-weight: 800; padding: 6px 8px; background: rgba(0,0,0,0.35); border: 1px solid rgba(0,255,204,0.4); color: #00ffcc; border-radius: 4px; outline: none;" />
+                            </div>
+                            <div style="display: flex; flex-direction: column; gap: 3px;">
+                                <label style="font-size: 8px; font-weight: 700; color: #8c909e; text-transform: uppercase;">Official Contact / Booking Email</label>
+                                <input type="email" id="input-dj-email" value="info@jkmclaren.com" placeholder="e.g. info@jkmclaren.com" style="font-size: 10px; font-weight: 700; padding: 6px 8px; background: rgba(0,0,0,0.35); border: 1px solid rgba(255,255,255,0.15); color: #ffffff; border-radius: 4px; outline: none;" />
+                            </div>
+                            <div style="display: flex; flex-direction: column; gap: 3px;">
+                                <label style="font-size: 8px; font-weight: 700; color: #8c909e; text-transform: uppercase;">Tagline / Slogan</label>
+                                <input type="text" id="input-dj-tagline" value="Live In The Mix" placeholder="e.g. Live In The Mix" style="font-size: 10px; font-weight: 700; padding: 6px 8px; background: rgba(0,0,0,0.35); border: 1px solid rgba(255,255,255,0.15); color: #ffffff; border-radius: 4px; outline: none;" />
+                            </div>
+                            <div style="display: flex; flex-direction: column; gap: 3px;">
+                                <label style="font-size: 8px; font-weight: 700; color: #8c909e; text-transform: uppercase;">Artist Bio / Stage Role</label>
+                                <input type="text" id="input-dj-bio" value="Professional DJ &amp; Audio-Visual Producer" placeholder="e.g. Resident DJ &amp; Producer" style="font-size: 10px; font-weight: 700; padding: 6px 8px; background: rgba(0,0,0,0.35); border: 1px solid rgba(255,255,255,0.15); color: #ffffff; border-radius: 4px; outline: none;" />
+                            </div>
+                        </div>
+
+                        <!-- Social Handles Grid (Instagram, Facebook, YouTube, Mixcloud, SoundCloud, Website + extras) -->
+                        <div style="display: flex; flex-direction: column; gap: 6px; background: rgba(0,0,0,0.25); border: 1px solid rgba(255,255,255,0.06); border-radius: 6px; padding: 8px 10px;">
+                            <div style="font-size: 8px; font-weight: 800; color: #8c909e; text-transform: uppercase; letter-spacing: 0.3px;">Social Media, Streaming Channels &amp; Web Links</div>
+                            <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 6px;">
+                                <div style="display: flex; flex-direction: column; gap: 2px;">
+                                    <label style="font-size: 7.5px; color: #ff66aa; font-weight: 700;">📸 Instagram</label>
+                                    <input type="text" id="input-dj-instagram" value="@jkmclaren" placeholder="@yourhandle" style="font-size: 9px; padding: 5px 6px; background: rgba(0,0,0,0.35); border: 1px solid rgba(255,255,255,0.1); color: #fff; border-radius: 3px;" />
+                                </div>
+                                <div style="display: flex; flex-direction: column; gap: 2px;">
+                                    <label style="font-size: 7.5px; color: #4267b2; font-weight: 700;">📘 Facebook</label>
+                                    <input type="text" id="input-dj-facebook" value="jkmclaren" placeholder="facebook.com/djname or handle" style="font-size: 9px; padding: 5px 6px; background: rgba(0,0,0,0.35); border: 1px solid rgba(255,255,255,0.1); color: #fff; border-radius: 3px;" />
+                                </div>
+                                <div style="display: flex; flex-direction: column; gap: 2px;">
+                                    <label style="font-size: 7.5px; color: #ff3333; font-weight: 700;">▶️ YouTube</label>
+                                    <input type="text" id="input-dj-youtube" value="@jkmclaren" placeholder="youtube.com/@channel or handle" style="font-size: 9px; padding: 5px 6px; background: rgba(0,0,0,0.35); border: 1px solid rgba(255,255,255,0.1); color: #fff; border-radius: 3px;" />
+                                </div>
+                                <div style="display: flex; flex-direction: column; gap: 2px;">
+                                    <label style="font-size: 7.5px; color: #ff8833; font-weight: 700;">☁️ SoundCloud</label>
+                                    <input type="text" id="input-dj-soundcloud" value="jkmclaren" placeholder="soundcloud-user" style="font-size: 9px; padding: 5px 6px; background: rgba(0,0,0,0.35); border: 1px solid rgba(255,255,255,0.1); color: #fff; border-radius: 3px;" />
+                                </div>
+                                <div style="display: flex; flex-direction: column; gap: 2px;">
+                                    <label style="font-size: 7.5px; color: #7f55ff; font-weight: 700;">🎧 Mixcloud / Radio</label>
+                                    <input type="text" id="input-dj-mixcloud" value="jkmclaren" placeholder="mixcloud-user" style="font-size: 9px; padding: 5px 6px; background: rgba(0,0,0,0.35); border: 1px solid rgba(255,255,255,0.1); color: #fff; border-radius: 3px;" />
+                                </div>
+                                <div style="display: flex; flex-direction: column; gap: 2px;">
+                                    <label style="font-size: 7.5px; color: #00ffcc; font-weight: 700;">🌐 Website / Linktree</label>
+                                    <input type="text" id="input-dj-website" value="https://jkmclaren.com" placeholder="https://..." style="font-size: 9px; padding: 5px 6px; background: rgba(0,0,0,0.35); border: 1px solid rgba(255,255,255,0.1); color: #fff; border-radius: 3px;" />
+                                </div>
+                                <div style="display: flex; flex-direction: column; gap: 2px;">
+                                    <label style="font-size: 7.5px; color: #00e5ff; font-weight: 700;">🎵 TikTok</label>
+                                    <input type="text" id="input-dj-tiktok" placeholder="@yourhandle" style="font-size: 9px; padding: 5px 6px; background: rgba(0,0,0,0.35); border: 1px solid rgba(255,255,255,0.1); color: #fff; border-radius: 3px;" />
+                                </div>
+                                <div style="display: flex; flex-direction: column; gap: 2px;">
+                                    <label style="font-size: 7.5px; color: #9146ff; font-weight: 700;">🟣 Twitch / Live Stream</label>
+                                    <input type="text" id="input-dj-twitch" placeholder="twitch.tv/channel" style="font-size: 9px; padding: 5px 6px; background: rgba(0,0,0,0.35); border: 1px solid rgba(255,255,255,0.1); color: #fff; border-radius: 3px;" />
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Save & Actions Row -->
+                        <div style="display: flex; justify-content: space-between; align-items: center; gap: 6px;">
+                            <button type="button" class="btn-mini" id="btn-reset-dj-profile" style="font-size: 8.5px; padding: 5px 10px; background: rgba(255,255,255,0.06); border: 1px solid rgba(255,255,255,0.2); color: #cfd6e6; border-radius: 4px; cursor: pointer;" title="Reset DJ Profile to default stage identity">
+                                ↺ Reset Defaults
+                            </button>
+                            <div style="display: flex; align-items: center; gap: 8px;">
+                                <span id="dj-profile-save-status" style="font-size: 8px; color: #00ffcc; font-weight: 700; display: none;">✅ Auto-Saved to Studio Identity</span>
+                                <button type="button" class="btn-mini" id="btn-save-dj-profile" style="font-size: 9.5px; font-weight: 800; padding: 6px 14px; background: linear-gradient(180deg, #00ffcc 0%, #009977 100%); border: 1px solid #00ffcc; color: #000; border-radius: 4px; cursor: pointer; box-shadow: 0 0 10px rgba(0,255,204,0.3);">
+                                    💾 SAVE IDENTITY
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
                 <!-- ===================================================================== -->
                 <!-- PERSISTENT FOOTER BELOW ALL SETUP TABS: BACKUP / RESTORE & RESET      -->
                 <!-- ===================================================================== -->
@@ -2888,77 +3036,6 @@
                             <div style="padding:16px; text-align:center; color:#6c7080; font-size:9px; font-style:italic;">
                                 No tracks logged yet. Click [⏺ REC] above or on the top notch to record your DJ set.
                             </div>
-                        </div>
-                    </div>
-                </div>
-
-                <!-- SUB-DRAWER 5: DJ PROFILE & REGISTRATION -->
-                <div id="setup-content-profile" class="setup-subcontent" style="display:none;">
-                    <div style="background: linear-gradient(135deg, rgba(0, 255, 204, 0.08) 0%, rgba(20, 22, 30, 0.95) 100%); border: 1px solid rgba(0, 255, 204, 0.35); border-radius: 6px; padding: 12px 14px; box-shadow: 0 4px 12px rgba(0,0,0,0.4); display: flex; flex-direction: column; gap: 10px;">
-                        <div style="display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid rgba(255,255,255,0.08); padding-bottom: 8px;">
-                            <div style="display: flex; align-items: center; gap: 8px;">
-                                <span style="font-size: 16px;">🎧</span>
-                                <div>
-                                    <div style="font-size: 11px; font-weight: 800; color: #ffffff; letter-spacing: 0.5px;">DJ IDENTITY &amp; REGISTRATION</div>
-                                    <div style="font-size: 8px; color: #00ffcc;">Official stage identity, branding watermark and live integration details</div>
-                                </div>
-                            </div>
-                            <span class="hud-badge" style="border-color: #00ffcc; color: #00ffcc; font-size: 7.5px;">REGISTERED DJ</span>
-                        </div>
-
-                        <!-- Live Profile Card Preview -->
-                        <div style="background: rgba(0,0,0,0.4); border: 1px solid rgba(0,255,204,0.25); border-radius: 6px; padding: 10px 12px; display: flex; align-items: center; justify-content: space-between;">
-                            <div>
-                                <div id="preview-dj-name" style="font-size: 14px; font-weight: 900; color: #ffffff; letter-spacing: 1px; text-transform: uppercase; text-shadow: 0 0 10px rgba(0,255,204,0.5);">JKMCLAREN</div>
-                                <div id="preview-dj-tagline" style="font-size: 8.5px; color: #a0aec0; margin-top: 2px;">LIVE IN THE MIX</div>
-                            </div>
-                            <div style="display: flex; flex-direction: column; align-items: flex-end; gap: 3px;">
-                                <span id="preview-dj-instagram" style="font-size: 7.5px; color: #ff66aa; font-family: 'JetBrains Mono', monospace;">📸 @jkmclaren</span>
-                                <span id="preview-dj-soundcloud" style="font-size: 7.5px; color: #ff8833; font-family: 'JetBrains Mono', monospace;">☁️ jkmclaren</span>
-                            </div>
-                        </div>
-
-                        <!-- Inputs Grid -->
-                        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px;">
-                            <div style="display: flex; flex-direction: column; gap: 4px;">
-                                <label style="font-size: 8px; font-weight: 700; color: #8c909e; text-transform: uppercase;">DJ Stage Name (Primary)</label>
-                                <input type="text" id="input-dj-name" value="jkmclaren" placeholder="e.g. jkmclaren" style="font-size: 11px; font-weight: 800; padding: 6px 8px; background: rgba(0,0,0,0.35); border: 1px solid rgba(0,255,204,0.4); color: #00ffcc; border-radius: 4px; outline: none;" />
-                            </div>
-                            <div style="display: flex; flex-direction: column; gap: 4px;">
-                                <label style="font-size: 8px; font-weight: 700; color: #8c909e; text-transform: uppercase;">Tagline / Slogan</label>
-                                <input type="text" id="input-dj-tagline" value="Live In The Mix" placeholder="e.g. Live In The Mix" style="font-size: 11px; font-weight: 700; padding: 6px 8px; background: rgba(0,0,0,0.35); border: 1px solid rgba(255,255,255,0.15); color: #ffffff; border-radius: 4px; outline: none;" />
-                            </div>
-                        </div>
-
-                        <!-- Social Handles Grid -->
-                        <div style="display: flex; flex-direction: column; gap: 6px; background: rgba(0,0,0,0.25); border: 1px solid rgba(255,255,255,0.06); border-radius: 6px; padding: 8px 10px;">
-                            <div style="font-size: 8px; font-weight: 800; color: #8c909e; text-transform: uppercase;">Socials &amp; External Integrations</div>
-                            <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 6px;">
-                                <div style="display: flex; flex-direction: column; gap: 3px;">
-                                    <label style="font-size: 7.5px; color: #a0aec0;">Instagram</label>
-                                    <input type="text" id="input-dj-instagram" value="@jkmclaren" placeholder="@yourhandle" style="font-size: 9px; padding: 5px 6px; background: rgba(0,0,0,0.35); border: 1px solid rgba(255,255,255,0.1); color: #fff; border-radius: 3px;" />
-                                </div>
-                                <div style="display: flex; flex-direction: column; gap: 3px;">
-                                    <label style="font-size: 7.5px; color: #a0aec0;">SoundCloud</label>
-                                    <input type="text" id="input-dj-soundcloud" value="jkmclaren" placeholder="soundcloud-user" style="font-size: 9px; padding: 5px 6px; background: rgba(0,0,0,0.35); border: 1px solid rgba(255,255,255,0.1); color: #fff; border-radius: 3px;" />
-                                </div>
-                                <div style="display: flex; flex-direction: column; gap: 3px;">
-                                    <label style="font-size: 7.5px; color: #a0aec0;">Mixcloud / Radio</label>
-                                    <input type="text" id="input-dj-mixcloud" placeholder="mixcloud-user" style="font-size: 9px; padding: 5px 6px; background: rgba(0,0,0,0.35); border: 1px solid rgba(255,255,255,0.1); color: #fff; border-radius: 3px;" />
-                                </div>
-                                <div style="display: flex; flex-direction: column; gap: 3px;">
-                                    <label style="font-size: 7.5px; color: #a0aec0;">Website / Linktree</label>
-                                    <input type="text" id="input-dj-website" value="https://jkmclaren.com" placeholder="https://..." style="font-size: 9px; padding: 5px 6px; background: rgba(0,0,0,0.35); border: 1px solid rgba(255,255,255,0.1); color: #fff; border-radius: 3px;" />
-                                </div>
-                            </div>
-                        </div>
-
-                        <!-- Save & Actions -->
-                        <div style="display: flex; justify-content: flex-end; align-items: center; gap: 6px;">
-                            <span id="dj-profile-save-status" style="font-size: 8px; color: #00ffcc; font-weight: 700; display: none;">✅ Auto-Saved to Studio Identity</span>
-                            <button type="button" class="btn-mini" id="btn-save-dj-profile" style="font-size: 9.5px; font-weight: 800; padding: 6px 14px; background: linear-gradient(180deg, #00ffcc 0%, #009977 100%); border: 1px solid #00ffcc; color: #000; border-radius: 4px; cursor: pointer;">
-                                💾 SAVE IDENTITY
-                            </button>
                         </div>
                     </div>
                 </div>
@@ -3101,13 +3178,13 @@
         <div class="category-tabs">
             <div class="cat-tab-group">
                 <button class="cat-tab active" data-category="all">⚡ All (24)</button>
-                <button class="cat-tab" data-category="eq">📊 Equalizers & Decks</button>
+                <button class="cat-tab" data-category="eq">📊 Equalizers &amp; Decks</button>
+                <button class="cat-tab" data-category="disco">🪩 Disco &amp; Stage</button>
                 <button class="cat-tab" data-category="laser">⚡ Lasers</button>
-                <button class="cat-tab" data-category="disco">🪩 Disco</button>
+                <button class="cat-tab" data-category="wire">🕸️ Cyber &amp; Retro</button>
+                <button class="cat-tab" data-category="space">🌌 Space &amp; Galaxy</button>
                 <button class="cat-tab" data-category="spooky">🎃 Halloween Spooky</button>
                 <button class="cat-tab" data-category="video">🎬 Video Loops</button>
-                <button class="cat-tab" data-category="wire">🕸️ Cyber & Retro</button>
-                <button class="cat-tab" data-category="space">🌌 Space & Galaxy</button>
             </div>
             <div class="vj-actions">
                 <button class="matrix-btn" id="btn-open-scene-matrix" title="Open Scene Configuration, Parameter Memory &amp; Reactive Matrix [Hot key: M]" style="background:linear-gradient(135deg, rgba(0,255,204,0.18), rgba(255,170,0,0.18)); border:1px solid rgba(0,255,204,0.5); color:#00ffcc; font-size:11px; font-weight:800; padding:4px 10px; border-radius:5px; cursor:pointer; display:inline-flex; align-items:center; gap:6px;"><span class="fx-key" style="background:#000; color:#ffaa00; border:1px solid #ffaa00; font-size:9px; padding:1px 4px; border-radius:3px; font-weight:800;">M</span> ⚙️ SCENE CONFIG</button>
@@ -3116,45 +3193,32 @@
             </div>
         </div>
 
-        <!-- FX Preset Buttons Row (23 Presets - 2-Row Hardware Rack) -->
+        <!-- FX Preset Buttons Row (24 Presets in Numerical Order - 2-Row Hardware Rack) -->
         <div class="fx-presets-row all-mode" id="fx-presets-row">
-            <!-- 📊 Equalizers & Decks -->
             <button class="fx-btn active" data-fx="0" data-cat="eq" title="Scene 01: 3D Studio EQ [1]"><span class="fx-key">1</span> 📊 01: Studio EQ</button>
             <button class="fx-btn" data-fx="1" data-cat="eq" title="Scene 02: Circular Spectrum [2]"><span class="fx-key">2</span> 🎯 02: Circular Spectrum</button>
             <button class="fx-btn" data-fx="2" data-cat="eq" title="Scene 03: Fluid Wave Matrix [3]"><span class="fx-key">3</span> 🌊 03: Fluid Wave</button>
-            <button class="fx-btn" data-fx="3" data-cat="spooky" title="Scene 04: Hellfire Waveforms [4]"><span class="fx-key">4</span> 🔥 04: Hellfire Wave</button>
-
-            <!-- ⚡ Lasers -->
+            <button class="fx-btn" data-fx="3" data-cat="eq spooky" title="Scene 04: Hellfire Waveforms [4]"><span class="fx-key">4</span> 🔥 04: Hellfire Wave</button>
+            <button class="fx-btn" data-fx="4" data-cat="disco" title="Scene 05: Spinning Disco Ball [5]"><span class="fx-key">5</span> 🪩 05: Disco Ball</button>
             <button class="fx-btn" data-fx="5" data-cat="laser" title="Scene 06: Dual-Bank Lasers [6]"><span class="fx-key">6</span> ⚡ 06: Dual Lasers</button>
             <button class="fx-btn" data-fx="6" data-cat="laser" title="Scene 07: Saber Multi-Beams [7]"><span class="fx-key">7</span> 💥 07: Saber Beams</button>
             <button class="fx-btn" data-fx="7" data-cat="laser" title="Scene 08: Strobe Rings [8]"><span class="fx-key">8</span> 💫 08: Strobe Rings</button>
-
-            <!-- 🪩 Disco & Stage Lights -->
-            <button class="fx-btn" data-fx="4" data-cat="disco" title="Scene 05: Spinning Disco Ball [5]"><span class="fx-key">5</span> 🪩 05: Disco Ball</button>
-            <button class="fx-btn" data-fx="16" data-cat="disco" title="Scene 17: Sweeping Godrays [U]"><span class="fx-key">U</span> 🔦 17: Sweeping Godrays</button>
-            <button class="fx-btn" data-fx="17" data-cat="disco" title="Scene 18: White Godrays & Fog [I]"><span class="fx-key">I</span> ☁️ 18: White Godrays</button>
-            <button class="fx-btn" data-fx="18" data-cat="disco" title="Scene 19: Disco Floor & Godrays [O]"><span class="fx-key">O</span> 🪩 19: Disco Floor</button>
-
-            <!-- 🎃 Halloween Spooky Special -->
-            <button class="fx-btn" data-fx="20" data-cat="spooky" title="Scene 21: Pumpkin Disco [[]"><span class="fx-key">[</span> 🎃 21: Pumpkin Disco</button>
-            <button class="fx-btn" data-fx="21" data-cat="spooky" title="Scene 22: Haunted Manor []]"><span class="fx-key">]</span> 🏚️ 22: Haunted Manor</button>
-
-            <!-- 🎬 Video & Cinema Playback -->
-            <button class="fx-btn" data-fx="22" data-cat="video" title="Scene 23: Cyber Cinema 3D Video Arena [Hotkey: V]"><span class="fx-key">V</span> 🎬 23: Cyber Cinema</button>
-
-            <!-- 🕸️ Cyber & Retro -->
             <button class="fx-btn" data-fx="8" data-cat="wire" title="Scene 09: Synthwave Grid [9]"><span class="fx-key">9</span> 🌅 09: Synthwave Grid</button>
-            <button class="fx-btn" data-fx="9" data-cat="wire" title="Scene 10: Synthwave River & Sun [0]"><span class="fx-key">0</span> 🌄 10: Synthwave River</button>
+            <button class="fx-btn" data-fx="9" data-cat="wire" title="Scene 10: Synthwave River &amp; Sun [0]"><span class="fx-key">0</span> 🌄 10: Synthwave River</button>
             <button class="fx-btn" data-fx="10" data-cat="wire" title="Scene 11: Matrix Code Rain [Q]"><span class="fx-key">Q</span> 💻 11: Matrix Rain</button>
             <button class="fx-btn" data-fx="11" data-cat="wire" title="Scene 12: Retro Arcade 80s [W]"><span class="fx-key">W</span> 👾 12: Retro Arcade</button>
-            <button class="fx-btn" data-fx="15" data-cat="wire" title="Scene 16: Time.is Clock [Y]"><span class="fx-key">Y</span> ⏱️ 16: Time.is Clock</button>
-            <button class="fx-btn" data-fx="19" data-cat="wire" title="Scene 20: VHS Dreamlover [P]"><span class="fx-key">P</span> 📼 20: VHS Dreamlover</button>
-            <button class="fx-btn" data-fx="23" data-cat="wire" title="Scene 24: Retro VHS Text [\]"><span class="fx-key">\</span> 📼 24: Retro VHS Text</button>
-
-            <!-- 🌌 Space & Galaxy -->
             <button class="fx-btn" data-fx="12" data-cat="space" title="Scene 13: Warp Starfield [E]"><span class="fx-key">E</span> 🚀 13: Warp Starfield</button>
             <button class="fx-btn" data-fx="13" data-cat="space" title="Scene 14: Spiral Galaxy Vortex [R]"><span class="fx-key">R</span> 🌌 14: Spiral Galaxy</button>
             <button class="fx-btn" data-fx="14" data-cat="space" title="Scene 15: Hyper Particle Stream [T]"><span class="fx-key">T</span> ✨ 15: Hyper Particles</button>
+            <button class="fx-btn" data-fx="15" data-cat="wire" title="Scene 16: Time.is Clock [Y]"><span class="fx-key">Y</span> ⏱️ 16: Time.is Clock</button>
+            <button class="fx-btn" data-fx="16" data-cat="disco" title="Scene 17: Sweeping Godrays [U]"><span class="fx-key">U</span> 🔦 17: Sweeping Godrays</button>
+            <button class="fx-btn" data-fx="17" data-cat="disco" title="Scene 18: White Godrays &amp; Fog [I]"><span class="fx-key">I</span> ☁️ 18: White Godrays</button>
+            <button class="fx-btn" data-fx="18" data-cat="disco" title="Scene 19: Disco Floor &amp; Godrays [O]"><span class="fx-key">O</span> 🪩 19: Disco Floor</button>
+            <button class="fx-btn" data-fx="19" data-cat="wire" title="Scene 20: VHS Dreamlover [P]"><span class="fx-key">P</span> 📼 20: VHS Dreamlover</button>
+            <button class="fx-btn" data-fx="20" data-cat="spooky" title="Scene 21: Pumpkin Disco [[]"><span class="fx-key">[</span> 🎃 21: Pumpkin Disco</button>
+            <button class="fx-btn" data-fx="21" data-cat="spooky" title="Scene 22: Haunted Manor []]"><span class="fx-key">]</span> 🏚️ 22: Haunted Manor</button>
+            <button class="fx-btn" data-fx="22" data-cat="video" title="Scene 23: Cyber Cinema 3D Video Arena [Hotkey: V]"><span class="fx-key">V</span> 🎬 23: Cyber Cinema</button>
+            <button class="fx-btn" data-fx="23" data-cat="wire" title="Scene 24: Retro VHS Text [\]"><span class="fx-key">\</span> 📼 24: Retro VHS Text</button>
         </div></div>
     </div>
 

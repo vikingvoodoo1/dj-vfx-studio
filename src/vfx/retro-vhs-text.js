@@ -6,7 +6,7 @@
 
 import * as THREE from 'three';
 import { WawaSenseiGodrayShader, FloorSpotShader } from './shaders.js';
-import { getDjProfile, getCleanTrackTitle } from '../services/dj-profile.js';
+import { getDjProfile, getDerivedDjName, getCleanTrackTitle, onDjProfileChange } from '../services/dj-profile.js';
 
 // -----------------------------------------------------------------------------
 // Retro VHS Glitch Typography Multi-Mode Shader
@@ -221,10 +221,10 @@ export function createRetroVhsTextScene(fxGroup, options = {}) {
 
     // Local state configuration
     const config = {
-        line1: 'jkmclaren',
-        line2: 'LIVE IN THE MIX',
-        line3: 'track_title',
-        useTrackTitle: true,
+        line1: getDerivedDjName(),
+        line1UseNowPlaying: false,
+        line2: '',
+        line3: '',
         effect: 'classic_crt', // 'classic_crt' | 'heavy_glitch' | 'tape_tracking' | 'neon_vaporwave'
         textColor: '#ffffff',
         lightColor: '#ffd866',
@@ -238,10 +238,6 @@ export function createRetroVhsTextScene(fxGroup, options = {}) {
     let accumulatedBeats = 0.0;
     let lastBpmTime = 0.0;
 
-    // Load initial profile data
-    const djProfile = getDjProfile();
-    config.line1 = djProfile.djName || 'jkmclaren';
-
     // 1. Dynamic VHS Text Canvas Engine (2048 x 1024)
     const textCanvas = document.createElement('canvas');
     textCanvas.width = 2048;
@@ -252,23 +248,62 @@ export function createRetroVhsTextScene(fxGroup, options = {}) {
     textTexture.magFilter = THREE.LinearFilter;
     textTexture.generateMipmaps = false;
 
-    function getPhraseText(idx) {
-        const slot = (idx % 3);
-        if (slot === 0) {
-            // Line 1: DJ Name (default jkmclaren)
-            return (config.line1 && config.line1.trim()) || getDjProfile().djName || 'JKMCLAREN';
-        } else if (slot === 1) {
-            // Line 2: Slogan / Phrase
-            return (config.line2 && config.line2.trim()) || 'LIVE IN THE MIX';
-        } else {
-            // Line 3: Track Title (cleaned) or custom text
-            if (config.useTrackTitle && currentTrackTitle) {
-                const cleaned = getCleanTrackTitle(currentTrackTitle);
-                if (cleaned) return cleaned.toUpperCase();
+    /**
+     * Build active list of non-empty phrases to cycle through.
+     * Line 1 defaults to the derived DJ name from Settings (or 'DJ NAME' if empty).
+     * If line1UseNowPlaying is active, live track title is displayed instead.
+     * Line 2 and Line 3 are free text (skipped if blank).
+     */
+    function getActivePhrases() {
+        const phrases = [];
+
+        // Line 1: DJ / HEADLINE NAME OR TRACK
+        let line1 = '';
+        if (config.line1UseNowPlaying) {
+            if (currentTrackTitle && currentTrackTitle.trim()) {
+                line1 = getCleanTrackTitle(currentTrackTitle);
+            } else {
+                line1 = (config.line1 && config.line1.trim()) || getDerivedDjName();
             }
-            return (config.line3 && config.line3.trim()) || 'RETRO VHS TEXT';
+        } else {
+            line1 = (config.line1 && config.line1.trim()) || getDerivedDjName();
         }
+        if (line1 && line1.trim()) {
+            phrases.push(line1.trim().slice(0, 42));
+        }
+
+        // Line 2: Free Text
+        if (config.line2 && config.line2.trim()) {
+            phrases.push(config.line2.trim().slice(0, 42));
+        }
+
+        // Line 3: Free Text
+        if (config.line3 && config.line3.trim()) {
+            phrases.push(config.line3.trim().slice(0, 42));
+        }
+
+        if (phrases.length === 0) {
+            phrases.push(getDerivedDjName());
+        }
+        return phrases;
     }
+
+    function getPhraseText(idx) {
+        const phrases = getActivePhrases();
+        const text = phrases[Math.abs(idx) % phrases.length];
+        return (text || '').toUpperCase();
+    }
+
+    // Subscribe to live DJ Profile updates from Settings
+    const unsubscribeDjProfile = onDjProfileChange((updatedProfile) => {
+        if (!config.line1UseNowPlaying) {
+            const derived = getDerivedDjName();
+            if (!config.line1 || config.line1 === 'jkmclaren' || config.line1 === 'DJ NAME') {
+                config.line1 = derived;
+            }
+            renderTextCanvas(currentPhraseIdx);
+        }
+    });
 
     function renderTextCanvas(phraseIdx, elapsedSeconds = 0) {
         ctx.clearRect(0, 0, textCanvas.width, textCanvas.height);
@@ -322,34 +357,6 @@ export function createRetroVhsTextScene(fxGroup, options = {}) {
         ctx.lineWidth = 3.5;
         ctx.strokeStyle = 'rgba(255, 255, 255, 0.90)';
         ctx.strokeText(text, cx, cy);
-
-        // 4. Vintage VCR OSD Watermark Header & Timecode
-        ctx.letterSpacing = '2px';
-        ctx.font = '700 36px "Courier New", Courier, monospace';
-        ctx.fillStyle = 'rgba(255, 255, 255, 0.85)';
-        ctx.shadowColor = 'rgba(0, 0, 0, 0.9)';
-        ctx.shadowBlur = 8;
-
-        // Top Left: PLAY ▶ 00:00:00
-        const totalSec = Math.floor(elapsedSeconds);
-        const hrs = String(Math.floor(totalSec / 3600)).padStart(2, '0');
-        const mins = String(Math.floor((totalSec % 3600) / 60)).padStart(2, '0');
-        const secs = String(totalSec % 60).padStart(2, '0');
-        ctx.textAlign = 'left';
-        ctx.fillText(`PLAY ▶ ${hrs}:${mins}:${secs}`, 60, 75);
-
-        // Top Right: SP HI-FI STEREO
-        ctx.textAlign = 'right';
-        ctx.fillText('SP  HI-FI STEREO', textCanvas.width - 60, 75);
-
-        // Bottom Left: TRACKING AUTO
-        ctx.textAlign = 'left';
-        ctx.fillText('TRACKING AUTO', 60, textCanvas.height - 65);
-
-        // Bottom Right: ROTATING LINE INDICATOR [LINE 1/3, 2/3, 3/3]
-        ctx.textAlign = 'right';
-        const lineNum = (phraseIdx % 3) + 1;
-        ctx.fillText(`CH 03  [${lineNum}/3]`, textCanvas.width - 60, textCanvas.height - 65);
 
         ctx.restore();
         textTexture.needsUpdate = true;
@@ -570,7 +577,7 @@ export function createRetroVhsTextScene(fxGroup, options = {}) {
     function setNowPlayingTrack(rawTitle) {
         if (rawTitle === currentTrackTitle) return;
         currentTrackTitle = rawTitle || '';
-        if (config.useTrackTitle && (currentPhraseIdx % 3) === 2) {
+        if (config.line1UseNowPlaying) {
             renderTextCanvas(currentPhraseIdx);
         }
     }
@@ -600,12 +607,7 @@ export function createRetroVhsTextScene(fxGroup, options = {}) {
             accumulatedBeats = 0;
             currentPhraseIdx++;
             glitchSpike = 1.4; // Spike glitch on phrase switch
-            renderTextCanvas(currentPhraseIdx, elapsedTime);
-        }
-
-        // Update timecode watermark every second
-        if (Math.floor(elapsedTime) !== Math.floor(elapsedTime - delta)) {
-            renderTextCanvas(currentPhraseIdx, elapsedTime);
+            renderTextCanvas(currentPhraseIdx);
         }
 
         // Update text shader uniforms
@@ -663,6 +665,9 @@ export function createRetroVhsTextScene(fxGroup, options = {}) {
         updateConfig,
         setNowPlayingTrack,
         onResize: updateTextPlaneScale,
+        destroy() {
+            if (typeof unsubscribeDjProfile === 'function') unsubscribeDjProfile();
+        },
         mesh: textPlaneMesh,
         canvas: textCanvas,
         texture: textTexture

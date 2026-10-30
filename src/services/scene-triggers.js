@@ -64,6 +64,7 @@ export class SceneTriggersService {
         this.triggers = new Map(); // targetKey -> TriggerConfig
         this.lastTriggeredTrackSig = '';
         this.lastTriggerTimestamp = 0;
+        this.activeTriggerKey = null;
         this.listeners = new Set();
         this.loadFromStorage();
     }
@@ -121,6 +122,10 @@ export class SceneTriggersService {
             targetName: raw.targetName || targetKey,
             enabled: Boolean(raw.enabled), // default disabled
             mode: ['track', 'bpm', 'drop'].includes(raw.mode) ? raw.mode : 'track', // only 1 trigger mode active
+            cooldownMinutes: Math.max(1, Math.min(60, Number(raw.cooldownMinutes) || 5)), // default 5 minutes
+            disarmedUntil: Number(raw.disarmedUntil) || 0,
+            lastTriggeredAt: Number(raw.lastTriggeredAt) || 0,
+            lastTriggeredTrack: (raw.lastTriggeredTrack || '').trim(),
             track: {
                 title: (raw.track?.title || '').trim(),
                 artist: (raw.track?.artist || '').trim(),
@@ -184,6 +189,78 @@ export class SceneTriggersService {
             this.notify();
         }
         return cfg;
+    }
+
+    setCooldownMinutes(targetKey, mins) {
+        const cfg = this.getTrigger(targetKey);
+        cfg.cooldownMinutes = Math.max(1, Math.min(60, Number(mins) || 5));
+        this.triggers.set(targetKey, cfg);
+        this.saveToStorage();
+        this.notify();
+        return cfg;
+    }
+
+    clearCooldown(targetKey) {
+        const cfg = this.getTrigger(targetKey);
+        cfg.disarmedUntil = 0;
+        this.triggers.set(targetKey, cfg);
+        this.saveToStorage();
+        this.notify();
+        return cfg;
+    }
+
+    isDisarmedInCooldown(targetKey) {
+        const cfg = this.triggers.get(targetKey);
+        if (!cfg) return false;
+        return Boolean(cfg.disarmedUntil && Date.now() < cfg.disarmedUntil);
+    }
+
+    getCooldownRemainingSec(targetKey) {
+        const cfg = this.triggers.get(targetKey);
+        if (!cfg || !cfg.disarmedUntil) return 0;
+        const diffMs = cfg.disarmedUntil - Date.now();
+        return Math.max(0, Math.ceil(diffMs / 1000));
+    }
+
+    isTriggerArmed(targetKey) {
+        const cfg = this.triggers.get(targetKey);
+        if (!cfg || !cfg.enabled) return false;
+        if (cfg.mode === 'track') return Boolean(cfg.track && cfg.track.title);
+        return true;
+    }
+
+    onManualSceneSelect(sceneIndex) {
+        const targetSceneKey = `scene_${sceneIndex}`;
+        const now = Date.now();
+        // If there was an active triggered scene or video that is being transitioned away from,
+        // ensure its trigger is in full disarm cooldown for its configured minutes
+        if (this.activeTriggerKey && this.activeTriggerKey !== targetSceneKey) {
+            const prevCfg = this.triggers.get(this.activeTriggerKey);
+            if (prevCfg) {
+                const mins = Number(prevCfg.cooldownMinutes) || 5;
+                prevCfg.disarmedUntil = Math.max(prevCfg.disarmedUntil || 0, now + mins * 60 * 1000);
+                this.triggers.set(this.activeTriggerKey, prevCfg);
+            }
+            this.activeTriggerKey = null;
+            this.saveToStorage();
+            this.notify();
+        }
+    }
+
+    onManualVideoSelect(bankIdx, vidIdx) {
+        const targetVideoKey = `video_${bankIdx}_${vidIdx}`;
+        const now = Date.now();
+        if (this.activeTriggerKey && this.activeTriggerKey !== targetVideoKey) {
+            const prevCfg = this.triggers.get(this.activeTriggerKey);
+            if (prevCfg) {
+                const mins = Number(prevCfg.cooldownMinutes) || 5;
+                prevCfg.disarmedUntil = Math.max(prevCfg.disarmedUntil || 0, now + mins * 60 * 1000);
+                this.triggers.set(this.activeTriggerKey, prevCfg);
+            }
+            this.activeTriggerKey = null;
+            this.saveToStorage();
+            this.notify();
+        }
     }
 
     /**
@@ -358,6 +435,16 @@ export class SceneTriggersService {
         for (const [key, cfg] of this.triggers.entries()) {
             if (!cfg.enabled || cfg.mode !== 'track' || !cfg.track || !cfg.track.title) continue;
 
+            // Check if trigger is currently in disarm cooldown period (default 5 mins)
+            if (cfg.disarmedUntil && now < cfg.disarmedUntil) {
+                continue;
+            }
+
+            // If the same track triggered this scene recently and is still playing on-air, do not re-trigger
+            if (cfg.lastTriggeredTrack && cfg.lastTriggeredTrack === incomingFuzzy) {
+                continue;
+            }
+
             let isMatch = false;
             let matchTier = 'fuzzy';
 
@@ -406,6 +493,15 @@ export class SceneTriggersService {
             if (isMatch) {
                 this.lastTriggeredTrackSig = incomingFuzzy;
                 this.lastTriggerTimestamp = now;
+
+                const cooldownMins = Number(cfg.cooldownMinutes) || 5;
+                cfg.lastTriggeredAt = now;
+                cfg.disarmedUntil = now + (cooldownMins * 60 * 1000);
+                cfg.lastTriggeredTrack = incomingFuzzy;
+                this.activeTriggerKey = key;
+                this.triggers.set(key, cfg);
+                this.saveToStorage();
+                this.notify();
 
                 const matchResult = {
                     targetKey: key,

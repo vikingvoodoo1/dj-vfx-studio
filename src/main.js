@@ -9,7 +9,7 @@ import { initSceneConfigCogController, exportFullStudioBackup, importFullStudioB
 import { initVideoConfigCogController, ensureVideoConfig, isVideoConfigured } from './ui/video-config-cog.js';
 import { sessionTracker } from './services/session-tracker.js';
 import { sceneTriggersService } from './services/scene-triggers.js';
-import { getDjProfile, saveDjProfile, onDjProfileChange } from './services/dj-profile.js';
+import { getDjProfile, getDerivedDjName, saveDjProfile, resetDjProfile, onDjProfileChange } from './services/dj-profile.js';
 
 // DJ VFX Studio Build Metadata
 const BUILD_VERSION = 'v2.8.5';
@@ -753,6 +753,7 @@ async function init() {
             }
         });
     }
+    window.switchSetupSubtab = switchSetupSubtab;
 
     setupSubtabs.forEach(tab => {
         tab.addEventListener('click', () => {
@@ -763,64 +764,154 @@ async function init() {
 
     function initDjProfileController() {
         const inputName = document.getElementById('input-dj-name');
+        const inputEmail = document.getElementById('input-dj-email');
         const inputTagline = document.getElementById('input-dj-tagline');
+        const inputBio = document.getElementById('input-dj-bio');
         const inputInstagram = document.getElementById('input-dj-instagram');
+        const inputFacebook = document.getElementById('input-dj-facebook');
+        const inputYoutube = document.getElementById('input-dj-youtube');
         const inputSoundcloud = document.getElementById('input-dj-soundcloud');
         const inputMixcloud = document.getElementById('input-dj-mixcloud');
         const inputWebsite = document.getElementById('input-dj-website');
+        const inputTiktok = document.getElementById('input-dj-tiktok');
+        const inputTwitch = document.getElementById('input-dj-twitch');
         const btnSave = document.getElementById('btn-save-dj-profile');
+        const btnReset = document.getElementById('btn-reset-dj-profile');
         const statusMsg = document.getElementById('dj-profile-save-status');
 
         const prevName = document.getElementById('preview-dj-name');
+        const prevEmail = document.getElementById('preview-dj-email');
         const prevTagline = document.getElementById('preview-dj-tagline');
+        const prevBio = document.getElementById('preview-dj-bio');
         const prevInstagram = document.getElementById('preview-dj-instagram');
+        const prevFacebook = document.getElementById('preview-dj-facebook');
+        const prevYoutube = document.getElementById('preview-dj-youtube');
         const prevSoundcloud = document.getElementById('preview-dj-soundcloud');
+        const prevMixcloud = document.getElementById('preview-dj-mixcloud');
+        const prevWebsite = document.getElementById('preview-dj-website');
 
         if (!inputName) return;
 
+        const hudDjBadge = document.getElementById('hud-dj-badge');
+        if (hudDjBadge) {
+            hudDjBadge.addEventListener('click', () => {
+                if (typeof switchTab === 'function') switchTab('setup');
+                if (typeof switchSetupSubtab === 'function') switchSetupSubtab('profile');
+            });
+        }
+
+        function updateGlobalDjDisplays(djName) {
+            const derived = (djName && djName.trim()) ? djName.trim() : 'DJ NAME';
+            if (hudDjBadge) {
+                hudDjBadge.textContent = `🎧 ${derived.toUpperCase()}`;
+            }
+        }
+
+        function loadValuesIntoForm(prof) {
+            if (inputName) inputName.value = prof.djName !== undefined ? prof.djName : 'jkmclaren';
+            if (inputEmail) inputEmail.value = prof.email || 'info@jkmclaren.com';
+            if (inputTagline) inputTagline.value = prof.tagline || 'Live In The Mix';
+            if (inputBio) inputBio.value = prof.bio || 'Professional DJ & Audio-Visual Producer';
+            if (inputInstagram) inputInstagram.value = prof.socials?.instagram || '@jkmclaren';
+            if (inputFacebook) inputFacebook.value = prof.socials?.facebook || 'jkmclaren';
+            if (inputYoutube) inputYoutube.value = prof.socials?.youtube || '@jkmclaren';
+            if (inputSoundcloud) inputSoundcloud.value = prof.socials?.soundcloud || 'jkmclaren';
+            if (inputMixcloud) inputMixcloud.value = prof.socials?.mixcloud || 'jkmclaren';
+            if (inputWebsite) inputWebsite.value = prof.socials?.website || 'https://jkmclaren.com';
+            if (inputTiktok) inputTiktok.value = prof.socials?.tiktok || '';
+            if (inputTwitch) inputTwitch.value = prof.socials?.twitch || '';
+        }
+
         const profile = getDjProfile();
-        inputName.value = profile.djName || 'jkmclaren';
-        if (inputTagline) inputTagline.value = profile.tagline || 'Live In The Mix';
-        if (inputInstagram) inputInstagram.value = profile.socials?.instagram || '@jkmclaren';
-        if (inputSoundcloud) inputSoundcloud.value = profile.socials?.soundcloud || 'jkmclaren';
-        if (inputMixcloud) inputMixcloud.value = profile.socials?.mixcloud || '';
-        if (inputWebsite) inputWebsite.value = profile.socials?.website || 'https://jkmclaren.com';
+        loadValuesIntoForm(profile);
 
         function updatePreview() {
-            const name = (inputName.value && inputName.value.trim()) || 'JKMCLAREN';
+            const rawName = inputName?.value ? inputName.value.trim() : '';
+            const name = rawName || 'DJ NAME';
             if (prevName) prevName.textContent = name.toUpperCase();
             if (prevTagline) prevTagline.textContent = inputTagline?.value || 'LIVE IN THE MIX';
-            if (prevInstagram) prevInstagram.textContent = inputInstagram?.value ? `📸 ${inputInstagram.value}` : '';
-            if (prevSoundcloud) prevSoundcloud.textContent = inputSoundcloud?.value ? `☁️ ${inputSoundcloud.value}` : '';
+            if (prevEmail) prevEmail.textContent = inputEmail?.value ? `✉️ ${inputEmail.value.trim()}` : '';
+            if (prevBio) prevBio.textContent = inputBio?.value ? inputBio.value.trim() : '';
+
+            if (prevInstagram) {
+                prevInstagram.style.display = inputInstagram?.value ? 'inline-block' : 'none';
+                prevInstagram.textContent = `📸 ${inputInstagram?.value || ''}`;
+            }
+            if (prevFacebook) {
+                prevFacebook.style.display = inputFacebook?.value ? 'inline-block' : 'none';
+                prevFacebook.textContent = `📘 ${inputFacebook?.value || ''}`;
+            }
+            if (prevYoutube) {
+                prevYoutube.style.display = inputYoutube?.value ? 'inline-block' : 'none';
+                prevYoutube.textContent = `▶️ ${inputYoutube?.value || ''}`;
+            }
+            if (prevSoundcloud) {
+                prevSoundcloud.style.display = inputSoundcloud?.value ? 'inline-block' : 'none';
+                prevSoundcloud.textContent = `☁️ ${inputSoundcloud?.value || ''}`;
+            }
+            if (prevMixcloud) {
+                prevMixcloud.style.display = inputMixcloud?.value ? 'inline-block' : 'none';
+                prevMixcloud.textContent = `🎧 ${inputMixcloud?.value || ''}`;
+            }
+            if (prevWebsite) {
+                prevWebsite.style.display = inputWebsite?.value ? 'inline-block' : 'none';
+                const cleanWeb = (inputWebsite?.value || '').replace(/^https?:\/\//i, '');
+                prevWebsite.textContent = `🌐 ${cleanWeb}`;
+            }
+
+            updateGlobalDjDisplays(rawName);
         }
 
         updatePreview();
 
         function doSave(silent = false) {
+            const rawName = inputName ? inputName.value.trim() : '';
             const updated = saveDjProfile({
-                djName: inputName.value.trim() || 'jkmclaren',
+                djName: rawName,
+                email: inputEmail ? inputEmail.value.trim() : '',
                 tagline: inputTagline ? inputTagline.value.trim() : '',
+                bio: inputBio ? inputBio.value.trim() : '',
                 socials: {
                     instagram: inputInstagram ? inputInstagram.value.trim() : '',
+                    facebook: inputFacebook ? inputFacebook.value.trim() : '',
+                    youtube: inputYoutube ? inputYoutube.value.trim() : '',
                     soundcloud: inputSoundcloud ? inputSoundcloud.value.trim() : '',
                     mixcloud: inputMixcloud ? inputMixcloud.value.trim() : '',
-                    website: inputWebsite ? inputWebsite.value.trim() : ''
+                    website: inputWebsite ? inputWebsite.value.trim() : '',
+                    tiktok: inputTiktok ? inputTiktok.value.trim() : '',
+                    twitch: inputTwitch ? inputTwitch.value.trim() : ''
                 }
             });
             updatePreview();
+
+            // If Retro VHS Text scene is active, immediately update Line 1
+            if (vfx && vfx.retroVhsTextScene) {
+                const derived = getDerivedDjName();
+                vfx.retroVhsTextScene.updateConfig({ line1: derived });
+            }
+
             if (statusMsg) {
                 statusMsg.style.display = 'inline';
                 clearTimeout(statusMsg._t);
                 statusMsg._t = setTimeout(() => { statusMsg.style.display = 'none'; }, 2500);
             }
-            if (!silent) showToast(`🎧 DJ Profile Saved: ${updated.djName}`);
+            if (!silent) showToast(`🎧 DJ Profile Saved: ${updated.djName || 'DJ NAME'}`);
         }
 
         if (btnSave) {
             btnSave.addEventListener('click', () => doSave(false));
         }
 
-        [inputName, inputTagline, inputInstagram, inputSoundcloud, inputMixcloud, inputWebsite].forEach(el => {
+        if (btnReset) {
+            btnReset.addEventListener('click', () => {
+                const def = resetDjProfile();
+                loadValuesIntoForm(def);
+                updatePreview();
+                showToast(`↺ DJ Profile Reset to Defaults: ${def.djName}`);
+            });
+        }
+
+        [inputName, inputEmail, inputTagline, inputBio, inputInstagram, inputFacebook, inputYoutube, inputSoundcloud, inputMixcloud, inputWebsite, inputTiktok, inputTwitch].forEach(el => {
             if (el) {
                 el.addEventListener('input', () => {
                     updatePreview();
@@ -5368,6 +5459,10 @@ async function init() {
             currentVideoIndex = idx;
             const targetVid = currentBank.videos[idx];
 
+            if (typeof sceneTriggersService?.onManualVideoSelect === 'function') {
+                sceneTriggersService.onManualVideoSelect(activeBankIndex, idx);
+            }
+
             if (useTransition && vfx.transitionToVideo) {
                 isTransitioning = true;
                 vfx.transitionToVideo(targetVid.url, targetVid.title, transitionType, transitionDuration);
@@ -6397,6 +6492,11 @@ async function init() {
         vfx.switchFX(targetIndex);
         window.selectFX = selectFX;
 
+        // Disarm any previously triggered scene to prevent re-triggering when VJ selects a new scene
+        if (typeof sceneTriggersService?.onManualSceneSelect === 'function') {
+            sceneTriggersService.onManualSceneSelect(targetIndex);
+        }
+
         try {
             localStorage.setItem('dj_vfx_current_fx', String(targetIndex));
         } catch (e) {}
@@ -7232,8 +7332,26 @@ async function init() {
     window.toggleSceneMatrixModal = toggleSceneMatrixModal;
     window.SceneProfileManager = SceneProfileManager;
 
-    if (btnOpenSceneMatrix) btnOpenSceneMatrix.addEventListener('click', openSceneMatrixModal);
-    if (btnOpenSceneMatrixPane) btnOpenSceneMatrixPane.addEventListener('click', openSceneMatrixModal);
+    if (btnOpenSceneMatrix) {
+        btnOpenSceneMatrix.addEventListener('click', () => {
+            const currentFx = (vfx && typeof vfx.getCurrentFX === 'function') ? vfx.getCurrentFX() : 0;
+            if (typeof window.openSceneConfigModal === 'function') {
+                window.openSceneConfigModal(currentFx);
+            } else if (typeof openSceneMatrixModal === 'function') {
+                openSceneMatrixModal();
+            }
+        });
+    }
+    if (btnOpenSceneMatrixPane) {
+        btnOpenSceneMatrixPane.addEventListener('click', () => {
+            const currentFx = (vfx && typeof vfx.getCurrentFX === 'function') ? vfx.getCurrentFX() : 0;
+            if (typeof window.openSceneConfigModal === 'function') {
+                window.openSceneConfigModal(currentFx);
+            } else if (typeof openSceneMatrixModal === 'function') {
+                openSceneMatrixModal();
+            }
+        });
+    }
     if (btnCloseSceneMatrix) btnCloseSceneMatrix.addEventListener('click', closeSceneMatrixModal);
     if (btnMatrixCloseFooter) btnMatrixCloseFooter.addEventListener('click', closeSceneMatrixModal);
 
@@ -7908,13 +8026,15 @@ async function init() {
                 }
             });
 
-            const djPowerDiff = profile.djLogo.enabled !== true;
-            const djMediaDiff = profile.djLogo.title !== 'jkmclaren Shock';
-            const djPosDiff = profile.djLogo.position !== 'center';
-            const djSpinDiff = profile.djLogo.spin !== 'off';
-            const djSpeedDiff = Math.abs(profile.djLogo.spinSpeed - 1.0) > 0.05;
-            const djScaleDiff = Math.abs(profile.djLogo.scale - 1.0) > 0.04;
-            const djNudgeDiff = profile.djLogo.offsetX !== 0 || profile.djLogo.offsetY !== 0;
+            const defProf = SceneProfileManager.getDefaultProfile ? SceneProfileManager.getDefaultProfile(scene.id) : null;
+            const defDjPos = defProf?.djLogo?.position || 'center';
+            const djPowerDiff = profile.djLogo.enabled !== (defProf ? defProf.djLogo.enabled : true);
+            const djMediaDiff = profile.djLogo.title !== (defProf ? defProf.djLogo.title : 'jkmclaren Shock');
+            const djPosDiff = profile.djLogo.position !== defDjPos;
+            const djSpinDiff = profile.djLogo.spin !== (defProf ? defProf.djLogo.spin : 'off');
+            const djSpeedDiff = Math.abs(profile.djLogo.spinSpeed - (defProf?.djLogo?.spinSpeed ?? 1.0)) > 0.05;
+            const djScaleDiff = Math.abs(profile.djLogo.scale - (defProf?.djLogo?.scale ?? 1.0)) > 0.04;
+            const djNudgeDiff = profile.djLogo.offsetX !== (defProf?.djLogo?.offsetX ?? 0) || profile.djLogo.offsetY !== (defProf?.djLogo?.offsetY ?? 0);
 
             const stPowerDiff = profile.stationLogo.enabled !== false;
             const stPosDiff = profile.stationLogo.position !== 'top-right';
@@ -7968,6 +8088,7 @@ async function init() {
                                 ${isCustom ? `● CUSTOMIZED (${diffInfo.diffCount})` : '○ DEFAULT'}
                             </span>
                             ${isCustom ? `<button class="matrix-btn-reset-scene" data-reset-scene="${scene.id}" style="background:rgba(255,170,0,0.15); border:1px solid rgba(255,170,0,0.5); color:#ffaa00; font-size:10px; font-weight:800; padding:3px 9px; border-radius:4px; cursor:pointer;" title="Reset this scene back to factory defaults">↺ Reset</button>` : ''}
+                            <button class="matrix-btn-cog-scene" onclick="window.closeSceneMatrixModal &amp;&amp; window.closeSceneMatrixModal(); window.openSceneConfigModal &amp;&amp; window.openSceneConfigModal(${scene.id});" style="background:rgba(0,255,204,0.12); border:1px solid rgba(0,255,204,0.4); color:#00ffcc; font-size:10px; font-weight:800; padding:3px 9px; border-radius:4px; cursor:pointer;" title="Open full configuration &amp; parameter memory for Scene ${String(scene.id + 1).padStart(2, '0')}">⚙️ Config</button>
                             ${scene.id === 22 ? `<button class="matrix-btn-video-console" onclick="window.closeSceneMatrixModal &amp;&amp; window.closeSceneMatrixModal(); window.switchToVideoScene &amp;&amp; window.switchToVideoScene();" style="background:linear-gradient(135deg, rgba(0,255,204,0.25), rgba(122,51,255,0.25)); border:1px solid #00ffcc; color:#00ffcc; font-size:10px; font-weight:800; padding:3px 10px; border-radius:4px; cursor:pointer;" title="Open Video Loops &amp; Library Console">🎬 Select Videos</button>` : ''}
                             <button class="matrix-btn-switch-scene" data-switch-scene="${scene.id}" style="background:${isActive ? 'rgba(0,255,136,0.2)' : 'rgba(0,255,204,0.12)'}; border:1px solid ${isActive ? '#00ff88' : 'rgba(0,255,204,0.4)'}; color:${isActive ? '#00ff88' : '#00ffcc'}; font-size:10px; font-weight:800; padding:3px 10px; border-radius:4px; cursor:pointer;" title="Switch live stage visuals to this scene">
                                 ${isActive ? '✓ Active' : 'Switch'}
@@ -11606,17 +11727,23 @@ async function init() {
                 toggleStageAdvisorModal();
             }
         }
-        // [M] to toggle Scene Reactive Matrix & Memory Profiles modal
+        // [M] to toggle Active Scene Configuration modal (aligned with scene card config)
         else if (e.key === 'm' || e.key === 'M') {
             const tag = (e.target && e.target.tagName) ? e.target.tagName.toLowerCase() : '';
             if (tag !== 'input' && tag !== 'textarea') {
-                if (typeof toggleSceneMatrixModal === 'function') {
+                const currentFx = (vfx && typeof vfx.getCurrentFX === 'function') ? vfx.getCurrentFX() : 0;
+                if (typeof window.toggleSceneConfigModal === 'function') {
+                    window.toggleSceneConfigModal(currentFx);
+                } else if (typeof toggleSceneMatrixModal === 'function') {
                     toggleSceneMatrixModal();
                 }
             }
         }
         // [Escape] to close open modals & panels
         else if (e.key === 'Escape') {
+            if (typeof window.closeSceneConfigModal === 'function') {
+                window.closeSceneConfigModal();
+            }
             if (typeof closeStageAdvisorModal === 'function') {
                 closeStageAdvisorModal();
             }

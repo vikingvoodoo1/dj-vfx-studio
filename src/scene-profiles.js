@@ -3,6 +3,8 @@
 // Per-scene parameter memory (Logos, Positioning, Spin, Macro Faders, Lighting & DMX)
 // =========================================================================
 
+import { getDerivedDjName } from './services/dj-profile.js';
+
 export const REACTIVE_TAG_DEFINITIONS = {
     direct_deck: {
         id: 'direct_deck',
@@ -454,10 +456,10 @@ export const DEFAULT_SCENE_PROFILE = {
         dmxSpeed: 100
     },
     retroVhsText: {
-        line1: 'jkmclaren',
-        line2: 'LIVE IN THE MIX',
-        line3: 'track_title',
-        useTrackTitle: true,
+        line1: '',
+        line1UseNowPlaying: false,
+        line2: '',
+        line3: '',
         effect: 'classic_crt', // 'classic_crt' | 'heavy_glitch' | 'tape_tracking' | 'neon_vaporwave'
         textColor: '#ffffff',
         lightColor: '#ffd866',
@@ -469,6 +471,26 @@ const STORAGE_KEY = 'dj_vfx_scene_profiles_v2';
 
 function deepClone(obj) {
     return JSON.parse(JSON.stringify(obj));
+}
+
+export function getDefaultProfileForScene(sceneIndex) {
+    const base = deepClone(DEFAULT_SCENE_PROFILE);
+    if (Number(sceneIndex) === 23) {
+        // Scene 24: Retro VHS Text defaults DJ logo to middle top of screen
+        base.djLogo.position = 'top';
+        const derivedDj = getDerivedDjName();
+        base.retroVhsText = {
+            line1: derivedDj,
+            line1UseNowPlaying: false,
+            line2: '',
+            line3: '',
+            effect: 'classic_crt',
+            textColor: '#ffffff',
+            lightColor: '#ffd866',
+            rotationBeats: 16
+        };
+    }
+    return base;
 }
 
 function deepMerge(target, source) {
@@ -536,12 +558,23 @@ export const SceneProfileManager = {
         });
     },
 
+    getDefaultProfile(sceneIndex) {
+        return getDefaultProfileForScene(sceneIndex);
+    },
+
     getProfile(sceneIndex) {
+        const def = getDefaultProfileForScene(sceneIndex);
         const stored = this._profiles[sceneIndex];
         if (!stored) {
-            return deepClone(DEFAULT_SCENE_PROFILE);
+            return def;
         }
-        return deepMerge(DEFAULT_SCENE_PROFILE, stored);
+        const merged = deepMerge(def, stored);
+        if (Number(sceneIndex) === 23 && merged.retroVhsText) {
+            if (!merged.retroVhsText.line1 || !merged.retroVhsText.line1.trim()) {
+                merged.retroVhsText.line1 = getDerivedDjName();
+            }
+        }
+        return merged;
     },
 
     setProfile(sceneIndex, profileData) {
@@ -550,11 +583,12 @@ export const SceneProfileManager = {
     },
 
     updateParam(sceneIndex, category, key, value) {
+        const def = getDefaultProfileForScene(sceneIndex);
         if (!this._profiles[sceneIndex]) {
-            this._profiles[sceneIndex] = deepClone(DEFAULT_SCENE_PROFILE);
+            this._profiles[sceneIndex] = deepClone(def);
         }
         if (!this._profiles[sceneIndex][category]) {
-            this._profiles[sceneIndex][category] = deepClone(DEFAULT_SCENE_PROFILE[category] || {});
+            this._profiles[sceneIndex][category] = deepClone(def[category] || {});
         }
         this._profiles[sceneIndex][category][key] = value;
         this.save();
@@ -575,7 +609,7 @@ export const SceneProfileManager = {
     // Detailed Diff Detection against Default
     getDiff(sceneIndex) {
         const current = this.getProfile(sceneIndex);
-        const def = DEFAULT_SCENE_PROFILE;
+        const def = getDefaultProfileForScene(sceneIndex);
         const diffs = [];
 
         // DJ Logo diffs

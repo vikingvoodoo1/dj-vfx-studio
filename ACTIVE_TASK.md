@@ -3,6 +3,123 @@
 > **Note to Agent:** Update this file as you complete steps or switch tasks. After any context compaction, read this file and run `git diff --stat` first before acting.
 
 ## 1. Current Active Goal
+- **Task:** Reorder Visual FX Bank Scene Cards in Ascending Scene Number Order (`index.html`) [COMPLETED & VERIFIED]:
+  1. **Strict Ascending Scene Number Alignment (01 to 24)**:
+     - Reordered all 24 `.fx-pane-card` items inside `#fx-pane-grid` into strict sequential scene number order:
+       - Scene 01: 3D Studio EQ (`data-fx="0"`, `eq`)
+       - Scene 02: Circular Spectrum (`data-fx="1"`, `eq`)
+       - Scene 03: Fluid Wave Matrix (`data-fx="2"`, `eq`)
+       - Scene 04: Hellfire Waveforms (`data-fx="3"`, `eq spooky`)
+       - Scene 05: Spinning Disco Ball (`data-fx="4"`, `disco`)
+       - Scene 06: Dual-Bank Lasers (`data-fx="5"`, `laser`)
+       - Scene 07: Saber Multi-Beams (`data-fx="6"`, `laser`)
+       - Scene 08: Strobe Rings (`data-fx="7"`, `laser`)
+       - Scene 09: Synthwave Grid (`data-fx="8"`, `wire`)
+       - Scene 10: Synthwave River & Sun (`data-fx="9"`, `wire`)
+       - Scene 11: Matrix Code Rain (`data-fx="10"`, `wire`)
+       - Scene 12: Retro Arcade 80s (`data-fx="11"`, `wire`)
+       - Scene 13: Warp Starfield (`data-fx="12"`, `space`)
+       - Scene 14: Spiral Galaxy Vortex (`data-fx="13"`, `space`)
+       - Scene 15: Hyper Particle Stream (`data-fx="14"`, `space`)
+       - Scene 16: Time.is Clock (`data-fx="15"`, `wire`)
+       - Scene 17: Sweeping Godrays (`data-fx="16"`, `disco`)
+       - Scene 18: White Godrays & Fog (`data-fx="17"`, `disco`)
+       - Scene 19: Disco Floor & Godrays (`data-fx="18"`, `disco`)
+       - Scene 20: VHS Dreamlover (`data-fx="19"`, `wire`)
+       - Scene 21: Pumpkin Disco (`data-fx="20"`, `spooky`)
+       - Scene 22: Haunted Manor (`data-fx="21"`, `spooky`)
+       - Scene 23: Cyber Cinema 3D (`data-fx="22"`, `video`)
+       - Scene 24: Retro VHS Text (`data-fx="23"`, `wire`)
+  2. **Harmonized Category Filter Pills & Bottom Toolbar Presets**:
+     - Ordered the category filter bar `#fx-pane-cat-pills` to match the entry order of each category (`ALL (24)`, `EQ (4)`, `DISCO (4)`, `LASERS (3)`, `CYBER (7)`, `SPACE (3)`, `SPOOKY (3)`, `VIDEO (1)`).
+     - Filtered by ANY category (or ALL), cards always render in exact numerical scene order without jumps.
+     - Synchronized the bottom popup tray `#fx-presets-row` and `.category-tabs` with the exact same 01..24 sequence.
+  3. **Verification & Studio Health**:
+     - All 52 automated QA checks in `npm run verify` passed across all 5 QA subagent domains.
+     - Production bundle built cleanly in 1.19s via `npm run build`.
+
+## 1a. Previous Completed Goal
+- **Task:** Auto-Trigger Persistence, Manual Override Non-Retrigger Guarantee & Configurable Disarm Cooldown (`src/services/scene-triggers.js`, `src/ui/scene-config-cog.js`, `src/ui/video-config-cog.js`, `src/main.js`, `src/styles/main.css`) [COMPLETED & VERIFIED]:
+  1. **Manual Scene Selection Override & Anti-Retrigger Guarantee**:
+     - Confirmed and implemented: When a scene is auto-triggered via track match, the VJ can freely select any other scene manually at any time.
+     - In `src/main.js` (`selectFX`) and `src/services/scene-triggers.js` (`onManualSceneSelect`), whenever the VJ manually chooses another scene, the previous trigger immediately enters its configured disarm cooldown window (`now + cooldownMinutes * 60 * 1000`) and the active trigger state is cleared. It will **NEVER** fight the VJ or re-trigger the previous scene.
+  2. **Track Persistence Across Consecutive Tracks**:
+     - Confirmed: When a triggered track ends and an untriggered track starts playing, DJ VFX Studio keeps the triggered scene active on stage until the VJ manually chooses another scene (or another triggered track explicitly activates a different scene/video).
+  3. **Configurable Disarm Cooldown (Default 5 Minutes, 1–30 Min Scale)**:
+     - Added `cooldownMinutes: 5` default to `SceneTriggersService` (`_sanitizeConfig`), with `setCooldownMinutes(targetKey, mins)`, `clearCooldown(targetKey)`, `isDisarmedInCooldown(targetKey)`, and `getCooldownRemainingSec(targetKey)`.
+     - In both the Scene Cog (`src/ui/scene-config-cog.js`) and Video Cog (`src/ui/video-config-cog.js`) modals, added a range slider (`1m` to `30m`) and quick preset chips (`1m`, `2m`, `5m Def`, `10m`, `15m`, `30m`).
+  4. **Live Disarm Countdown & Instant Re-Arm Button**:
+     - When a trigger is in cooldown, the assigned card displays an amber/cyan banner: `⏳ TRIGGER DISARMED (IN COOLDOWN)` with a live ticking countdown: `MM:SS REMAINING`.
+     - Added an instant `⚡ RE-ARM NOW` bypass button to clear the cooldown and re-arm the trigger immediately if the VJ wants it active sooner.
+  5. **Visual Indicators (Cards & Live Performance Deck)**:
+     - Scene card badges (`.fx-card-trigger-badge`) display `⏳` with an amber pulse glow during cooldown, reverting to `🎯` when re-armed.
+     - Live Performance Deck active trigger pill (`#active-scene-trigger-pill`) displays `⏳ COOLDOWN (MM:SS)` in amber when cooling down, and `🎯 AUTO-TRIGGER` in neon cyan when armed.
+     - Built a 1-second interval ticker updating the badges, active banner, and open cog modals in real time.
+  6. **Verification & Studio Health**:
+     - `node --check` passed across all modified files.
+     - All 52 automated QA checks in `npm run verify` passed across all 5 QA subagent domains.
+     - Production bundle built cleanly in 1.04s via `npm run build`.
+
+## 1a. Previous Completed Goal
+- **Task:** Studio Hardware & Setup DJ Profile Drawer Relocation, Email & Comprehensive Socials Integration (`index.html`, `src/services/dj-profile.js`, `src/main.js`) [COMPLETED & VERIFIED]:
+  1. **Root Cause Analysis & Fix of Inactive Setup DJ Profile Button**:
+     - Identified that the `#setup-content-profile` container was accidentally placed inside the adjacent `#pane-tracklist` DOM container rather than `#pane-setup` (`⚙️ Studio Hardware & Setup`).
+     - Because `#pane-tracklist` was hidden (`display: none`) when viewing Studio Setup, clicking the `🎧 DJ PROFILE` tab button switched the drawer's display property inside a hidden parent, causing it to visually do nothing.
+     - Relocated `#setup-content-profile` inside `#pane-setup` directly after `#setup-content-session` and before `#setup-persistent-footer`, and removed the orphaned copy from `#pane-tracklist`.
+  2. **Comprehensive Profile Fields Added (`src/services/dj-profile.js`, `index.html`, `src/main.js`)**:
+     - **DJ Stage Details**: DJ Stage Name (`input-dj-name`), Official Contact/Booking Email (`input-dj-email`), Tagline / Slogan (`input-dj-tagline`), Artist Bio / Stage Role (`input-dj-bio`).
+     - **Full Social Channels Grid**: Instagram (`input-dj-instagram`), Facebook (`input-dj-facebook`), YouTube (`input-dj-youtube`), SoundCloud (`input-dj-soundcloud`), Mixcloud / Radio (`input-dj-mixcloud`), Website / Linktree (`input-dj-website`), TikTok (`input-dj-tiktok`), and Twitch (`input-dj-twitch`).
+     - **Live Identity Preview Card**: Live preview reflecting all entered fields, contact email, and active social badges.
+     - **Reset Defaults Action**: Added `↺ Reset Defaults` button (`btn-reset-dj-profile`) and `resetDjProfile()` in `dj-profile.js` to restore baseline identity with one click.
+  3. **Verification & Studio Health Checks**:
+     - All 52 automated QA checks in `npm run verify` passed across all 5 QA subagent domains.
+     - Production bundle built cleanly in 1.10s via `npm run build`.
+
+## 1a. Previous Completed Goal
+- **Task:** DJ Profile Propagation, Retro VHS Text Line 1 Defaulting to Derived DJ Name & Grayed-Out State (`src/services/dj-profile.js`, `src/scene-profiles.js`, `src/vfx/retro-vhs-text.js`, `src/ui/scene-config-cog.js`, `src/main.js`, `index.html`, `src/styles/main.css`) [COMPLETED & VERIFIED]:
+  1. **Derived DJ Name Service (`src/services/dj-profile.js`)**:
+     - Implemented `getDerivedDjName()`: returns the configured DJ Stage Name if present in Settings, falling back to `'DJ NAME'` if empty/cleared.
+     - Updated `getDjProfile()` and `saveDjProfile()` to allow empty string values without forcibly defaulting to `jkmclaren`, so users can explicitly have no DJ name.
+  2. **Scene 24 Line 1 Defaults & Unticked Now Playing (`src/scene-profiles.js`, `src/vfx/retro-vhs-text.js`, `src/ui/scene-config-cog.js`)**:
+     - `DEFAULT_SCENE_PROFILE.retroVhsText` and `getDefaultProfileForScene(23)` now set `line1UseNowPlaying: false` (unticked by default).
+     - Line 1 defaults to `getDerivedDjName()` (i.e. your configured DJ Stage Name, or `'DJ NAME'` if empty).
+     - In `src/vfx/retro-vhs-text.js`, `getActivePhrases()` and `renderTextCanvas()` subscribe to `onDjProfileChange()`, immediately refreshing when the DJ name is modified in Settings.
+  3. **Visual Graying-Out When Now Playing is Ticked (`src/ui/scene-config-cog.js`, `src/styles/main.css`)**:
+     - Built `updateVhsLine1State(isNowPlayingActive)`:
+       - When `[ ] Use Track Now Playing` is UNTICKED: `#input-vhs-line1` and `#btn-vhs-use-djname` are enabled with full opacity (`1.0`), editable text, and cyan border.
+       - When `[x] Use Track Now Playing` is TICKED: `#input-vhs-line1` and `#btn-vhs-use-djname` are disabled (`disabled = true`, `opacity: 0.35`, `filter: grayscale(90%)`, `cursor: not-allowed`), and a glowing pill `● OVERRIDDEN BY TRACK NOW PLAYING` is displayed.
+  4. **Global DJ Profile Presence & HUD Header Badge (`src/main.js`, `index.html`)**:
+     - Added clickable `#hud-dj-badge` (`🎧 JKMCLAREN` / `🎧 DJ NAME`) directly in the top header of the console panel.
+     - Clicking the badge navigates straight to Setup $\rightarrow$ DJ Profile.
+     - Saving changes in DJ Profile immediately updates `#hud-dj-badge`, the live preview card, and `vfx.retroVhsTextScene`.
+  5. **Verification & Studio Health Checks**:
+     - All 52 automated QA checks in `npm run verify` passed across all 5 QA subagent domains.
+     - Production bundle built cleanly in 1.07s via `npm run build`.
+
+## 1a. Previous Completed Goal
+- **Task:** Bottom Tray Scene Config Alignment, Background Task Termination & Scene 24 (Retro VHS Text) Polish (`src/main.js`, `src/scene-profiles.js`, `src/ui/scene-config-cog.js`, `src/vfx/retro-vhs-text.js`, `src/styles/main.css`) [COMPLETED & VERIFIED]:
+  1. **Background Task Explanation & Cleanup**:
+     - Task `task-2209` (`node server/stagelinq-bridge.js`) was initiated in an earlier turn with `IsDaemon: true`. It has been completely terminated via `manage_task(Action: 'kill')` and there are currently 0 background processes running.
+  2. **Scene Config Alignment from Bottom Pop-up Tray & Matrix Modal (`src/main.js`, `src/ui/scene-config-cog.js`, `src/styles/main.css`)**:
+     - **Direct Alignment with Scene Card Cog**: Wired the bottom pop-up tray button `#btn-open-scene-matrix` ("⚙️ SCENE CONFIG") and keyboard hotkey `M` to call `window.sceneConfigCogCtrl.openSceneConfigModal(vfx.getCurrentFX())` (and exported `toggleSceneConfigModal`), ensuring it directly opens the exact Scene Configuration Cog modal for the active scene.
+     - **Unified Parameters & Green Non-Default Highlighting**: All 3 memory snapshot columns (Branding, Macro, Hue) and parameters align 1:1 with the scene card config button (`⚙️`), comparing against each scene's specific defaults via `getDefaultProfileForScene(sceneId)` and highlighting any non-default parameters in neon green (`#00ffcc`, `.is-modified`).
+     - **Matrix Modal Integration**: Added a dedicated `⚙️ Config` button on every scene card in the Scene Reactive Matrix modal and updated `.matrix-param-item.diff` styling to neon green (`#00ffcc`).
+  3. **Retro VHS Text Scene (Scene 24) Polish & Customization (`src/vfx/retro-vhs-text.js`, `src/scene-profiles.js`, `src/ui/scene-config-cog.js`)**:
+     - **Removed Corner OSD Watermarks**: Removed all 4 corner texts (`PLAY ▶ 00:00:00`, `SP HI-FI STEREO`, `TRACKING AUTO`, and `CH 03 [1/3]`) from the canvas renderer in `src/vfx/retro-vhs-text.js`, eliminating corner clutter and CPU canvas re-draws.
+     - **Default DJ Logo to Middle Top**: Configured `getDefaultProfileForScene(sceneIndex)` in `src/scene-profiles.js` so Scene 24 defaults DJ Logo position to `'top'` (middle top of screen).
+     - **Line 1 - "DJ/HEADLINE NAME OR TRACK"**:
+       - Renamed Section 1D header to **`Line 1: DJ / HEADLINE NAME OR TRACK`**.
+       - Added toggle checkbox **"Use Track Now Playing (Clean Title)"** (`#chk-vhs-line1-track` / `line1UseNowPlaying`).
+       - If checked: Line 1 automatically displays the currently playing track title with parenthetical/bracketed remix tags stripped e.g. `"My Everything (extended Mix)"` $\rightarrow$ `"My Everything"`, ignoring any text in the box.
+       - If unchecked: Line 1 uses custom text from `#input-vhs-line1` (or registered DJ name `jkmclaren` via `🎧 USE REGISTERED DJ NAME`).
+     - **Line 2 and Line 3 - Free Text**:
+       - Left Line 2 and Line 3 empty by default (`""`) with `maxlength="40"` character limits.
+       - Dynamic phrase rotation skips empty/blank lines so if only Line 1 is active, it displays Line 1 continuously without blank frames.
+  4. **Verification & Studio Health Checks**:
+     - All 52 automated QA checks in `npm run verify` passed across all 5 QA subagent domains.
+     - Production bundle built cleanly in 1.10s via `npm run build`.
+
+## 1a. Previous Completed Goal
 - **Task:** Philips Hue Power & Toggle Off Fix, DJ Profile Registration in Setup & New "Retro VHS Text" Scene (Scene 24) (`server/hue-service.js`, `src/services/dj-profile.js`, `src/vfx/retro-vhs-text.js`, `src/scene-profiles.js`, `src/effects.js`, `src/main.js`, `src/ui/scene-config-cog.js`, `index.html`) [COMPLETED & VERIFIED]:
   1. **Philips Hue Lights Off & Power State Decoupling Fix (`server/hue-service.js`, `src/main.js`, `server/stagelinq-bridge.js`)**:
      - **Decoupled Power State from Beat Sync**: Separated `isHueSyncActive` (audio reactive pulsing) from `isHueLightsOn` (physical room bulb power), resolving the bug where `btnHuePower` and `btnHueToggle` were cross-wired to a single boolean.

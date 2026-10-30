@@ -231,6 +231,46 @@ export function initVideoConfigCogController({
                                     🎯 <strong>Trigger Active:</strong> When this track plays on any active deck, VFX Studio will automatically switch to Scene 23 and cue this video clip.
                                 </div>
 
+                                <!-- Disarm Cooldown Period Scale & Quick Presets -->
+                                <div style="margin-top:6px; padding:6px 8px; background:rgba(0,0,0,0.3); border:1px solid rgba(255,255,255,0.08); border-radius:5px;">
+                                    <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:4px;">
+                                        <div style="display:flex; align-items:center; gap:5px;">
+                                            <span style="font-size:8px; font-weight:800; color:#ffaa00; text-transform:uppercase;">⏱️ DISARM COOLDOWN:</span>
+                                            <span id="video-trig-cooldown-display" style="font-size:8.5px; font-weight:800; color:#00ffcc; font-family:'JetBrains Mono',monospace;">5 MIN</span>
+                                        </div>
+                                        <div style="display:flex; align-items:center; gap:3px;" id="video-trig-cooldown-presets">
+                                            <button type="button" class="btn-micro video-trig-cooldown-preset" data-mins="1" style="font-size:7px; padding:1px 4px;">1m</button>
+                                            <button type="button" class="btn-micro video-trig-cooldown-preset" data-mins="2" style="font-size:7px; padding:1px 4px;">2m</button>
+                                            <button type="button" class="btn-micro video-trig-cooldown-preset active" data-mins="5" style="font-size:7px; padding:1px 4px;">5m (Def)</button>
+                                            <button type="button" class="btn-micro video-trig-cooldown-preset" data-mins="10" style="font-size:7px; padding:1px 4px;">10m</button>
+                                            <button type="button" class="btn-micro video-trig-cooldown-preset" data-mins="15" style="font-size:7px; padding:1px 4px;">15m</button>
+                                            <button type="button" class="btn-micro video-trig-cooldown-preset" data-mins="30" style="font-size:7px; padding:1px 4px;">30m</button>
+                                        </div>
+                                    </div>
+                                    <div style="display:flex; align-items:center; gap:8px;">
+                                        <span style="font-size:7.5px; color:#8c909e; font-family:'JetBrains Mono',monospace;">1m</span>
+                                        <input type="range" id="slider-video-trig-cooldown" min="1" max="30" step="1" value="5" style="flex:1; accent-color:#00ffcc; cursor:pointer; height:4px;">
+                                        <span style="font-size:7.5px; color:#8c909e; font-family:'JetBrains Mono',monospace;">30m</span>
+                                    </div>
+                                    <div style="font-size:7px; color:#8c909e; margin-top:3px; line-height:1.3;">
+                                        💡 After auto-triggering or when selecting a new video/scene, this trigger disarms for the selected duration to prevent accidental re-triggering.
+                                    </div>
+                                </div>
+
+                                <!-- Live Disarm Countdown Status Banner -->
+                                <div id="video-trig-cooldown-status-banner" style="display:none; margin-top:6px; padding:6px 9px; border-radius:5px; align-items:center; justify-content:space-between; gap:8px; background:linear-gradient(135deg, rgba(255,170,0,0.14) 0%, rgba(20,18,24,0.95) 100%); border:1px solid rgba(255,170,0,0.45);">
+                                    <div style="display:flex; align-items:center; gap:6px;">
+                                        <span style="font-size:13px;">⏳</span>
+                                        <div>
+                                            <div style="font-size:7.5px; font-weight:800; color:#ffaa00; text-transform:uppercase; letter-spacing:0.4px;">TRIGGER DISARMED (IN COOLDOWN)</div>
+                                            <div id="video-trig-cooldown-timer-text" style="font-size:11px; font-weight:900; color:#00ffcc; font-family:'JetBrains Mono',monospace; letter-spacing:0.5px;">04:35 REMAINING</div>
+                                        </div>
+                                    </div>
+                                    <button type="button" class="btn-mini" id="btn-video-trig-rearm-now" style="font-size:7.5px; font-weight:800; padding:3px 7px; background:rgba(0,255,204,0.18); border:1px solid #00ffcc; color:#00ffcc; border-radius:3px; cursor:pointer;" title="Clear cooldown countdown and re-arm trigger immediately">
+                                        ⚡ RE-ARM NOW
+                                    </button>
+                                </div>
+
                                 <!-- Bottom Row: Match Mode Toggle -->
                                 <div style="display:flex; align-items:center; justify-content:space-between; margin-top:6px; padding-top:5px; border-top:1px solid rgba(255,255,255,0.08); font-size:7.5px;">
                                     <div style="display:flex; align-items:center; gap:4px;">
@@ -718,6 +758,44 @@ export function initVideoConfigCogController({
                 renderVideoTriggerState(activeBankIdx, activeVidIdx);
             });
         }
+
+        // Disarm Cooldown Slider, Presets & Immediate Re-Arm for Videos
+        const vCdSlider = document.getElementById('slider-video-trig-cooldown');
+        const vCdDisp = document.getElementById('video-trig-cooldown-display');
+        if (vCdSlider) {
+            vCdSlider.addEventListener('input', (e) => {
+                const mins = Math.max(1, Math.min(30, parseInt(e.target.value, 10) || 5));
+                if (vCdDisp) vCdDisp.textContent = `${mins} MIN`;
+                document.querySelectorAll('.video-trig-cooldown-preset').forEach(btn => {
+                    btn.classList.toggle('active', parseInt(btn.getAttribute('data-mins'), 10) === mins);
+                });
+                sceneTriggersService.setCooldownMinutes(`video_${activeBankIdx}_${activeVidIdx}`, mins);
+            });
+        }
+
+        document.querySelectorAll('.video-trig-cooldown-preset').forEach(btn => {
+            btn.addEventListener('click', () => {
+                const mins = parseInt(btn.getAttribute('data-mins'), 10) || 5;
+                if (vCdSlider) vCdSlider.value = mins;
+                if (vCdDisp) vCdDisp.textContent = `${mins} MIN`;
+                document.querySelectorAll('.video-trig-cooldown-preset').forEach(b => {
+                    b.classList.toggle('active', parseInt(b.getAttribute('data-mins'), 10) === mins);
+                });
+                sceneTriggersService.setCooldownMinutes(`video_${activeBankIdx}_${activeVidIdx}`, mins);
+            });
+        });
+
+        const vRearmBtn = document.getElementById('btn-video-trig-rearm-now');
+        if (vRearmBtn) {
+            vRearmBtn.addEventListener('click', () => {
+                const key = `video_${activeBankIdx}_${activeVidIdx}`;
+                sceneTriggersService.clearCooldown(key);
+                renderVideoTriggerState(activeBankIdx, activeVidIdx);
+                if (typeof showToast === 'function') {
+                    showToast(`⚡ Trigger Re-Armed immediately for Video "${activeVidObj?.title || 'Clip'}"!`);
+                }
+            });
+        }
     }
 
     function updatePlayTimeSetting(sec) {
@@ -1008,6 +1086,38 @@ export function initVideoConfigCogController({
 
             if (matchFuzzyBtn) matchFuzzyBtn.classList.toggle('active', cfg.track.matchMode !== 'exact');
             if (matchExactBtn) matchExactBtn.classList.toggle('active', cfg.track.matchMode === 'exact');
+
+            // Disarm Cooldown & Live Countdown Rendering for Video Trigger
+            const cooldownSlider = document.getElementById('slider-video-trig-cooldown');
+            const cooldownDisp = document.getElementById('video-trig-cooldown-display');
+            const presetBtns = document.querySelectorAll('.video-trig-cooldown-preset');
+            const cdBanner = document.getElementById('video-trig-cooldown-status-banner');
+            const cdTimerText = document.getElementById('video-trig-cooldown-timer-text');
+
+            const cdMins = Number(cfg.cooldownMinutes) || 5;
+            if (cooldownSlider) cooldownSlider.value = cdMins;
+            if (cooldownDisp) cooldownDisp.textContent = `${cdMins} MIN`;
+            if (presetBtns) {
+                presetBtns.forEach(btn => {
+                    btn.classList.toggle('active', parseInt(btn.getAttribute('data-mins'), 10) === cdMins);
+                });
+            }
+
+            const remSec = sceneTriggersService.getCooldownRemainingSec(key);
+            if (remSec > 0 && cfg.enabled) {
+                if (cdBanner) cdBanner.style.display = 'flex';
+                const m = Math.floor(remSec / 60);
+                const s = String(remSec % 60).padStart(2, '0');
+                if (cdTimerText) cdTimerText.textContent = `${String(m).padStart(2, '0')}:${s} REMAINING`;
+                if (trigStatusBadge) {
+                    trigStatusBadge.textContent = `⏳ COOLDOWN (${String(m).padStart(2, '0')}:${s})`;
+                    trigStatusBadge.className = 'scene-cog-val-badge';
+                    trigStatusBadge.style.color = '#ffaa00';
+                    trigStatusBadge.style.borderColor = 'rgba(255, 170, 0, 0.6)';
+                }
+            } else {
+                if (cdBanner) cdBanner.style.display = 'none';
+            }
         }
     }
 
@@ -1051,6 +1161,12 @@ export function initVideoConfigCogController({
     }
 
     ensureModalDOM();
+    setInterval(() => {
+        if (modalBackdrop && (modalBackdrop.classList.contains('active') || modalBackdrop.classList.contains('open') || modalBackdrop.style.display === 'flex')) {
+            renderVideoTriggerState(activeBankIdx, activeVidIdx);
+        }
+    }, 1000);
+
     window.openVideoConfigModal = openVideoConfigModal;
     window.closeVideoConfigModal = closeVideoConfigModal;
 

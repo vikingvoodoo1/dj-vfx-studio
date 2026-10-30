@@ -4,10 +4,10 @@
 // tolerance, "Remember Config" snapshot saving, and per-scene factory reset.
 // =========================================================================
 
-import { SCENE_METADATA, DEFAULT_SCENE_PROFILE, REACTIVE_TAG_DEFINITIONS, SceneProfileManager } from '../scene-profiles.js';
+import { SCENE_METADATA, DEFAULT_SCENE_PROFILE, getDefaultProfileForScene, REACTIVE_TAG_DEFINITIONS, SceneProfileManager } from '../scene-profiles.js';
 import { sceneTriggersService, parseAudioFileName } from '../services/scene-triggers.js';
 import { extractAudioFileMetadata, fetchExternalArtworkLookup } from '../services/audio-metadata.js';
-import { getDjProfile, getCleanTrackTitle } from '../services/dj-profile.js';
+import { getDjProfile, getDerivedDjName, getCleanTrackTitle, onDjProfileChange } from '../services/dj-profile.js';
 
 export function initSceneConfigCogController({
     vfx,
@@ -122,19 +122,31 @@ export function initSceneConfigCogController({
 
             const trigBadge = card.querySelector('.fx-card-trigger-badge');
             if (trigBadge) {
-                const trigCfg = sceneTriggersService.getTrigger(`scene_${fxId}`);
+                const key = `scene_${fxId}`;
+                const trigCfg = sceneTriggersService.getTrigger(key);
                 const isArmed = Boolean(trigCfg && trigCfg.enabled && (
                     (trigCfg.mode === 'track' && trigCfg.track?.title) ||
                     trigCfg.mode === 'bpm' ||
                     trigCfg.mode === 'drop'
                 ));
+                const remSec = sceneTriggersService.getCooldownRemainingSec(key);
+                const isCooling = isArmed && remSec > 0;
                 trigBadge.classList.toggle('visible', isArmed);
-                if (isArmed && trigCfg.mode === 'track') {
-                    trigBadge.title = `Auto-Switch on: "${trigCfg.track.title}"`;
-                } else if (isArmed && trigCfg.mode === 'bpm') {
-                    trigBadge.title = `Auto-Switch on BPM: ${trigCfg.bpm.min}–${trigCfg.bpm.max}`;
-                } else if (isArmed && trigCfg.mode === 'drop') {
-                    trigBadge.title = `Auto-Switch on Drop Surge: ${trigCfg.drop.minEnergy}x`;
+                trigBadge.classList.toggle('cooldown', isCooling);
+                if (isCooling) {
+                    const m = Math.floor(remSec / 60);
+                    const s = String(remSec % 60).padStart(2, '0');
+                    trigBadge.textContent = '⏳';
+                    trigBadge.title = `Auto-Switch Cooldown: ${m}:${s} remaining before re-arming on "${trigCfg.track?.title || ''}"`;
+                } else {
+                    trigBadge.textContent = '🎯';
+                    if (isArmed && trigCfg.mode === 'track') {
+                        trigBadge.title = `Auto-Switch on: "${trigCfg.track.title}"`;
+                    } else if (isArmed && trigCfg.mode === 'bpm') {
+                        trigBadge.title = `Auto-Switch on BPM: ${trigCfg.bpm.min}–${trigCfg.bpm.max}`;
+                    } else if (isArmed && trigCfg.mode === 'drop') {
+                        trigBadge.title = `Auto-Switch on Drop Surge: ${trigCfg.drop.minEnergy}x`;
+                    }
                 }
             }
         });
@@ -167,15 +179,27 @@ export function initSceneConfigCogController({
         const trigPillEl = document.getElementById('active-scene-trigger-pill');
 
         if (trigPillEl) {
-            const trigCfg = sceneTriggersService.getTrigger(`scene_${idx}`);
+            const key = `scene_${idx}`;
+            const trigCfg = sceneTriggersService.getTrigger(key);
             const isArmed = Boolean(trigCfg && trigCfg.enabled && (
                 (trigCfg.mode === 'track' && trigCfg.track?.title) ||
                 trigCfg.mode === 'bpm' ||
                 trigCfg.mode === 'drop'
             ));
+            const remSec = sceneTriggersService.getCooldownRemainingSec(key);
+            const isCooling = isArmed && remSec > 0;
             trigPillEl.style.display = isArmed ? 'inline-block' : 'none';
-            if (isArmed && trigCfg.mode === 'track') {
-                trigPillEl.title = `Auto-Switch armed on track: "${trigCfg.track.title}"`;
+            trigPillEl.classList.toggle('cooldown', isCooling);
+            if (isCooling) {
+                const m = Math.floor(remSec / 60);
+                const s = String(remSec % 60).padStart(2, '0');
+                trigPillEl.textContent = `⏳ COOLDOWN (${m}:${s})`;
+                trigPillEl.title = `Auto-Switch Cooldown: ${m}:${s} remaining before re-arming on "${trigCfg.track?.title || ''}"`;
+            } else {
+                trigPillEl.textContent = '🎯 AUTO-TRIGGER';
+                if (isArmed && trigCfg.mode === 'track') {
+                    trigPillEl.title = `Auto-Switch armed on track: "${trigCfg.track.title}"`;
+                }
             }
         }
 
@@ -320,34 +344,37 @@ export function initSceneConfigCogController({
 
                         <!-- 3-Line Rotating Typography Inputs -->
                         <div style="display:flex; flex-direction:column; gap:8px; margin-top:8px;">
-                            <!-- Line 1: DJ Name -->
-                            <div style="display:flex; flex-direction:column; gap:3px;">
-                                <div style="display:flex; justify-content:space-between; align-items:center;">
-                                    <label style="font-size:8.5px; font-weight:800; color:#cfd6e6; text-transform:uppercase;">Line 1: DJ / Headline Name</label>
-                                    <button type="button" class="btn-mini" id="btn-vhs-use-djname" style="font-size:7.5px; padding:2px 6px; background:rgba(0,255,204,0.15); border:1px solid #00ffcc; color:#00ffcc; border-radius:3px; cursor:pointer;">🎧 USE REGISTERED DJ NAME</button>
-                                </div>
-                                <input type="text" id="input-vhs-line1" value="jkmclaren" placeholder="e.g. jkmclaren" style="font-size:10px; font-weight:700; padding:6px 8px; background:rgba(0,0,0,0.35); border:1px solid rgba(255,255,255,0.15); color:#ffffff; border-radius:4px; outline:none;" />
-                            </div>
-
-                            <!-- Line 2: Slogan / Phrase -->
-                            <div style="display:flex; flex-direction:column; gap:3px;">
-                                <label style="font-size:8.5px; font-weight:800; color:#cfd6e6; text-transform:uppercase;">Line 2: Slogan / Tagline</label>
-                                <input type="text" id="input-vhs-line2" value="LIVE IN THE MIX" placeholder="e.g. LIVE IN THE MIX" style="font-size:10px; font-weight:700; padding:6px 8px; background:rgba(0,0,0,0.35); border:1px solid rgba(255,255,255,0.15); color:#ffffff; border-radius:4px; outline:none;" />
-                            </div>
-
-                            <!-- Line 3: Custom or Track Now Playing -->
+                            <!-- Line 1: DJ / HEADLINE NAME OR TRACK -->
                             <div style="display:flex; flex-direction:column; gap:4px; background:rgba(0,0,0,0.25); border:1px solid rgba(255,255,255,0.08); border-radius:5px; padding:8px 10px;">
                                 <div style="display:flex; justify-content:space-between; align-items:center;">
-                                    <label style="font-size:8.5px; font-weight:800; color:#00ffcc; text-transform:uppercase;">Line 3: Track Title / Phrase</label>
+                                    <div style="display:flex; align-items:center; gap:6px;">
+                                        <label style="font-size:8.5px; font-weight:800; color:#00ffcc; text-transform:uppercase;">Line 1: DJ / HEADLINE NAME OR TRACK</label>
+                                        <span id="vhs-line1-nowplaying-pill" style="font-size:7.5px; color:#ffdd55; font-weight:800; background:rgba(255,221,85,0.15); border:1px solid rgba(255,221,85,0.3); padding:1px 6px; border-radius:3px; display:none;">● OVERRIDDEN BY TRACK NOW PLAYING</span>
+                                    </div>
                                     <label style="display:flex; align-items:center; gap:5px; font-size:8px; color:#ffdd55; cursor:pointer;">
-                                        <input type="checkbox" id="chk-vhs-use-tracktitle" checked style="accent-color:#00ffcc;" />
+                                        <input type="checkbox" id="chk-vhs-line1-track" style="accent-color:#00ffcc;" />
                                         <span>Use Track Now Playing (Clean Title)</span>
                                     </label>
                                 </div>
-                                <input type="text" id="input-vhs-line3" placeholder="Custom Line 3 phrase (used when track not playing or checkbox unchecked)" style="font-size:10px; font-weight:700; padding:6px 8px; background:rgba(0,0,0,0.35); border:1px solid rgba(255,255,255,0.15); color:#ffffff; border-radius:4px; outline:none;" />
-                                <div style="font-size:7.5px; color:#8c909e; font-style:italic;">
-                                    💡 When enabled, bracketed remix versions like "(extended Mix)" or "[Club Edit]" are automatically removed so only the clean title is displayed.
+                                <div style="display:flex; gap:6px; align-items:center;">
+                                    <input type="text" id="input-vhs-line1" maxlength="40" placeholder="Derived from Settings DJ Name (e.g. jkmclaren or DJ NAME)" style="flex:1; font-size:10px; font-weight:700; padding:6px 8px; background:rgba(0,0,0,0.35); border:1px solid rgba(0,255,204,0.4); color:#ffffff; border-radius:4px; outline:none; transition:all 0.15s ease;" />
+                                    <button type="button" class="btn-mini" id="btn-vhs-use-djname" style="font-size:7.5px; padding:6px 8px; background:rgba(0,255,204,0.15); border:1px solid #00ffcc; color:#00ffcc; border-radius:3px; cursor:pointer; white-space:nowrap; transition:all 0.15s ease;">🎧 USE REGISTERED DJ NAME</button>
                                 </div>
+                                <div style="font-size:7.5px; color:#8c909e; font-style:italic;">
+                                    💡 Defaults to your registered DJ name from Studio Settings. When &ldquo;Use Track Now Playing&rdquo; is checked, the live track title is enabled and the text box above is grayed out.
+                                </div>
+                            </div>
+
+                            <!-- Line 2: Free Text -->
+                            <div style="display:flex; flex-direction:column; gap:3px;">
+                                <label style="font-size:8.5px; font-weight:800; color:#cfd6e6; text-transform:uppercase;">Line 2 (Free Text)</label>
+                                <input type="text" id="input-vhs-line2" maxlength="40" placeholder="Optional free text (leave blank to skip)" style="font-size:10px; font-weight:700; padding:6px 8px; background:rgba(0,0,0,0.35); border:1px solid rgba(255,255,255,0.15); color:#ffffff; border-radius:4px; outline:none;" />
+                            </div>
+
+                            <!-- Line 3: Free Text -->
+                            <div style="display:flex; flex-direction:column; gap:3px;">
+                                <label style="font-size:8.5px; font-weight:800; color:#cfd6e6; text-transform:uppercase;">Line 3 (Free Text)</label>
+                                <input type="text" id="input-vhs-line3" maxlength="40" placeholder="Optional free text (leave blank to skip)" style="font-size:10px; font-weight:700; padding:6px 8px; background:rgba(0,0,0,0.35); border:1px solid rgba(255,255,255,0.15); color:#ffffff; border-radius:4px; outline:none;" />
                             </div>
                         </div>
 
@@ -511,6 +538,46 @@ export function initSceneConfigCogController({
                                         <button type="button" class="btn-micro active" id="btn-scene-trig-match-fuzzy" style="font-size:7px; padding:1px 5px;" title="Matches core title & artist even if remix brackets like (Extended Mix) differ">FUZZY (RECOMMENDED)</button>
                                         <button type="button" class="btn-micro" id="btn-scene-trig-match-exact" style="font-size:7px; padding:1px 5px;" title="Requires 100% exact character-for-character title match">EXACT</button>
                                     </div>
+                                </div>
+
+                                <!-- Disarm Cooldown Period Scale & Quick Presets -->
+                                <div style="margin-top:6px; padding:6px 8px; background:rgba(0,0,0,0.3); border:1px solid rgba(255,255,255,0.08); border-radius:5px;">
+                                    <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:4px;">
+                                        <div style="display:flex; align-items:center; gap:5px;">
+                                            <span style="font-size:8px; font-weight:800; color:#ffaa00; text-transform:uppercase;">⏱️ DISARM COOLDOWN:</span>
+                                            <span id="scene-trig-cooldown-display" style="font-size:8.5px; font-weight:800; color:#00ffcc; font-family:'JetBrains Mono',monospace;">5 MIN</span>
+                                        </div>
+                                        <div style="display:flex; align-items:center; gap:3px;" id="scene-trig-cooldown-presets">
+                                            <button type="button" class="btn-micro scene-trig-cooldown-preset" data-mins="1" style="font-size:7px; padding:1px 4px;">1m</button>
+                                            <button type="button" class="btn-micro scene-trig-cooldown-preset" data-mins="2" style="font-size:7px; padding:1px 4px;">2m</button>
+                                            <button type="button" class="btn-micro scene-trig-cooldown-preset active" data-mins="5" style="font-size:7px; padding:1px 4px;">5m (Def)</button>
+                                            <button type="button" class="btn-micro scene-trig-cooldown-preset" data-mins="10" style="font-size:7px; padding:1px 4px;">10m</button>
+                                            <button type="button" class="btn-micro scene-trig-cooldown-preset" data-mins="15" style="font-size:7px; padding:1px 4px;">15m</button>
+                                            <button type="button" class="btn-micro scene-trig-cooldown-preset" data-mins="30" style="font-size:7px; padding:1px 4px;">30m</button>
+                                        </div>
+                                    </div>
+                                    <div style="display:flex; align-items:center; gap:8px;">
+                                        <span style="font-size:7.5px; color:#8c909e; font-family:'JetBrains Mono',monospace;">1m</span>
+                                        <input type="range" id="slider-scene-trig-cooldown" min="1" max="30" step="1" value="5" style="flex:1; accent-color:#00ffcc; cursor:pointer; height:4px;">
+                                        <span style="font-size:7.5px; color:#8c909e; font-family:'JetBrains Mono',monospace;">30m</span>
+                                    </div>
+                                    <div style="font-size:7px; color:#8c909e; margin-top:3px; line-height:1.3;">
+                                        💡 After auto-triggering or when selecting a new scene, this trigger disarms for the selected duration to prevent accidental re-triggering.
+                                    </div>
+                                </div>
+
+                                <!-- Live Disarm Countdown Status Banner -->
+                                <div id="scene-trig-cooldown-status-banner" style="display:none; margin-top:6px; padding:6px 9px; border-radius:5px; align-items:center; justify-content:space-between; gap:8px; background:linear-gradient(135deg, rgba(255,170,0,0.14) 0%, rgba(20,18,24,0.95) 100%); border:1px solid rgba(255,170,0,0.45);">
+                                    <div style="display:flex; align-items:center; gap:6px;">
+                                        <span style="font-size:13px;">⏳</span>
+                                        <div>
+                                            <div style="font-size:7.5px; font-weight:800; color:#ffaa00; text-transform:uppercase; letter-spacing:0.4px;">TRIGGER DISARMED (IN COOLDOWN)</div>
+                                            <div id="scene-trig-cooldown-timer-text" style="font-size:11px; font-weight:900; color:#00ffcc; font-family:'JetBrains Mono',monospace; letter-spacing:0.5px;">04:35 REMAINING</div>
+                                        </div>
+                                    </div>
+                                    <button type="button" class="btn-mini" id="btn-scene-trig-rearm-now" style="font-size:7.5px; font-weight:800; padding:3px 7px; background:rgba(0,255,204,0.18); border:1px solid #00ffcc; color:#00ffcc; border-radius:3px; cursor:pointer;" title="Clear cooldown countdown and re-arm trigger immediately">
+                                        ⚡ RE-ARM NOW
+                                    </button>
                                 </div>
 
                                 <!-- What will happen explanation banner -->
@@ -1036,12 +1103,52 @@ export function initSceneConfigCogController({
             });
         }
 
+        // Disarm Cooldown Slider, Presets & Immediate Re-Arm
+        const cdSlider = document.getElementById('slider-scene-trig-cooldown');
+        const cdDisp = document.getElementById('scene-trig-cooldown-display');
+        if (cdSlider) {
+            cdSlider.addEventListener('input', (e) => {
+                const mins = Math.max(1, Math.min(30, parseInt(e.target.value, 10) || 5));
+                if (cdDisp) cdDisp.textContent = `${mins} MIN`;
+                document.querySelectorAll('.scene-trig-cooldown-preset').forEach(btn => {
+                    btn.classList.toggle('active', parseInt(btn.getAttribute('data-mins'), 10) === mins);
+                });
+                sceneTriggersService.setCooldownMinutes(`scene_${activeConfigSceneId}`, mins);
+            });
+        }
+
+        document.querySelectorAll('.scene-trig-cooldown-preset').forEach(btn => {
+            btn.addEventListener('click', () => {
+                const mins = parseInt(btn.getAttribute('data-mins'), 10) || 5;
+                if (cdSlider) cdSlider.value = mins;
+                if (cdDisp) cdDisp.textContent = `${mins} MIN`;
+                document.querySelectorAll('.scene-trig-cooldown-preset').forEach(b => {
+                    b.classList.toggle('active', parseInt(b.getAttribute('data-mins'), 10) === mins);
+                });
+                sceneTriggersService.setCooldownMinutes(`scene_${activeConfigSceneId}`, mins);
+            });
+        });
+
+        const rearmBtn = document.getElementById('btn-scene-trig-rearm-now');
+        if (rearmBtn) {
+            rearmBtn.addEventListener('click', () => {
+                const key = `scene_${activeConfigSceneId}`;
+                sceneTriggersService.clearCooldown(key);
+                renderTriggerState(activeConfigSceneId);
+                refreshAllSceneCardBadges();
+                updateActiveSceneBanner();
+                if (typeof showToast === 'function') {
+                    showToast(`⚡ Trigger Re-Armed immediately for Scene ${activeConfigSceneId + 1}!`);
+                }
+            });
+        }
+
         // Retro VHS Text Controls (Scene 24 / id 23)
         const vhsLine1 = document.getElementById('input-vhs-line1');
         const vhsBtnDjName = document.getElementById('btn-vhs-use-djname');
         const vhsLine2 = document.getElementById('input-vhs-line2');
         const vhsLine3 = document.getElementById('input-vhs-line3');
-        const vhsChkTrack = document.getElementById('chk-vhs-use-tracktitle');
+        const vhsChkLine1Track = document.getElementById('chk-vhs-line1-track');
         const vhsSelEffect = document.getElementById('select-vhs-effect');
         const vhsSelRot = document.getElementById('select-vhs-rotation-beats');
         const vhsPickerText = document.getElementById('picker-vhs-text-color');
@@ -1050,7 +1157,7 @@ export function initSceneConfigCogController({
         function saveRetroVhsParam(param, val) {
             if (activeConfigSceneId !== 23) return;
             const prof = SceneProfileManager.getProfile(23);
-            if (!prof.retroVhsText) prof.retroVhsText = { ...DEFAULT_SCENE_PROFILE.retroVhsText };
+            if (!prof.retroVhsText) prof.retroVhsText = { ...getDefaultProfileForScene(23).retroVhsText };
             prof.retroVhsText[param] = val;
             SceneProfileManager.updateParam(23, 'retroVhsText', param, val);
             if (vfx && vfx.retroVhsTextScene) {
@@ -1060,12 +1167,37 @@ export function initSceneConfigCogController({
             refreshAllSceneCardBadges();
         }
 
+        function updateVhsLine1State(isNowPlayingActive) {
+            if (vhsLine1) {
+                vhsLine1.disabled = isNowPlayingActive;
+                vhsLine1.style.opacity = isNowPlayingActive ? '0.35' : '1.0';
+                vhsLine1.style.filter = isNowPlayingActive ? 'grayscale(90%)' : 'none';
+                vhsLine1.style.cursor = isNowPlayingActive ? 'not-allowed' : 'text';
+                vhsLine1.style.background = isNowPlayingActive ? 'rgba(0,0,0,0.6)' : 'rgba(0,0,0,0.35)';
+                vhsLine1.style.borderColor = isNowPlayingActive ? 'rgba(255,255,255,0.1)' : 'rgba(0,255,204,0.4)';
+            }
+            if (vhsBtnDjName) {
+                vhsBtnDjName.disabled = isNowPlayingActive;
+                vhsBtnDjName.style.opacity = isNowPlayingActive ? '0.35' : '1.0';
+                vhsBtnDjName.style.cursor = isNowPlayingActive ? 'not-allowed' : 'pointer';
+            }
+            const statusPill = document.getElementById('vhs-line1-nowplaying-pill');
+            if (statusPill) {
+                statusPill.style.display = isNowPlayingActive ? 'inline-block' : 'none';
+            }
+        }
+
         if (vhsBtnDjName) {
             vhsBtnDjName.addEventListener('click', () => {
-                const name = getDjProfile().djName || 'jkmclaren';
-                if (vhsLine1) vhsLine1.value = name;
+                const name = getDerivedDjName();
+                if (vhsLine1) {
+                    vhsLine1.value = name;
+                }
                 saveRetroVhsParam('line1', name);
-                showToast(`🎧 Set VHS Line 1 to Registered DJ Name: ${name}`);
+                saveRetroVhsParam('line1UseNowPlaying', false);
+                if (vhsChkLine1Track) vhsChkLine1Track.checked = false;
+                updateVhsLine1State(false);
+                showToast(`🎧 Set Line 1 to Registered DJ Name: ${name}`);
             });
         }
         if (vhsLine1) {
@@ -1077,10 +1209,11 @@ export function initSceneConfigCogController({
         if (vhsLine3) {
             vhsLine3.addEventListener('input', (e) => saveRetroVhsParam('line3', e.target.value));
         }
-        if (vhsChkTrack) {
-            vhsChkTrack.addEventListener('change', (e) => {
-                saveRetroVhsParam('useTrackTitle', e.target.checked);
-                if (vhsLine3) vhsLine3.disabled = e.target.checked;
+        if (vhsChkLine1Track) {
+            vhsChkLine1Track.addEventListener('change', (e) => {
+                const isNowPlaying = e.target.checked;
+                saveRetroVhsParam('line1UseNowPlaying', isNowPlaying);
+                updateVhsLine1State(isNowPlaying);
             });
         }
         if (vhsSelEffect) {
@@ -1285,7 +1418,7 @@ export function initSceneConfigCogController({
         }
 
         // Calculate whether each parameter deviates from default factory settings (to highlight in neon green)
-        const def = DEFAULT_SCENE_PROFILE;
+        const def = getDefaultProfileForScene(sceneId);
         const modDjLogo = Boolean(dj.enabled) !== Boolean(def.djLogo.enabled) || (dj.position || 'center') !== (def.djLogo.position || 'center');
         const modDjSpin = (dj.spin || 'off') !== (def.djLogo.spin || 'off') || Math.abs((dj.spinSpeed ?? 1) - (def.djLogo.spinSpeed ?? 1)) > 0.05 || Math.abs((dj.scale ?? 1) - (def.djLogo.scale ?? 1)) > 0.05;
         const modStLogo = Boolean(st.enabled) !== Boolean(def.stationLogo.enabled) || (st.position || 'top-right') !== (def.stationLogo.position || 'top-right') || Math.abs((st.scale ?? 1) - (def.stationLogo.scale ?? 1)) > 0.05;
@@ -1445,6 +1578,38 @@ export function initSceneConfigCogController({
 
             if (matchFuzzyBtn) matchFuzzyBtn.classList.toggle('active', cfg.track.matchMode !== 'exact');
             if (matchExactBtn) matchExactBtn.classList.toggle('active', cfg.track.matchMode === 'exact');
+
+            // Disarm Cooldown & Live Countdown Rendering
+            const cooldownSlider = document.getElementById('slider-scene-trig-cooldown');
+            const cooldownDisp = document.getElementById('scene-trig-cooldown-display');
+            const presetBtns = document.querySelectorAll('.scene-trig-cooldown-preset');
+            const cdBanner = document.getElementById('scene-trig-cooldown-status-banner');
+            const cdTimerText = document.getElementById('scene-trig-cooldown-timer-text');
+
+            const cdMins = Number(cfg.cooldownMinutes) || 5;
+            if (cooldownSlider) cooldownSlider.value = cdMins;
+            if (cooldownDisp) cooldownDisp.textContent = `${cdMins} MIN`;
+            if (presetBtns) {
+                presetBtns.forEach(btn => {
+                    btn.classList.toggle('active', parseInt(btn.getAttribute('data-mins'), 10) === cdMins);
+                });
+            }
+
+            const remSec = sceneTriggersService.getCooldownRemainingSec(key);
+            if (remSec > 0 && cfg.enabled) {
+                if (cdBanner) cdBanner.style.display = 'flex';
+                const m = Math.floor(remSec / 60);
+                const s = String(remSec % 60).padStart(2, '0');
+                if (cdTimerText) cdTimerText.textContent = `${String(m).padStart(2, '0')}:${s} REMAINING`;
+                if (trigStatusBadge) {
+                    trigStatusBadge.textContent = `⏳ COOLDOWN (${String(m).padStart(2, '0')}:${s})`;
+                    trigStatusBadge.className = 'scene-cog-val-badge';
+                    trigStatusBadge.style.color = '#ffaa00';
+                    trigStatusBadge.style.borderColor = 'rgba(255, 170, 0, 0.6)';
+                }
+            } else {
+                if (cdBanner) cdBanner.style.display = 'none';
+            }
         }
     }
 
@@ -1540,23 +1705,28 @@ export function initSceneConfigCogController({
         const retroVhsSection = document.getElementById('scene-cog-retrovhs-section');
         if (activeConfigSceneId === 23) {
             if (retroVhsSection) retroVhsSection.style.display = 'block';
-            const vhs = profile?.retroVhsText || DEFAULT_SCENE_PROFILE.retroVhsText;
+            const vhs = profile?.retroVhsText || getDefaultProfileForScene(23).retroVhsText;
             const line1El = document.getElementById('input-vhs-line1');
             const line2El = document.getElementById('input-vhs-line2');
             const line3El = document.getElementById('input-vhs-line3');
-            const chkTrackEl = document.getElementById('chk-vhs-use-tracktitle');
+            const chkLine1TrackEl = document.getElementById('chk-vhs-line1-track');
             const selEffectEl = document.getElementById('select-vhs-effect');
             const selRotEl = document.getElementById('select-vhs-rotation-beats');
             const pickTextEl = document.getElementById('picker-vhs-text-color');
             const pickLightEl = document.getElementById('picker-vhs-light-color');
 
-            if (line1El) line1El.value = vhs.line1 || getDjProfile().djName || 'jkmclaren';
-            if (line2El) line2El.value = vhs.line2 || 'LIVE IN THE MIX';
-            if (line3El) {
-                line3El.value = vhs.line3 || 'RETRO VHS TEXT';
-                line3El.disabled = !!vhs.useTrackTitle;
+            const derivedDj = getDerivedDjName();
+            const isNowPlaying = vhs.line1UseNowPlaying === true; // default false (unticked)
+            if (line1El) {
+                line1El.value = (vhs.line1 && vhs.line1.trim()) || derivedDj;
+                line1El.placeholder = derivedDj;
             }
-            if (chkTrackEl) chkTrackEl.checked = !!vhs.useTrackTitle;
+            if (line2El) line2El.value = vhs.line2 || '';
+            if (line3El) line3El.value = vhs.line3 || '';
+            if (chkLine1TrackEl) {
+                chkLine1TrackEl.checked = isNowPlaying;
+            }
+            updateVhsLine1State(isNowPlaying);
             if (selEffectEl) selEffectEl.value = vhs.effect || 'classic_crt';
             if (selRotEl) selRotEl.value = String(vhs.rotationBeats || 16);
             if (pickTextEl) pickTextEl.value = vhs.textColor || '#ffffff';
@@ -1590,6 +1760,14 @@ export function initSceneConfigCogController({
         }
     }
 
+    function toggleSceneConfigModal(sceneId) {
+        if (modalBackdrop && (modalBackdrop.classList.contains('active') || modalBackdrop.classList.contains('open') || modalBackdrop.style.display === 'flex')) {
+            closeSceneConfigModal();
+        } else {
+            openSceneConfigModal(sceneId);
+        }
+    }
+
     // Wire up Active Scene Banner buttons on #pane-perform + global click delegation for .fx-card-cog-btn
     document.addEventListener('click', (e) => {
         const cardCog = e.target.closest('.fx-card-cog-btn');
@@ -1616,8 +1794,8 @@ export function initSceneConfigCogController({
         }
     });
 
-    // Initialize saved speeds for all 23 scenes from SceneProfileManager on startup
-    for (let i = 0; i < 23; i++) {
+    // Initialize saved speeds for all 24 scenes from SceneProfileManager on startup
+    for (let i = 0; i < 24; i++) {
         const p = SceneProfileManager.getProfile(i);
         if (p && p.fx) {
             if (!isDeckReactiveLockedScene(i) && p.fx.speed !== undefined && vfx && typeof vfx.setSceneSpeed === 'function') {
@@ -1638,13 +1816,38 @@ export function initSceneConfigCogController({
         updateActiveSceneBanner();
     });
 
+    onDjProfileChange((updated) => {
+        const derived = (updated && updated.djName && updated.djName.trim()) ? updated.djName.trim() : 'DJ NAME';
+        const line1El = document.getElementById('input-vhs-line1');
+        const chkLine1TrackEl = document.getElementById('chk-vhs-line1-track');
+        if (activeConfigSceneId === 23 && line1El && (!chkLine1TrackEl || !chkLine1TrackEl.checked)) {
+            const prof = SceneProfileManager.getProfile(23);
+            if (!prof.retroVhsText?.line1 || prof.retroVhsText.line1 === 'jkmclaren' || prof.retroVhsText.line1 === 'DJ NAME') {
+                line1El.value = derived;
+                saveRetroVhsParam('line1', derived);
+            }
+            line1El.placeholder = derived;
+        }
+    });
+
+    // Live 1-second countdown ticker for trigger disarm cooldown
+    setInterval(() => {
+        refreshAllSceneCardBadges();
+        updateActiveSceneBanner();
+        if (modalBackdrop && (modalBackdrop.classList.contains('active') || modalBackdrop.classList.contains('open') || modalBackdrop.style.display === 'flex')) {
+            renderTriggerState(activeConfigSceneId);
+        }
+    }, 1000);
+
     window.openSceneConfigModal = openSceneConfigModal;
     window.closeSceneConfigModal = closeSceneConfigModal;
+    window.toggleSceneConfigModal = toggleSceneConfigModal;
     window.updateActiveSceneBanner = updateActiveSceneBanner;
 
     return {
         openSceneConfigModal,
         closeSceneConfigModal,
+        toggleSceneConfigModal,
         updateActiveSceneBanner,
         refreshAllSceneCardBadges,
         refreshAllBadges: refreshAllSceneCardBadges
