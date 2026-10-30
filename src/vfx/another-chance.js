@@ -160,8 +160,8 @@ export const WetAsphaltShader = {
 
 // -----------------------------------------------------------------------------
 // High-Definition Particle Textures (128x128)
-// 1. Clearly Discernible Red Molecule (Spherical core with bright orbital rings)
-// 2. Clearly Discernible Heart (Solid crisp cardioid silhouette with glowing rim)
+// 1. Soft Satin Red Molecule (Spherical core with subtle orbital rings)
+// 2. Right-Side-Up Red Heart (Solid crisp cardioid silhouette with soft satin shading)
 // -----------------------------------------------------------------------------
 function generateMoleculeTexture() {
     const canvas = document.createElement('canvas');
@@ -172,37 +172,30 @@ function generateMoleculeTexture() {
 
     const cx = 64, cy = 64;
 
-    // Outer spherical aura
-    const grad = ctx.createRadialGradient(cx, cy, 8, cx, cy, 48);
-    grad.addColorStop(0, '#ffffff');
-    grad.addColorStop(0.25, '#ff6688');
-    grad.addColorStop(0.65, '#e00838');
-    grad.addColorStop(0.88, 'rgba(210, 8, 40, 0.6)');
-    grad.addColorStop(1, 'rgba(210, 8, 40, 0.0)');
+    // Soft satin red molecule sphere (no blinding white neon core)
+    const grad = ctx.createRadialGradient(cx, cy, 6, cx, cy, 46);
+    grad.addColorStop(0, '#ffa0b4');
+    grad.addColorStop(0.32, '#d81636');
+    grad.addColorStop(0.78, '#9e0a20');
+    grad.addColorStop(1, 'rgba(150, 10, 28, 0.0)');
 
     ctx.fillStyle = grad;
     ctx.beginPath();
-    ctx.arc(cx, cy, 48, 0, Math.PI * 2);
+    ctx.arc(cx, cy, 46, 0, Math.PI * 2);
     ctx.fill();
 
-    // Prominent orbital valence rings (gives immediate scientific/magical "molecule" look)
-    ctx.strokeStyle = 'rgba(255, 230, 240, 0.85)';
-    ctx.lineWidth = 3.5;
+    // Subtle orbital valence rings
+    ctx.strokeStyle = 'rgba(255, 170, 190, 0.65)';
+    ctx.lineWidth = 2.8;
     ctx.beginPath();
-    ctx.ellipse(cx, cy, 54, 22, -Math.PI / 4, 0, Math.PI * 2);
+    ctx.ellipse(cx, cy, 52, 20, -Math.PI / 4, 0, Math.PI * 2);
     ctx.stroke();
 
-    ctx.strokeStyle = 'rgba(255, 120, 160, 0.65)';
-    ctx.lineWidth = 2.5;
+    ctx.strokeStyle = 'rgba(255, 120, 150, 0.45)';
+    ctx.lineWidth = 1.8;
     ctx.beginPath();
-    ctx.ellipse(cx, cy, 54, 22, Math.PI / 4, 0, Math.PI * 2);
+    ctx.ellipse(cx, cy, 52, 20, Math.PI / 4, 0, Math.PI * 2);
     ctx.stroke();
-
-    // Nucleus atom dot
-    ctx.fillStyle = '#ffffff';
-    ctx.beginPath();
-    ctx.arc(cx, cy, 8, 0, Math.PI * 2);
-    ctx.fill();
 
     const texture = new THREE.CanvasTexture(canvas);
     texture.needsUpdate = true;
@@ -218,26 +211,28 @@ function generateHeartParticleTexture() {
 
     const cx = 64, cy = 60;
 
-    // Classic bold, crisp cardioid heart silhouette
+    // Classic cardioid heart silhouette:
+    // Top cleft is at cy - 18, top lobes at cy - 38
+    // Bottom tip is at cy + 44
     ctx.beginPath();
     ctx.moveTo(cx, cy + 44);
     ctx.bezierCurveTo(cx - 52, cy + 14, cx - 52, cy - 38, cx, cy - 18);
     ctx.bezierCurveTo(cx + 52, cy - 38, cx + 52, cy + 14, cx, cy + 44);
     ctx.closePath();
 
-    const grad = ctx.createRadialGradient(cx, cy - 6, 6, cx, cy, 54);
-    grad.addColorStop(0, '#ffffff');
-    grad.addColorStop(0.28, '#ff4466');
-    grad.addColorStop(0.70, '#d2152b');
-    grad.addColorStop(0.92, 'rgba(180, 0, 30, 0.85)');
-    grad.addColorStop(1, 'rgba(210, 8, 40, 0.0)');
+    // Rich satin red gradient (soft highlight, rich crimson body)
+    const grad = ctx.createRadialGradient(cx, cy - 8, 6, cx, cy, 52);
+    grad.addColorStop(0, '#ffaab8');
+    grad.addColorStop(0.30, '#d8152e');
+    grad.addColorStop(0.75, '#9a0c1e');
+    grad.addColorStop(1, 'rgba(140, 10, 24, 0.0)');
 
     ctx.fillStyle = grad;
     ctx.fill();
 
-    // Crisp outline stroke for sharp silhouette legibility
-    ctx.strokeStyle = 'rgba(255, 160, 190, 0.9)';
-    ctx.lineWidth = 2.5;
+    // Subtle edge outline
+    ctx.strokeStyle = 'rgba(255, 160, 180, 0.65)';
+    ctx.lineWidth = 2.0;
     ctx.stroke();
 
     const texture = new THREE.CanvasTexture(canvas);
@@ -269,14 +264,14 @@ function generateCircularBokehTexture() {
 }
 
 // -----------------------------------------------------------------------------
-// Clearly Discernible Morphing Particle Shader
+// Right-Side-Up Morphing Particle Shader (Normal Blending, Soft Lighting)
 // Floor molecules (with orbital rings) -> Mid-air transformation -> Upper hearts
 // -----------------------------------------------------------------------------
 const MorphParticleShader = {
     uniforms: {
         uMoleculeTex: { value: null },
         uHeartTex: { value: null },
-        uColor: { value: new THREE.Color(0xff2255) },
+        uColor: { value: new THREE.Color(0xd2152b) },
         uTime: { value: 0.0 },
         uBass: { value: 0.0 }
     },
@@ -297,13 +292,12 @@ const MorphParticleShader = {
             // Height-based progress from floor (-2.7) to top (6.0)
             float normH = clamp((wp.y + 2.7) / 8.5, 0.0, 1.0);
             
-            // Bold particle size clearly readable on high-res screens
-            float blossom = 1.0 + normH * 0.45;
-            float pSize = aScale * blossom * (1.0 + uBass * 0.20);
+            // Moderate, tasteful scale so particles are clear without crowding
+            float blossom = 1.0 + normH * 0.35;
+            float pSize = aScale * blossom * (1.0 + uBass * 0.15);
 
             vec4 mvPosition = viewMatrix * wp;
-            // High point size multiplier ensures ~45 to 65 screen pixels across
-            gl_PointSize = pSize * (520.0 / -mvPosition.z);
+            gl_PointSize = pSize * (360.0 / -mvPosition.z);
             gl_Position = projectionMatrix * mvPosition;
         }
     `,
@@ -317,21 +311,23 @@ const MorphParticleShader = {
         varying float vPhase;
 
         void main() {
-            // Unmistakable distinct phases:
-            // Y < -0.6: 100% Molecule (orbital ring visible at floor level)
-            // Y between -0.6 and 1.8: Clean morphing transition
-            // Y > 1.8: 100% Heart (bold crisp silhouette at mid & upper screen)
+            // WebGL PointSprite gotcha: gl_PointCoord has y=0 at top of point sprite.
+            // Inverting Y ensures the heart lobes are at the top and tip is at the bottom (right side up)
+            vec2 uv = vec2(gl_PointCoord.x, 1.0 - gl_PointCoord.y);
+
+            // Morph factor: 0.0 at floor -> 1.0 at upper screen
             float morph = smoothstep(-0.6, 1.8, vWorldY);
 
-            vec4 colMol = texture2D(uMoleculeTex, gl_PointCoord);
-            vec4 colHrt = texture2D(uHeartTex, gl_PointCoord);
+            vec4 colMol = texture2D(uMoleculeTex, uv);
+            vec4 colHrt = texture2D(uHeartTex, uv);
 
             vec4 blended = mix(colMol, colHrt, morph);
 
-            // Shimmer / gentle twinkle
-            float shimmer = 0.90 + 0.10 * sin(uTime * 2.2 + vPhase * 6.28);
+            // Subtle gentle shimmer
+            float shimmer = 0.94 + 0.06 * sin(uTime * 2.0 + vPhase * 6.28);
 
-            gl_FragColor = vec4(blended.rgb * uColor * shimmer, blended.a);
+            // Soft natural alpha (not blinding bloom/additive neon)
+            gl_FragColor = vec4(blended.rgb * uColor * shimmer, blended.a * 0.72);
         }
     `
 };
@@ -408,9 +404,9 @@ export function createAnotherChanceScene(parentGroup, { camera, renderer, scene 
     sceneGroup.add(floorMesh);
 
     // -------------------------------------------------------------------------
-    // 4. Clearly Discernible Morphing Particles (Floor Molecules -> Upper Hearts)
+    // 4. Subtle, Sparse Morphing Particles (Floor Molecules -> Upper Hearts)
     // -------------------------------------------------------------------------
-    const emberCount = 95; // Well-spaced count so each particle is distinctly trackable
+    const emberCount = 30; // Tasteful sparse count: only 5-8 visible at once
     const emberGeo = new THREE.BufferGeometry();
     const emberPos = new Float32Array(emberCount * 3);
     const emberVel = new Float32Array(emberCount * 3);
@@ -427,12 +423,11 @@ export function createAnotherChanceScene(parentGroup, { camera, renderer, scene 
         emberPos[e * 3 + 1] = -2.7 + (e / emberCount) * 8.8;
         emberPos[e * 3 + 2] = (Math.random() - 0.5) * 5.5;
 
-        emberVel[e * 3] = (Math.random() - 0.5) * 0.18;
-        emberVel[e * 3 + 1] = 0.70 + Math.random() * 0.65; // Upward ascent
-        emberVel[e * 3 + 2] = (Math.random() - 0.5) * 0.18;
+        emberVel[e * 3] = (Math.random() - 0.5) * 0.16;
+        emberVel[e * 3 + 1] = 0.60 + Math.random() * 0.55; // Gentle upward ascent
+        emberVel[e * 3 + 2] = (Math.random() - 0.5) * 0.16;
 
-        // Bold scale ensures clear legibility on all displays
-        emberScales[e] = 1.1 + Math.random() * 0.45;
+        emberScales[e] = 0.85 + Math.random() * 0.35;
         emberPhases[e] = Math.random();
     }
 
@@ -444,14 +439,14 @@ export function createAnotherChanceScene(parentGroup, { camera, renderer, scene 
         uniforms: {
             uMoleculeTex: { value: moleculeTex },
             uHeartTex: { value: heartTex },
-            uColor: { value: new THREE.Color(0xff2255) },
+            uColor: { value: new THREE.Color(0xd2152b) },
             uTime: { value: 0.0 },
             uBass: { value: 0.0 }
         },
         vertexShader: MorphParticleShader.vertexShader,
         fragmentShader: MorphParticleShader.fragmentShader,
         transparent: true,
-        blending: THREE.AdditiveBlending,
+        blending: THREE.NormalBlending, // Soft natural alpha blending, no blinding neon
         depthWrite: false
     });
 

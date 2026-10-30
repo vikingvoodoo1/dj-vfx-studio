@@ -478,34 +478,34 @@ export function initSceneCardThumbnails() {
                     ctx.fillStyle = 'rgba(255, 245, 230, 0.18)';
                     ctx.fillRect(w / 2 - 8, groundY + 5, 20, 1.5);
 
-                    // Rising Particles: red molecules on floor -> hearts near top
-                    for (let p = 0; p < 4; p++) {
-                        const px = 15 + ((p * 32 + t * 9) % (w - 30));
-                        const py = groundY - ((t * 13 + p * 11) % (groundY + 8));
+                    // Rising Particles: subtle molecules on floor -> hearts near top
+                    for (let p = 0; p < 2; p++) {
+                        const px = 25 + ((p * 55 + t * 8) % (w - 50));
+                        const py = groundY - ((t * 11 + p * 16) % (groundY + 8));
                         if (py > groundY * 0.55) {
                             // Red glowing molecule with orbital ring near floor
-                            ctx.fillStyle = 'rgba(255, 30, 70, 0.95)';
+                            ctx.fillStyle = 'rgba(210, 20, 45, 0.75)';
                             ctx.beginPath();
-                            ctx.arc(px, py, 2.4, 0, Math.PI * 2);
+                            ctx.arc(px, py, 2.2, 0, Math.PI * 2);
                             ctx.fill();
-                            ctx.strokeStyle = 'rgba(255, 200, 220, 0.8)';
-                            ctx.lineWidth = 0.8;
+                            ctx.strokeStyle = 'rgba(255, 180, 200, 0.6)';
+                            ctx.lineWidth = 0.7;
                             ctx.beginPath();
-                            ctx.ellipse(px, py, 3.4, 1.4, -0.4, 0, Math.PI * 2);
+                            ctx.ellipse(px, py, 3.2, 1.3, -0.4, 0, Math.PI * 2);
                             ctx.stroke();
                         } else {
-                            // Defined mini heart near top
-                            const hs = 3.0;
+                            // Right-side-up mini heart near top
+                            const hs = 2.8;
                             ctx.save();
                             ctx.translate(px, py);
                             ctx.beginPath();
                             ctx.moveTo(0, hs * 0.3);
                             ctx.bezierCurveTo(-hs, -hs * 0.6, -hs * 1.3, hs * 0.4, 0, hs * 1.15);
                             ctx.bezierCurveTo(hs * 1.3, hs * 0.4, hs, -hs * 0.6, 0, hs * 0.3);
-                            ctx.fillStyle = 'rgba(220, 20, 45, 0.95)';
+                            ctx.fillStyle = 'rgba(210, 20, 45, 0.75)';
                             ctx.fill();
-                            ctx.strokeStyle = 'rgba(255, 180, 200, 0.8)';
-                            ctx.lineWidth = 0.6;
+                            ctx.strokeStyle = 'rgba(255, 170, 190, 0.6)';
+                            ctx.lineWidth = 0.5;
                             ctx.stroke();
                             ctx.restore();
                         }

@@ -1,25 +1,21 @@
-# Active Task: Solid Smooth Sculptural Heart & High-Legibility Morphing Particles
+# Active Task: Fix Rising Hearts Orientation, Brightness & Count in Scene 25
 
 ## 1. User Goals
-- Replicate the iconic smooth, solid sculptural red heart prop from the attached Roger Sanchez video still (remove all inside graphics, wires, internal lights, shockwave rings, and emissive pulsing).
-- Make the rising particles clearly and unmistakably discernible: bold red molecules with orbital rings at the floor, visibly morphing into crisp glowing red hearts as they ascend toward and off the top of the screen.
+- **Orientation**: Fix rising hearts being upside down so they are right-side up (lobes at the top, tip at the bottom).
+- **Brightness**: Tone down excessive brightness / blinding glow so they look soft, rich, and velvety red.
+- **Particle Count**: Significantly reduce count so they are sparse, calm, and tasteful (not overcrowded).
 
 ## 2. Completed Changes
 - [src/vfx/another-chance.js](file:///Users/jarikuhanen/agy/dj-vfx-studio/src/vfx/another-chance.js):
-  - **Solid, Smooth Sculptural 3D Heart**:
-    - Removed all inside graphics: deleted `shockRingMesh` (shockwave ring slicing through heart), internal point/ambient lights, and emissive pulse updates.
-    - Set `THREE.MeshStandardMaterial` with vibrant red (`#d2152b`), satin finish (`roughness: 0.36`, `metalness: 0.04`), and `THREE.FrontSide`.
-    - Authentic external studio lighting matching the video still: overhead key `SpotLight` at `(3.2, 7.5, 4.0)` casting the iconic curved highlight on the left shoulder, balanced by a gentle front-left fill light and ambient hemisphere sky light.
-  - **Clearly Discernible Morphing Particles**:
-    - Scaled point size significantly up (`gl_PointSize = pSize * (520.0 / -mvPosition.z)`, ~45 to 65 screen pixels across).
-    - Rendered in high-res 128x128:
-      - **Floor Molecule**: Bright spherical red core with unmistakable atomic/valence orbital rings.
-      - **Upper Heart**: Crisp, solid red cardioid heart with a bright core and glowing rim.
-    - Clear morph height: 100% molecule below $Y = -0.6$, smooth morphing transition between $Y = -0.6$ and $1.8$, and 100% bold heart above $Y = 1.8$ floating off the top of the screen.
+  - **Right-Side-Up Orientation**: Inverted point-sprite Y-sampling (`vec2 uv = vec2(gl_PointCoord.x, 1.0 - gl_PointCoord.y)`) to correct the WebGL PointCoord inverted Y convention, ensuring the lobes are upright at the top and the tip points downwards.
+  - **Toned Down Brightness**:
+    - Replaced `THREE.AdditiveBlending` with `THREE.NormalBlending` so overlapping particles do not blow out bloom into neon white.
+    - Softened particle textures and shader output to a rich, warm satin crimson (`#d2152b` with soft alpha $0.72$), eliminating blinding glare.
+  - **Reduced Particle Count**: Lowered particle count from 95 to **30**, resulting in only 5–8 sparse, peaceful particles ascending at any given time.
 - [src/ui/scene-thumbnails.js](file:///Users/jarikuhanen/agy/dj-vfx-studio/src/ui/scene-thumbnails.js):
-  - Updated Scene 25 animated thumbnail to reflect the solid smooth heart prop and distinct orbital-ring molecules morphing into hearts near the top.
+  - Updated Scene 25 thumbnail to reflect right-side-up hearts, softened brightness, and reduced count (2 preview particles).
 
 ## 3. Verification & Quality Assurance
 - `node --check` across modified modules: PASSED.
 - `npm run verify`: 53/53 QA domain checks PASSED.
-- `npm run build`: Production bundle compiled cleanly in 1.10s with zero errors.
+- `npm run build`: Production bundle built cleanly in 1.14s with zero errors.
