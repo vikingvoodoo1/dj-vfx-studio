@@ -464,21 +464,6 @@ export function initSceneCardThumbnails() {
                         ctx.fill();
                     }
 
-                    // Visible Overhead Spotlight Ray Beam descending from top-right onto heart
-                    ctx.save();
-                    ctx.beginPath();
-                    ctx.moveTo(w * 0.72, 0); // Spotlight apex
-                    ctx.lineTo(w * 0.28, h * 0.85); // Left beam edge on ground
-                    ctx.lineTo(w * 0.88, h * 0.85); // Right beam edge on ground
-                    ctx.closePath();
-                    const beamGrad = ctx.createLinearGradient(w * 0.72, 0, w * 0.55, h * 0.85);
-                    beamGrad.addColorStop(0, 'rgba(255, 245, 230, 0.32)');
-                    beamGrad.addColorStop(0.5, 'rgba(255, 240, 220, 0.15)');
-                    beamGrad.addColorStop(1, 'rgba(255, 240, 220, 0.0)');
-                    ctx.fillStyle = beamGrad;
-                    ctx.fill();
-                    ctx.restore();
-
                     // Wet asphalt reflection ground
                     const groundY = h * 0.74;
                     ctx.fillStyle = '#0a0b12';
