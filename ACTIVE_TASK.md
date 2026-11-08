@@ -1,29 +1,41 @@
-# Active Task: Roger Sanchez Tribute 3D Heart Prop & Calm Right-Side-Up Particles
+# Active Task: Fix DJ Logo Visibility & Auto-Resume on Video Playback Scene Transitions
 
-## 1. User Goals
-- **Perfect 3D Heart Shape**: True iconic heart geometry matching the Roger Sanchez "Another Chance" music video prop. It must feature two tall, bulbous rounded upper lobes, a deep clean V-cleft notch in the center, and sleek convex flanks tapering down to a graceful bottom point—not an indented sphere or apple shape.
-- **Pure Solid Surface**: Completely smooth, solid, opaque red fiberglass surface with zero internal graphics, zero seams, zero folds, and zero shadow lines.
-- **Calm, Sparse, Right-Side-Up Particles**: Rising particles that start on the floor as red molecules with subtle orbital rings and morph into heart shapes as they ascend; strictly right-side up (lobes at top, tip at bottom), softened satin brightness (no neon blowout), sparse count (16 total), and kept away from the front of the 3D heart so the heart's surface remains 100% clean and unobstructed.
-- **Organic Motion**: Gentle macro swell (small to large and back down over an 18s wave) and slow resting heartbeat pulse.
+## 1. User Goal
+Fix bug where switching to the Video Playback scene (Scene 22 / Scene 23 Cyber Cinema) and switching back to a normal scene causes the DJ Logo to disappear and fail to reappear even when toggled.
 
-## 2. Root Cause Analysis & Architectural Fixes
-1. **Deformed Sphere vs. True Mathematical Heart Surface**:
-   - Deforming a single sphere by depressing the top pole with an exponential cleft produces an apple-like indent with a single round dome, rather than the quintessential two tall, bulbous upper lobes and deep V-cleft of a true heart.
-   - **Fix**: Rebuilt `createVolumetricHeartGeometry` using the true **Julia / Wolfram 3D Parametric Heart Surface**:
-     $$X(u, v) = [15\sin(u) - 4\sin(3u)] \cdot \sin(v) \cdot \text{scale}$$
-     $$Y(u, v) = [15\cos(u) - 5\cos(2u) - 2\cos(3u) - \cos(4u) + 3.25] \cdot \sin(v) \cdot \text{scale}$$
-     $$Z(u, v) = 8.5\cos(v) \cdot \text{scale}$$
-     This formulation generates the exact mathematical cardioid with two distinct towering lobes ($Y = 1.51$), a deep center cleft ($Y = 0.94$), and a tapered bottom tip ($Y = -1.45$), inflated into a 3D volumetric fiberglass prop.
-2. **Pole Fan Triangulation & Normal Precision**:
-   - Replaced degenerate quad poles with welded triangle fans at the front (+Z) and back (-Z) poles, guaranteeing $0$ NaN normals and exact unit normal vectors $(0, 0, \pm 1)$ at the apexes.
-3. **View-Corridor Particle Clearance**:
-   - Kept all 16 particles restricted strictly to the flanks ($|X| \ge 2.8$) and deep background ($Z \le -2.5$), ensuring no particles ever cross or occlude the front face of the 3D heart.
+## 2. Root Cause Analysis
+1. **Destructive Media Reloading on Every Scene Switch (`applySceneProfile` in `src/main.js`)**:
+   - `SceneProfileManager.getProfile(sceneIndex)` returns default profile containing `url: '/images/logo/jkmclaren_shock.mp4'`.
+   - `applySceneProfile` blindly invoked `selectDjLogo(profile.djLogo.url)` on every scene switch, even for uncustomized scenes.
+   - This tore down the active `<video>` element (`pause()`, `removeAttribute('src')`, `load()`, `logoVideoElement = null`), re-allocated a new `<video>`, and triggered autoplay rejection during background/scene GPU changes.
+   - If the user had loaded a custom DJ logo (PNG/MP4), it was wiped out on switch.
+2. **Missing Video Resumption on Visibility Toggle (`vfx.setLogoVisible` vs `vfx.playLogoVideo`)**:
+   - When the user toggles the DJ Logo ON via `btnToggleDjLogoTop`, `logoBadge`, or hotkey `L`, `updateLogoVisibility(active)` only called `vfx.setLogoVisible(isLogoActive)`.
+   - `vfx.setLogoVisible` only updated visibility and transition state, never calling `playLogoVideo()` or `video.play()`.
+   - When the video is paused, luminance is 0, and `HighClarityLogoShader` discards 100% of fragments, making the logo completely invisible.
+3. **Missing Auto-Recovery in Animation Loop (`src/effects.js`)**:
+   - If `logoVideoElement` was paused during a scene change, `animate()` never resumed it, leaving it stuck at paused frame 0.
+4. **CORS & `encodeURI` Issues in `loadLogoMedia`**:
+   - Calling `encodeURI` on `data:` or `blob:` URLs corrupted URLs; setting `crossOrigin = 'anonymous'` on local/blob/data URLs can cause CORS taint/load failures.
+5. **Background Decoder Resource Leaks (`switchFX` in `src/effects.js`)**:
+   - Leaving Scene 22 paused `directVideoOverlay`, but left `videoChannelA` and `videoChannelB` playing in the background.
+6. **Top Bar Video Scene Toggle (`btn-toggle-video-scene-top`)**:
+   - Missing click listener to toggle Cyber Cinema Video scene on and off cleanly.
 
-## 3. Modified Files
-- [src/vfx/another-chance.js](file:///Users/jarikuhanen/agy/dj-vfx-studio/src/vfx/another-chance.js)
-- [src/ui/scene-thumbnails.js](file:///Users/jarikuhanen/agy/dj-vfx-studio/src/ui/scene-thumbnails.js)
+## 3. Planned Changes
+- `src/effects.js`:
+  - `loadLogoMedia`: Fix CORS and `encodeURI` for local/data/blob sources.
+  - `loadStationLogoMedia`: Fix CORS and `encodeURI` for local/data/blob sources.
+  - `setLogoVisible`: Call `playLogoVideo()` when making logo visible.
+  - `setStationLogoVisible`: Call `playStationLogoVideo()` when making station logo visible.
+  - `switchFX`: Explicitly invoke `playLogoVideo()` and `playStationLogoVideo()` if visible; pause `videoChannelA` and `videoChannelB` when `index !== 22`.
+  - `animate`: Add paused-state recovery (`play().catch()`) and texture `needsUpdate` guard for `logoVideoElement` and `stationLogoVideoElement`.
+- `src/main.js`:
+  - `applySceneProfile`: Guard DJ and Station logo reloads: only call `selectDjLogo` if customized and changed, or if initial URL is missing.
+  - `updateLogoVisibility` & `updateStationLogoVisibility`: Auto-call `playLogoVideo()` / `playStationLogoVideo()`.
+  - Wire `btnToggleVideoSceneTop` click listener to toggle Scene 22 and restore previous scene.
 
-## 4. Verification & QA Status
-- `node --check src/vfx/another-chance.js`: PASSED.
-- `npm run verify`: 53/53 QA domain checks PASSED.
-- `npm run build`: Production bundle compiled in 1.12s with zero errors.
+## 4. Verification
+- `node --check src/effects.js` & `node --check src/main.js`
+- `npm run verify` (all 5 QA domains / 53 checks)
+- `npm run build`

@@ -469,6 +469,7 @@ async function init() {
     const btnToggleStationLogoTop = document.getElementById('btn-toggle-station-logo-top');
     const btnToggleFlyerTop = document.getElementById('btn-toggle-flyer-top');
     const btnToggleNowplayingTop = document.getElementById('btn-toggle-nowplaying-top');
+    const btnToggleVideoSceneTop = document.getElementById('btn-toggle-video-scene-top');
     const djPowerStatusText = document.getElementById('dj-power-status-text');
     const stationPowerStatusText = document.getElementById('station-power-status-text');
     const flyerPowerStatusText = document.getElementById('flyer-power-status-text');
@@ -1719,6 +1720,17 @@ async function init() {
     }
     if (btnToggleNowplayingTop) {
         btnToggleNowplayingTop.addEventListener('click', () => setTrackBannerEnabled(!isTrackBannerEnabled, true));
+    }
+    if (btnToggleVideoSceneTop) {
+        btnToggleVideoSceneTop.addEventListener('click', () => {
+            const current = (vfx && typeof vfx.getCurrentFX === 'function') ? vfx.getCurrentFX() : 0;
+            if (current === 22) {
+                selectFX(lastNonVideoFxIndex, true);
+            } else {
+                lastNonVideoFxIndex = current;
+                selectFX(22, true);
+            }
+        });
     }
 
     // Manual Track Injection from Now Playing Panel
@@ -3212,6 +3224,9 @@ async function init() {
     function updateLogoVisibility(active, broadcast = true) {
         isLogoActive = !!active;
         vfx.setLogoVisible(isLogoActive);
+        if (isLogoActive && vfx && typeof vfx.playLogoVideo === 'function') {
+            vfx.playLogoVideo();
+        }
         if (logoBadge) {
             logoBadge.textContent = isLogoActive ? 'DJ: ON' : 'DJ: OFF';
             logoBadge.style.color = isLogoActive ? '#00ffcc' : 'rgba(255,255,255,0.4)';
@@ -3590,6 +3605,9 @@ async function init() {
     function updateStationLogoVisibility(active, broadcast = true) {
         isStationLogoActive = !!active;
         vfx.setStationLogoVisible(isStationLogoActive);
+        if (isStationLogoActive && vfx && typeof vfx.playStationLogoVideo === 'function') {
+            vfx.playStationLogoVideo();
+        }
         if (stationLogoBadge) {
             stationLogoBadge.textContent = isStationLogoActive ? 'STATION: ON' : 'STATION: OFF';
             stationLogoBadge.style.color = isStationLogoActive ? '#00ffcc' : 'rgba(255,255,255,0.4)';
@@ -6480,9 +6498,13 @@ async function init() {
     const btnRandomFx = document.getElementById('btn-random-fx');
     const fxPaneActiveBadge = document.getElementById('fx-pane-active-badge');
     const fxPaneCatPills = document.querySelectorAll('#fx-pane-cat-pills button');
+    let lastNonVideoFxIndex = 0;
 
     function selectFX(index, broadcast = true) {
         const targetIndex = ((index % TOTAL_FX) + TOTAL_FX) % TOTAL_FX;
+        if (targetIndex !== 22) {
+            lastNonVideoFxIndex = targetIndex;
+        }
         const meta = SCENE_METADATA.find(s => s.id === targetIndex);
         if (meta && meta.requirements?.strictDeck && typeof getTelemetryRequirementStatus === 'function') {
             const reqStatus = getTelemetryRequirementStatus();
@@ -7551,7 +7573,9 @@ async function init() {
                 } else {
                     updateLogoVisibility(isLogoActive, false);
                 }
-                if (profile.djLogo.url) {
+                if (isSceneCustomized && profile.djLogo.url && profile.djLogo.url !== currentDjLogoUrl) {
+                    selectDjLogo(profile.djLogo.url, profile.djLogo.title, profile.djLogo.isVideo, false);
+                } else if (!currentDjLogoUrl && profile.djLogo.url) {
                     selectDjLogo(profile.djLogo.url, profile.djLogo.title, profile.djLogo.isVideo, false);
                 } else if (currentDjLogoUrl) {
                     vfx.setLogoVisible(isLogoActive);
@@ -7607,7 +7631,9 @@ async function init() {
                 } else {
                     updateStationLogoVisibility(isStationLogoActive, false);
                 }
-                if (profile.stationLogo.url) {
+                if (isSceneCustomized && profile.stationLogo.url && profile.stationLogo.url !== currentStationLogoUrl) {
+                    selectStationLogo(profile.stationLogo.url, profile.stationLogo.title, profile.stationLogo.isVideo, false);
+                } else if (!currentStationLogoUrl && profile.stationLogo.url) {
                     selectStationLogo(profile.stationLogo.url, profile.stationLogo.title, profile.stationLogo.isVideo, false);
                 } else if (currentStationLogoUrl) {
                     vfx.setStationLogoVisible(isStationLogoActive);

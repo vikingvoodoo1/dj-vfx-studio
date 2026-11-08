@@ -427,8 +427,14 @@ export function createVFXScene(container) {
 
             if (isVideo) {
                 const video = document.createElement('video');
-                video.src = encodeURI(sourceUrl);
-                video.crossOrigin = 'anonymous';
+                const isRemote = /^https?:\/\//i.test(sourceUrl);
+                if (isRemote) {
+                    video.crossOrigin = 'anonymous';
+                }
+                const formattedSrc = (typeof sourceUrl === 'string' && (sourceUrl.startsWith('data:') || sourceUrl.startsWith('blob:')))
+                    ? sourceUrl
+                    : encodeURI(sourceUrl);
+                video.src = formattedSrc;
                 video.loop = true;
                 video.muted = true;
                 video.playsInline = true;
@@ -456,7 +462,13 @@ export function createVFXScene(container) {
                 applyLogoPlacement();
             } else {
                 const loader = new THREE.TextureLoader();
-                loader.load(encodeURI(sourceUrl), (tex) => {
+                if (/^https?:\/\//i.test(sourceUrl)) {
+                    loader.setCrossOrigin('anonymous');
+                }
+                const formattedSrc = (typeof sourceUrl === 'string' && (sourceUrl.startsWith('data:') || sourceUrl.startsWith('blob:')))
+                    ? sourceUrl
+                    : encodeURI(sourceUrl);
+                loader.load(formattedSrc, (tex) => {
                     logoTexture = tex;
                     logoTexture.minFilter = THREE.LinearFilter;
                     logoTexture.magFilter = THREE.LinearFilter;
@@ -697,8 +709,14 @@ export function createVFXScene(container) {
 
             if (isVideo) {
                 const video = document.createElement('video');
-                video.src = encodeURI(sourceUrl);
-                video.crossOrigin = 'anonymous';
+                const isRemote = /^https?:\/\//i.test(sourceUrl);
+                if (isRemote) {
+                    video.crossOrigin = 'anonymous';
+                }
+                const formattedSrc = (typeof sourceUrl === 'string' && (sourceUrl.startsWith('data:') || sourceUrl.startsWith('blob:')))
+                    ? sourceUrl
+                    : encodeURI(sourceUrl);
+                video.src = formattedSrc;
                 video.loop = true;
                 video.muted = true;
                 video.playsInline = true;
@@ -722,7 +740,13 @@ export function createVFXScene(container) {
                 stationLogoShaderMat.needsUpdate = true;
             } else {
                 const loader = new THREE.TextureLoader();
-                loader.load(encodeURI(sourceUrl), (tex) => {
+                if (/^https?:\/\//i.test(sourceUrl)) {
+                    loader.setCrossOrigin('anonymous');
+                }
+                const formattedSrc = (typeof sourceUrl === 'string' && (sourceUrl.startsWith('data:') || sourceUrl.startsWith('blob:')))
+                    ? sourceUrl
+                    : encodeURI(sourceUrl);
+                loader.load(formattedSrc, (tex) => {
                     stationLogoTexture = tex;
                     stationLogoTexture.minFilter = THREE.LinearFilter;
                     stationLogoTexture.magFilter = THREE.LinearFilter;
@@ -759,6 +783,9 @@ export function createVFXScene(container) {
 
     function setStationLogoVisible(visible, immediate = false) {
         stationLogoVisible = !!visible;
+        if (stationLogoVisible) {
+            playStationLogoVideo();
+        }
         if (immediate) {
             stationLogoTransition.state = visible ? 'visible' : 'hidden';
             stationLogoTransition.progress = visible ? 1.0 : 0.0;
@@ -6953,6 +6980,12 @@ export function createVFXScene(container) {
             logoGroup.visible = logoVisible && logoTransition.state !== 'hidden';
             stationLogoGroup.visible = stationLogoVisible && stationLogoTransition.state !== 'hidden';
             flyerGroup.visible = flyerVisible && flyerTransition.state !== 'hidden';
+            if (logoVisible) {
+                playLogoVideo();
+            }
+            if (stationLogoVisible) {
+                playStationLogoVideo();
+            }
             if (index !== 3 && edisonBulbs && edisonBulbs.length > 0) {
                 for (let b = 0; b < edisonBulbs.length; b++) {
                     edisonBulbs[b].light.intensity = 0.0;
@@ -7004,6 +7037,12 @@ export function createVFXScene(container) {
                     directVideoOverlay.style.display = 'none';
                     directVideoOverlay.pause();
                 }
+                if (videoChannelA && !videoChannelA.paused) {
+                    videoChannelA.pause();
+                }
+                if (videoChannelB && !videoChannelB.paused) {
+                    videoChannelB.pause();
+                }
             }
             const targetPR = getOptimalPixelRatio();
             if (renderer.getPixelRatio() !== targetPR) {
@@ -7034,6 +7073,9 @@ export function createVFXScene(container) {
     // Logo Control API
     function setLogoVisible(visible, immediate = false) {
         logoVisible = !!visible;
+        if (logoVisible) {
+            playLogoVideo();
+        }
         if (immediate) {
             logoTransition.state = visible ? 'visible' : 'hidden';
             logoTransition.progress = visible ? 1.0 : 0.0;
@@ -7197,6 +7239,12 @@ export function createVFXScene(container) {
 
         // 1. Animate Logo Layer
         if (logoGroup.visible && logoMesh) {
+            if (logoVideoElement && logoVideoElement.paused) {
+                logoVideoElement.play().catch(() => {});
+            }
+            if (logoTexture) {
+                logoTexture.needsUpdate = true;
+            }
             const trans = computeTransitionTransforms(logoTransition);
             logoShaderMat.uniforms.uOpacity.value = logoBaseOpacity * trans.opacity;
 
@@ -7280,6 +7328,12 @@ export function createVFXScene(container) {
 
         // 1b. Animate Station Logo Layer
         if (stationLogoGroup.visible && stationLogoMesh) {
+            if (stationLogoVideoElement && stationLogoVideoElement.paused) {
+                stationLogoVideoElement.play().catch(() => {});
+            }
+            if (stationLogoTexture) {
+                stationLogoTexture.needsUpdate = true;
+            }
             const trans = computeTransitionTransforms(stationLogoTransition);
             stationLogoShaderMat.uniforms.uOpacity.value = stationLogoBaseOpacity * trans.opacity;
 
