@@ -10764,9 +10764,11 @@ async function init() {
             if (bpm && bpm > 40 && bpm < 300) {
                 markPlaybackActivity();
                 if (packet.isHardware) {
+                    isHardwareConnected = true;
                     notifyHardwareDeckPacket(packet.ecosystem ? packet.ecosystem.toUpperCase() : 'PRO DJ LINK');
                 }
                 bpmVal.textContent = Number(bpm).toFixed(1);
+                bpmVal.style.opacity = '1.0';
                 vfx.setBPM(bpm);
                 if (vfx.setDeckData) vfx.setDeckData({ deck: deck || 1, bpm: Number(bpm) });
                 broadcastSync({ type: 'set_bpm', bpm });
@@ -10787,6 +10789,7 @@ async function init() {
         },
         onBeat: (deck, beatCount, packet = {}) => {
             markPlaybackActivity();
+            isHardwareConnected = true;
             if (packet.isHardware || isHardwareDeckStreaming) {
                 notifyHardwareDeckPacket(packet.ecosystem ? packet.ecosystem.toUpperCase() : 'PRO DJ LINK');
                 advanceCDJBeat(beatCount, true);

@@ -1327,6 +1327,27 @@ async function startStageLinq() {
                 handleIncomingBPM(status.currentBpm, deckNum, 'stagelinq');
             }
 
+            // Sync play state from Denon Engine Player status
+            if (status.playState !== undefined || status.play !== undefined) {
+                const isPlaying = Boolean(
+                    status.playState === true || status.play === true ||
+                    status.playState === 1 || status.play === 1 ||
+                    String(status.playState).toLowerCase() === 'playing' ||
+                    String(status.play).toLowerCase() === 'playing'
+                );
+                const currentDeck = deckStatuses.get(deckNum) || { deck: deckNum };
+                currentDeck.play = isPlaying;
+                currentDeck.isHardware = true;
+                deckStatuses.set(deckNum, currentDeck);
+                broadcast({
+                    type: 'deck_telemetry',
+                    deck: deckNum,
+                    play: isPlaying,
+                    isHardware: true,
+                    ecosystem: 'stagelinq'
+                });
+            }
+
             // In StageLinQ, SongName and ArtistName often stream as individual state changes after songLoaded
             if (status.songLoaded === false) {
                 const deckKey = String(deckNum);
@@ -1465,11 +1486,21 @@ async function startStageLinq() {
                 });
             }
 
-            // Deck Play status: /Engine/Deck1/Play or /Engine/Deck2/Play
-            const deckPlayMatch = name.match(/Engine\/Deck(\d+)\/Play(?:State)?/i);
-            if (deckPlayMatch) {
+            // Deck Play status: /Engine/Deck1/Play or /Engine/Deck1/PlayState or /Engine/Deck1/Track/PlayPauseLEDState
+            // Note: Anchored with $ and !endsWith('Path') to prevent matching /Engine/Deck1/PlayStatePath
+            const deckPlayMatch = name.match(/Engine\/Deck(\d+)\/(?:Track\/)?Play(?:State|PauseLEDState)?$/i);
+            if (deckPlayMatch && !name.endsWith('Path')) {
                 const d = parseInt(deckPlayMatch[1], 10);
-                const isPlaying = Boolean(json.state ?? json.value);
+                const rawVal = json.state ?? json.value ?? json.playState ?? json.play;
+                let isPlaying = false;
+                if (typeof rawVal === 'boolean') {
+                    isPlaying = rawVal;
+                } else if (typeof rawVal === 'number') {
+                    isPlaying = rawVal > 0;
+                } else if (typeof rawVal === 'string') {
+                    const low = rawVal.toLowerCase().trim();
+                    isPlaying = (low === 'playing' || low === 'true' || low === '1' || low === 'play');
+                }
                 const currentDeck = deckStatuses.get(d) || { deck: d };
                 currentDeck.play = isPlaying;
                 currentDeck.isHardware = true;
@@ -1539,6 +1570,21 @@ async function startStageLinq() {
                         deckLastBeatInt.set(deckNum, currentBeatInt);
                         const beatInBar = ((currentBeatInt % 4) + 4) % 4 + 1;
                         handleIncomingBeat(deckNum, beatInBar, 'stagelinq');
+
+                        // If beats are advancing, this deck is actively playing live audio
+                        const currentDeck = deckStatuses.get(deckNum) || { deck: deckNum };
+                        if (!currentDeck.play) {
+                            currentDeck.play = true;
+                            currentDeck.isHardware = true;
+                            deckStatuses.set(deckNum, currentDeck);
+                            broadcast({
+                                type: 'deck_telemetry',
+                                deck: deckNum,
+                                play: true,
+                                isHardware: true,
+                                ecosystem: 'stagelinq'
+                            });
+                        }
                     }
                 }
                 if (deckData.totalBeats && deckData.totalBeats > 0 && deckData.beat !== undefined) {
