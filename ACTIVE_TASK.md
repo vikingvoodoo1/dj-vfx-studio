@@ -1,36 +1,43 @@
-# Active Task: Security Scheduling, Test Backlog Tracking & Ecosystem Documentation
+# Active Task: Phase 2 (Social Reel Maker) & Phase 3 (Meta Graph API Publisher)
 
-## 1. User Goal
-1. Document and actively track the security agent for additional tests to be added (SRI, DNSSEC/CAA, WAF rules, Node.js runtime baselines, port bindings).
-2. Schedule automated runs using GitHub Actions schedule method (`.github/workflows/security-audit.yml`).
-3. Note and document all other methods of invoking this for periodic scheduling (macOS launchd, crontab, Antigravity /schedule, git hooks).
+## 1. Project Context & Workspace
+- **Repositories**:
+  - `dj-vfx-studio` (`/Users/jarikuhanen/agy/dj-vfx-studio`)
+  - `jkmclaren-dj-website` (`/Users/jarikuhanen/agy/jkmclaren-dj-website`)
+- **Current Git Status**: Both repositories are 100% committed, rebased, and synchronized with `origin/main`.
+- **Ecosystem Port Directory**:
+  - `:5173` - Vite 3D Visualizer & Widescreen Flight Deck
+  - `:8080` - StageLinQ Universal Bridge & Flight Deck Service
+  - `:8001` - Waveform Service
+  - `:3333` - Website Local Dev
 
-## 2. Completed Milestones
-1. ✅ **GitHub Actions Weekly Security Audit Schedule ([`.github/workflows/security-audit.yml`](file:///Users/jarikuhanen/agy/jkmclaren-dj-website/.github/workflows/security-audit.yml))**:
-   - Configured weekly automated schedule: `cron: '30 7 * * 1'` (every Monday at 07:30 UTC).
-   - Added manual one-click trigger via `workflow_dispatch` with custom recipient email input.
-   - Uploads audit reports as GitHub artifacts and attaches markdown summary to `$GITHUB_STEP_SUMMARY`.
-   - Supports optional authenticated SMTP relay via secrets (`SMTP_HOST`, `SMTP_PORT`, `SMTP_USERNAME`, `SMTP_PASSWORD`).
-2. ✅ **Authored Dedicated Security & Vulnerability Auditor Guide ([`SECURITY_AND_VULNERABILITY_AUDITOR_GUIDE.md`](file:///Users/jarikuhanen/agy/dj-vfx-studio/SECURITY_AND_VULNERABILITY_AUDITOR_GUIDE.md))**:
-   - Detailed defensive scope and 4 active audit pillars (npm audit CVEs, token leak detection, OWASP headers, TLS certificate health).
-   - Formally documented the **Security Backlog & Additional Tests to Track**:
-     - *Test 5*: Subresource Integrity (SRI) for external CDNs.
-     - *Test 6*: DNSSEC & CAA Record Verification.
-     - *Test 7*: Cloudflare WAF & Ruleset Readiness.
-     - *Test 8*: Node.js Engine & Runtime Security Baseline.
-     - *Test 9*: Open Port & Localhost Loopback Interface Binding Guard.
-     - *Test 10*: Dependency License Compliance.
-     - *Test 11*: Rate-Limiting & DoS Resilience Verification.
-   - Documented **5 Periodic Scheduling Methods** (GitHub Actions cron, macOS `launchd` plist daemon, UNIX `crontab`, Antigravity `/schedule`, and pre-push git hooks).
-   - Mirrored guide into [`jkmclaren-dj-website/SECURITY_AND_VULNERABILITY_AUDITOR_GUIDE.md`](file:///Users/jarikuhanen/agy/jkmclaren-dj-website/SECURITY_AND_VULNERABILITY_AUDITOR_GUIDE.md).
-3. ✅ **Updated Documentation Guardian ([`scripts/verify-documentation-sync.mjs`](file:///Users/jarikuhanen/agy/dj-vfx-studio/scripts/verify-documentation-sync.mjs))**:
-   - Added `SECURITY_AND_VULNERABILITY_AUDITOR_GUIDE.md`, workflow file, and audit reports to tracking array.
-   - Added feature coverage assertions for Security Backlog tracking and Periodic Scheduling documentation.
-   - Verified relative link integrity across all guides.
-4. ✅ **Updated Ecosystem References**:
-   - Cross-linked into [`README.md`](file:///Users/jarikuhanen/agy/dj-vfx-studio/README.md), [`FEATURES.md`](file:///Users/jarikuhanen/agy/dj-vfx-studio/FEATURES.md), and [`AGENTS_AND_SKILLS_GUIDE.md`](file:///Users/jarikuhanen/agy/dj-vfx-studio/AGENTS_AND_SKILLS_GUIDE.md).
-5. ✅ **All 107 QA Checks Passed**:
-   - `npm run verify` passed all 107 assertions cleanly (54 Studio Health + 23 Native Parity + 30 Doc Sync).
-6. ✅ **Build Parity & Ecosystem Commit**:
-   - Diagnosed build version delta (Cloudflare `1.2.300` vs local `1.2.230`) as automated 4x daily scrapers (`scheduled-sync.yml`).
-   - Synchronized working tree and committed all features, architecture guides, security auditor scripts, and native launcher updates.
+---
+
+## 2. Active Roadmap: Phase 2 & Phase 3
+
+### Phase 2: Social Promo & Reel Maker Lab (9:16 Vertical Video)
+1. **Vertical 9:16 Canvas & Viewport Mode**:
+   - 1080x1920 portrait canvas generator within VFX Studio / Flight Deck.
+   - Preset aspect ratio switcher (16:9 Landscape Stage vs 9:16 Vertical Reel/Story vs 1:1 Feed).
+2. **Audio Reactive Waveform & Motion Elements**:
+   - Audio snippet preview/scrubber with waveform overlay (integrating with `:8001` or WebAudio FFT).
+   - Motion templates: DJ flyer/cover art zoom-pulse, animated kinetic typography (Track, Artist, Event Date).
+3. **In-Browser Video Exporter**:
+   - `MediaRecorder` API canvas capture stream exporting high-quality MP4 / WebM video clips (15s / 30s / 60s teaser clips).
+   - Wired to the `[📱 PROMOTE]` buttons on the Flight Deck DJ sets feed.
+
+### Phase 3: Meta Graph API Instagram & Facebook Publisher
+1. **Meta Graph API Service**:
+   - Add endpoint in `server/flight-deck-service.js` or dedicated module for Meta Instagram Content Publishing API and Facebook Pages Video API.
+   - Configurable tokens (Instagram Business Account ID, Page Access Token, App Secret) saved securely in `.env.local` / local storage.
+2. **Flight Deck UI Integration**:
+   - Social Publisher modal on the Flight Deck: caption editor, hashtag generator (#drumandbass #dnb #liquiddnb #jkmclaren), schedule date/time or immediate publish.
+   - Upload pipeline: temporary local video host or Cloudflare R2 bucket -> Meta Container creation -> status polling (`PUBLISHED` / `FINISHED`).
+
+---
+
+## 3. Reference Files & Architecture
+- [FEATURES.md](file:///Users/jarikuhanen/agy/dj-vfx-studio/FEATURES.md) (Roadmap lines 272-276)
+- [ECOSYSTEM_ARCHITECTURE_AND_INSTRUCTIONS.md](file:///Users/jarikuhanen/agy/dj-vfx-studio/ECOSYSTEM_ARCHITECTURE_AND_INSTRUCTIONS.md)
+- [flight-deck.html](file:///Users/jarikuhanen/agy/dj-vfx-studio/flight-deck.html) (UI with Phase 1 `📱 PROMOTE` buttons)
+- [server/flight-deck-service.js](file:///Users/jarikuhanen/agy/dj-vfx-studio/server/flight-deck-service.js)
