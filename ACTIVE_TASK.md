@@ -1,32 +1,36 @@
-# Active Task: Fix Live Deck Telemetry Play/Pause Detection & Tempo Sync
+# Active Task: Default DJ Logo, Reduce Spin Speed, Default Lighting Off, and Quick Scene Logo Controls
 
 ## 1. User Goal
-Fix bug where connected live decks show as "PAUSED" in the console, causing live tempo and beats to fail to update.
+- Make DJ logo default on every scene and video scene.
+- Default any logo (DJ/station/flyer) spin speed right down (too fast -> 0.2x).
+- VFX startup: always default Hue/DMX lighting OFF, but allow manual toggle.
+- On scenes (including video), make it much easier to find and adjust logos.
+- Reflect all changes in relevant UI button/slider states and scene profile config statuses.
 
-## 2. Root Cause Analysis
-1. **Unanchored Regex in `server/stagelinq-bridge.js` matching `PlayStatePath`**:
-   - `const deckPlayMatch = name.match(/Engine\/Deck(\d+)\/Play(?:State)?/i);` without a trailing `$` matches `/Engine/Deck1/PlayStatePath`.
-   - Denon Engine OS sends `/Engine/Deck1/PlayStatePath` containing `{ string: "/Engine/Deck1/PlayState" }`.
-   - `json.state` and `json.value` are `undefined`, causing `Boolean(json.state ?? json.value)` to evaluate to `false`.
-   - As a result, every `PlayStatePath` message continually forces `currentDeck.play = false`, reporting all live decks as "PAUSED".
-2. **Missing Play State Extraction in `stateChanged`**:
-   - `stagelinqInstance.on('stateChanged')` receives `status.playState` and `status.play` from `Player.js`, but never updated `currentDeck.play`.
-3. **Missing Play State Assertion in `beatMessage`**:
-   - When real-time beat clock ticks (`beatMessage`) advance, the track is actively playing, but `beatMessage` handler never flagged `currentDeck.play = true`.
-4. **Console Deck Card & Sync State Handling in `src/main.js`**:
-   - `onDecksSnapshot` reads `deckData.play` and marks the card "PAUSED" when `deckData.play` is false.
-   - If `onBeat` is actively firing for a deck, it should also reinforce active playback state.
-
-## 3. Planned Changes
-- `server/stagelinq-bridge.js`:
-  - Anchor `deckPlayMatch` to `/Engine\/Deck(\d+)\/(?:Track\/)?Play(?:State)?$/i` to prevent matching `PlayStatePath`.
-  - Handle boolean, integer (1/0), and string ('playing'/'true') values robustly.
-  - In `stateChanged`, extract `status.playState` and `status.play` and update `currentDeck.play`.
-  - In `beatMessage`, whenever beats or samples are advancing, mark `currentDeck.play = true` and broadcast.
-- `src/main.js`:
-  - Ensure `onBeat` and `onDeckTelemetry` keep `deckCards` active and ensure `isHardwareConnected = true`.
-
-## 4. Verification
-- `node --check server/stagelinq-bridge.js`
-- `npm run verify`
-- Test WebSocket state broadcast
+## 2. Planned Changes
+1. `src/scene-profiles.js`:
+   - `DEFAULT_SCENE_PROFILE.djLogo.spinSpeed`: 1.0 -> 0.2
+   - `DEFAULT_SCENE_PROFILE.stationLogo.spinSpeed`: 1.0 -> 0.2
+   - `DEFAULT_SCENE_PROFILE.flyer.spinSpeed`: 1.0 -> 0.2
+   - `DEFAULT_SCENE_PROFILE.lighting.hueSync`: true -> false
+   - Ensure all scene presets (including video scene 22) default `djLogo.enabled: true`
+2. `server/hue-config.json` & `server/hue-service.js`:
+   - Default `enabled`: false
+3. `index.html`:
+   - Sliders `#slider-logo-spin-speed`, `#slider-station-spin-speed`, `#slider-flyer-spin-speed` initial value: 0.2, text: 0.2x.
+4. `src/effects.js`:
+   - Initial `logoSpinSpeed`, `stationLogoSpinSpeed`, `flyerSpinSpeed` = 0.2.
+5. `src/main.js`:
+   - Ensure `applySceneProfile` maintains `djLogo.enabled` fallback to true.
+   - Hue & DMX startup logic: default to disabled/off on boot without auto-activating.
+6. `src/ui/scene-config-cog.js` & `src/ui/video-config-cog.js`:
+   - Add interactive Logo & Branding Quick Adjust Card:
+     - DJ Logo toggle
+     - Spin mode & spin speed (0.2x)
+     - Scale slider
+     - Position pills
+     - Jump-to-Branding studio button
+7. Verification:
+   - `node --check`
+   - `npm run verify`
+   - `npm run build`

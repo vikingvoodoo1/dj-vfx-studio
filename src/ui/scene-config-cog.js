@@ -540,6 +540,65 @@ export function initSceneConfigCogController({
                         </div>
                     </div>
 
+                    <!-- SECTION 2B: QUICK LOGO & BRANDING OVERLAY -->
+                    <div class="scene-cog-card" id="scene-cog-logo-quick-section">
+                        <div class="scene-cog-card-header">
+                            <div>
+                                <div class="scene-cog-card-title">🎨 QUICK LOGO &amp; BRANDING OVERLAY</div>
+                                <div class="scene-cog-card-desc">Adjust DJ logo visibility, position, spin mode, speed &amp; scale directly for this scene</div>
+                            </div>
+                            <button type="button" class="btn-mini" id="btn-scene-cog-djlogo-toggle" style="font-size:8px; font-weight:800; padding:4px 8px; border-radius:3px; cursor:pointer;">🎧 DJ LOGO: ON</button>
+                        </div>
+
+                        <!-- Position Selector -->
+                        <div style="margin-top:6px;">
+                            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:4px;">
+                                <label style="font-size:8px; font-weight:800; color:#cfd6e6; text-transform:uppercase;">SCREEN POSITION</label>
+                                <span id="scene-cog-logo-pos-label" style="font-size:8px; font-weight:800; color:#00ffcc; font-family:'JetBrains Mono',monospace;">CENTER</span>
+                            </div>
+                            <div class="scene-cog-preset-row" id="scene-cog-logo-pos-pills">
+                                <button type="button" class="scene-cog-preset-btn" data-logopos="center">Center</button>
+                                <button type="button" class="scene-cog-preset-btn" data-logopos="top">Top</button>
+                                <button type="button" class="scene-cog-preset-btn" data-logopos="top-right">Top-Right</button>
+                                <button type="button" class="scene-cog-preset-btn" data-logopos="bottom-right">Bottom-Right</button>
+                                <button type="button" class="scene-cog-preset-btn" data-logopos="top-left">Top-Left</button>
+                                <button type="button" class="scene-cog-preset-btn" data-logopos="bottom-left">Bottom-Left</button>
+                            </div>
+                        </div>
+
+                        <!-- Spin Mode Selector -->
+                        <div style="margin-top:8px;">
+                            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:4px;">
+                                <label style="font-size:8px; font-weight:800; color:#cfd6e6; text-transform:uppercase;">SPIN / ROTATION MODE</label>
+                                <span id="scene-cog-logo-spin-label" style="font-size:8px; font-weight:800; color:#00e5ff; font-family:'JetBrains Mono',monospace;">OFF</span>
+                            </div>
+                            <div class="scene-cog-preset-row" id="scene-cog-logo-spin-pills">
+                                <button type="button" class="scene-cog-preset-btn" data-logospin="off">Off</button>
+                                <button type="button" class="scene-cog-preset-btn" data-logospin="center">Center Spin</button>
+                                <button type="button" class="scene-cog-preset-btn" data-logospin="orbit">3D Orbit</button>
+                                <button type="button" class="scene-cog-preset-btn" data-logospin="freeroam">Free Roam</button>
+                            </div>
+                        </div>
+
+                        <!-- Spin Speed & Scale Sliders Grid -->
+                        <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-top:8px;">
+                            <div>
+                                <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:3px;">
+                                    <label style="font-size:8px; font-weight:800; color:#cfd6e6; text-transform:uppercase;">SPIN SPEED</label>
+                                    <span id="scene-cog-logo-spinspeed-val" style="font-size:8px; font-weight:800; color:#00ffcc; font-family:'JetBrains Mono',monospace;">0.2x</span>
+                                </div>
+                                <input type="range" id="slider-scene-cog-logo-spinspeed" min="0.1" max="3.0" step="0.05" value="0.2" style="width:100%; accent-color:#00ffcc; cursor:pointer; height:4px;">
+                            </div>
+                            <div>
+                                <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:3px;">
+                                    <label style="font-size:8px; font-weight:800; color:#cfd6e6; text-transform:uppercase;">SIZE SCALE</label>
+                                    <span id="scene-cog-logo-scale-val" style="font-size:8px; font-weight:800; color:#00ffcc; font-family:'JetBrains Mono',monospace;">1.00x</span>
+                                </div>
+                                <input type="range" id="slider-scene-cog-logo-scale" min="0.5" max="2.5" step="0.05" value="1.0" style="width:100%; accent-color:#00ffcc; cursor:pointer; height:4px;">
+                            </div>
+                        </div>
+                    </div>
+
                     <!-- SECTION 3: SNAPSHOT SUMMARY OF BRANDING, MACRO & LIGHTING -->
                     <div class="scene-cog-card">
                         <div class="scene-cog-card-header">
@@ -868,6 +927,126 @@ export function initSceneConfigCogController({
             gotoLightingBtn.addEventListener('click', () => {
                 closeSceneConfigModal();
                 if (typeof switchTab === 'function') switchTab('lighting');
+            });
+        }
+
+        // =====================================================================
+        // SECTION 2B: QUICK LOGO & BRANDING EVENT HANDLERS
+        // =====================================================================
+        const djLogoToggleBtn = document.getElementById('btn-scene-cog-djlogo-toggle');
+        if (djLogoToggleBtn) {
+            djLogoToggleBtn.addEventListener('click', () => {
+                const profile = SceneProfileManager.getProfile(activeConfigSceneId);
+                const curEnabled = profile?.djLogo?.enabled !== false;
+                const nextEnabled = !curEnabled;
+                SceneProfileManager.updateParam(activeConfigSceneId, 'djLogo', 'enabled', nextEnabled);
+
+                djLogoToggleBtn.textContent = nextEnabled ? '🎧 DJ LOGO: ON' : '🎧 DJ LOGO: OFF';
+                djLogoToggleBtn.style.background = nextEnabled ? 'rgba(0,255,204,0.18)' : 'rgba(255,255,255,0.06)';
+                djLogoToggleBtn.style.color = nextEnabled ? '#00ffcc' : 'rgba(255,255,255,0.5)';
+                djLogoToggleBtn.style.borderColor = nextEnabled ? '#00ffcc' : 'rgba(255,255,255,0.15)';
+
+                const isCurrentOnStage = (vfx && typeof vfx.getCurrentFX === 'function' && vfx.getCurrentFX() === activeConfigSceneId);
+                if (isCurrentOnStage && vfx && typeof vfx.setLogoVisible === 'function') {
+                    vfx.setLogoVisible(nextEnabled);
+                    const btnToggleDj = document.getElementById('btn-toggle-dj-logo-top');
+                    if (btnToggleDj) btnToggleDj.classList.toggle('active', nextEnabled);
+                    const djPowerText = document.getElementById('dj-power-status-text');
+                    if (djPowerText) djPowerText.textContent = nextEnabled ? 'ACTIVE ON' : 'OFF';
+                }
+                renderSnapshotSummary(activeConfigSceneId);
+                refreshAllSceneCardBadges();
+                updateActiveSceneBanner();
+            });
+        }
+
+        const logoPosBtns = document.querySelectorAll('#scene-cog-logo-pos-pills [data-logopos]');
+        logoPosBtns.forEach(btn => {
+            btn.addEventListener('click', () => {
+                const pos = btn.getAttribute('data-logopos');
+                if (!pos) return;
+                SceneProfileManager.updateParam(activeConfigSceneId, 'djLogo', 'position', pos);
+                logoPosBtns.forEach(b => b.classList.toggle('active', b.getAttribute('data-logopos') === pos));
+                const posLabel = document.getElementById('scene-cog-logo-pos-label');
+                if (posLabel) posLabel.textContent = pos.toUpperCase();
+
+                const isCurrentOnStage = (vfx && typeof vfx.getCurrentFX === 'function' && vfx.getCurrentFX() === activeConfigSceneId);
+                if (isCurrentOnStage && vfx && typeof vfx.setLogoPosition === 'function') {
+                    vfx.setLogoPosition(pos);
+                    document.querySelectorAll('#logo-pos-pills .mode-pill[data-pos]').forEach(p => {
+                        p.classList.toggle('active', p.getAttribute('data-pos') === pos);
+                    });
+                }
+                renderSnapshotSummary(activeConfigSceneId);
+                refreshAllSceneCardBadges();
+                updateActiveSceneBanner();
+            });
+        });
+
+        const logoSpinBtns = document.querySelectorAll('#scene-cog-logo-spin-pills [data-logospin]');
+        logoSpinBtns.forEach(btn => {
+            btn.addEventListener('click', () => {
+                const spin = btn.getAttribute('data-logospin');
+                if (!spin) return;
+                SceneProfileManager.updateParam(activeConfigSceneId, 'djLogo', 'spin', spin);
+                logoSpinBtns.forEach(b => b.classList.toggle('active', b.getAttribute('data-logospin') === spin));
+                const spinLabel = document.getElementById('scene-cog-logo-spin-label');
+                if (spinLabel) spinLabel.textContent = spin.toUpperCase();
+
+                const isCurrentOnStage = (vfx && typeof vfx.getCurrentFX === 'function' && vfx.getCurrentFX() === activeConfigSceneId);
+                if (isCurrentOnStage && vfx && typeof vfx.setLogoSpinMode === 'function') {
+                    vfx.setLogoSpinMode(spin);
+                    document.querySelectorAll('#logo-spin-pills .mode-pill[data-spin]').forEach(p => {
+                        p.classList.toggle('active', p.getAttribute('data-spin') === spin);
+                    });
+                }
+                renderSnapshotSummary(activeConfigSceneId);
+                refreshAllSceneCardBadges();
+                updateActiveSceneBanner();
+            });
+        });
+
+        const logoSpinSpeedSlider = document.getElementById('slider-scene-cog-logo-spinspeed');
+        if (logoSpinSpeedSlider) {
+            logoSpinSpeedSlider.addEventListener('input', (e) => {
+                const spd = parseFloat(e.target.value) || 0.2;
+                SceneProfileManager.updateParam(activeConfigSceneId, 'djLogo', 'spinSpeed', spd);
+                const valEl = document.getElementById('scene-cog-logo-spinspeed-val');
+                if (valEl) valEl.textContent = `${spd.toFixed(1)}x`;
+
+                const isCurrentOnStage = (vfx && typeof vfx.getCurrentFX === 'function' && vfx.getCurrentFX() === activeConfigSceneId);
+                if (isCurrentOnStage && vfx && typeof vfx.setLogoSpinSpeed === 'function') {
+                    vfx.setLogoSpinSpeed(spd);
+                    const mainSpin = document.getElementById('slider-logo-spin-speed');
+                    const mainSpinVal = document.getElementById('logo-spin-speed-val');
+                    if (mainSpin) mainSpin.value = String(spd);
+                    if (mainSpinVal) mainSpinVal.textContent = `${spd.toFixed(1)}x`;
+                }
+                renderSnapshotSummary(activeConfigSceneId);
+                refreshAllSceneCardBadges();
+                updateActiveSceneBanner();
+            });
+        }
+
+        const logoScaleSlider = document.getElementById('slider-scene-cog-logo-scale');
+        if (logoScaleSlider) {
+            logoScaleSlider.addEventListener('input', (e) => {
+                const sc = parseFloat(e.target.value) || 1.0;
+                SceneProfileManager.updateParam(activeConfigSceneId, 'djLogo', 'scale', sc);
+                const valEl = document.getElementById('scene-cog-logo-scale-val');
+                if (valEl) valEl.textContent = `${sc.toFixed(2)}x`;
+
+                const isCurrentOnStage = (vfx && typeof vfx.getCurrentFX === 'function' && vfx.getCurrentFX() === activeConfigSceneId);
+                if (isCurrentOnStage && vfx && typeof vfx.setLogoScale === 'function') {
+                    vfx.setLogoScale(sc);
+                    const mainScale = document.getElementById('slider-logo-scale');
+                    const mainScaleVal = document.getElementById('logo-scale-val');
+                    if (mainScale) mainScale.value = String(sc);
+                    if (mainScaleVal) mainScaleVal.textContent = `${sc.toFixed(1)}x`;
+                }
+                renderSnapshotSummary(activeConfigSceneId);
+                refreshAllSceneCardBadges();
+                updateActiveSceneBanner();
             });
         }
 
@@ -1893,6 +2072,42 @@ export function initSceneConfigCogController({
         } else {
             if (anotherChanceSection) anotherChanceSection.style.display = 'none';
         }
+
+        // Quick Logo & Branding Section (Per-Scene)
+        const djLogo = profile?.djLogo || DEFAULT_SCENE_PROFILE.djLogo;
+        const isDjLogoOn = djLogo.enabled !== false;
+        const djLogoToggleBtn = document.getElementById('btn-scene-cog-djlogo-toggle');
+        if (djLogoToggleBtn) {
+            djLogoToggleBtn.textContent = isDjLogoOn ? '🎧 DJ LOGO: ON' : '🎧 DJ LOGO: OFF';
+            djLogoToggleBtn.style.background = isDjLogoOn ? 'rgba(0,255,204,0.18)' : 'rgba(255,255,255,0.06)';
+            djLogoToggleBtn.style.color = isDjLogoOn ? '#00ffcc' : 'rgba(255,255,255,0.5)';
+            djLogoToggleBtn.style.borderColor = isDjLogoOn ? '#00ffcc' : 'rgba(255,255,255,0.15)';
+        }
+        const curPos = djLogo.position || 'center';
+        const posLabel = document.getElementById('scene-cog-logo-pos-label');
+        if (posLabel) posLabel.textContent = curPos.toUpperCase();
+        document.querySelectorAll('#scene-cog-logo-pos-pills [data-logopos]').forEach(btn => {
+            btn.classList.toggle('active', btn.getAttribute('data-logopos') === curPos);
+        });
+
+        const curSpin = djLogo.spin || 'off';
+        const spinLabel = document.getElementById('scene-cog-logo-spin-label');
+        if (spinLabel) spinLabel.textContent = curSpin.toUpperCase();
+        document.querySelectorAll('#scene-cog-logo-spin-pills [data-logospin]').forEach(btn => {
+            btn.classList.toggle('active', btn.getAttribute('data-logospin') === curSpin);
+        });
+
+        const spinSpeed = djLogo.spinSpeed !== undefined ? Number(djLogo.spinSpeed) : 0.2;
+        const spinSpeedSlider = document.getElementById('slider-scene-cog-logo-spinspeed');
+        const spinSpeedVal = document.getElementById('scene-cog-logo-spinspeed-val');
+        if (spinSpeedSlider) spinSpeedSlider.value = String(spinSpeed);
+        if (spinSpeedVal) spinSpeedVal.textContent = `${spinSpeed.toFixed(1)}x`;
+
+        const logoScale = djLogo.scale !== undefined ? Number(djLogo.scale) : 1.0;
+        const logoScaleSlider = document.getElementById('slider-scene-cog-logo-scale');
+        const logoScaleVal = document.getElementById('scene-cog-logo-scale-val');
+        if (logoScaleSlider) logoScaleSlider.value = String(logoScale);
+        if (logoScaleVal) logoScaleVal.textContent = `${logoScale.toFixed(2)}x`;
 
         renderSnapshotSummary(activeConfigSceneId);
         renderTriggerState(activeConfigSceneId);

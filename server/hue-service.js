@@ -91,7 +91,7 @@ export class PhilipsHueService {
             bridgeIp: null,
             username: null,
             clientkey: null,
-            enabled: true,
+            enabled: false,
             targetGroup: '3', // Group 3: Study (10 lamps)
             mode: 'screen_colors', // 'screen_colors' (default), 'scene_sync', 'bass_flash', 'rainbow_cycle', 'strobe_only'
             intensity: 1.0,     // 0.0 - 1.0

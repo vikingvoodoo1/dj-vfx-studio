@@ -1003,6 +1003,7 @@ async function init() {
         if (dmxSpeedVal) dmxSpeedVal.textContent = `${Number(dmxState.speed).toFixed(1)}x`;
         if (checkDmxAutoBlackout) checkDmxAutoBlackout.checked = !!dmxState.autoBlackout;
     }
+    syncDmxControlsUI();
 
     if (btnDmxToggle) {
         btnDmxToggle.addEventListener('click', () => {
@@ -2720,7 +2721,7 @@ async function init() {
                 broadcastSync({ type: 'set_dj_logo_url', url: currentDjLogoUrl, title: currentDjLogoTitle, isVideo: isCurrentDjVideo });
                 const activeSpin = document.querySelector('#logo-spin-pills .mode-pill.active')?.getAttribute('data-spin') || 'off';
                 broadcastSync({ type: 'set_logo_spin', spin: activeSpin });
-                const spinSpeed = sliderLogoSpinSpeed ? parseFloat(sliderLogoSpinSpeed.value) || 1.0 : 1.0;
+                const spinSpeed = sliderLogoSpinSpeed ? parseFloat(sliderLogoSpinSpeed.value) || 0.2 : 0.2;
                 broadcastSync({ type: 'set_logo_spin_speed', speed: spinSpeed });
                 const activeMode = document.querySelector('.mode-pill[data-mode].active')?.getAttribute('data-mode') || 'hologram';
                 broadcastSync({ type: 'set_logo_mode', mode: activeMode });
@@ -2747,7 +2748,7 @@ async function init() {
                 broadcastSync({ type: 'set_station_logo_pos', pos: activeStPos });
                 const activeStSpin = document.querySelector('#station-spin-pills .mode-pill.active')?.getAttribute('data-st-spin') || 'off';
                 broadcastSync({ type: 'set_station_logo_spin', spin: activeStSpin });
-                if (sliderStationSpinSpeed) broadcastSync({ type: 'set_station_logo_spin_speed', speed: parseFloat(sliderStationSpinSpeed.value) || 1.0 });
+                if (sliderStationSpinSpeed) broadcastSync({ type: 'set_station_logo_spin_speed', speed: parseFloat(sliderStationSpinSpeed.value) || 0.2 });
                 if (sliderStationScale) broadcastSync({ type: 'set_station_logo_scale', val: parseFloat(sliderStationScale.value) || 0.85 });
                 if (sliderStationEdgeMargin) broadcastSync({ type: 'set_station_edge_margin', val: parseFloat(sliderStationEdgeMargin.value) || 4 });
                 if (sliderStationPulse) broadcastSync({ type: 'set_station_logo_pulse', val: parseFloat(sliderStationPulse.value) || 25 });
@@ -2767,7 +2768,7 @@ async function init() {
                 broadcastSync({ type: 'set_flyer_pos', pos: activeFlPos });
                 const activeFlSpin = document.querySelector('#flyer-spin-pills .mode-pill.active')?.getAttribute('data-fl-spin') || 'off';
                 broadcastSync({ type: 'set_flyer_spin', spin: activeFlSpin });
-                if (sliderFlyerSpinSpeed) broadcastSync({ type: 'set_flyer_spin_speed', speed: parseFloat(sliderFlyerSpinSpeed.value) || 1.0 });
+                if (sliderFlyerSpinSpeed) broadcastSync({ type: 'set_flyer_spin_speed', speed: parseFloat(sliderFlyerSpinSpeed.value) || 0.2 });
                 if (sliderFlyerScale) broadcastSync({ type: 'set_flyer_scale', val: parseFloat(sliderFlyerScale.value) || 1.0 });
                 if (sliderFlyerEdgeMargin) broadcastSync({ type: 'set_flyer_edge_margin', val: parseFloat(sliderFlyerEdgeMargin.value) || 4 });
                 if (sliderFlyerPulse) broadcastSync({ type: 'set_flyer_pulse', val: parseFloat(sliderFlyerPulse.value) || 20 });
@@ -6254,9 +6255,9 @@ async function init() {
         spinPills.forEach(p => p.classList.toggle('active', p.getAttribute('data-spin') === 'off'));
         vfx.setLogoSpinMode('off');
         if (sliderLogoSpinSpeed) {
-            sliderLogoSpinSpeed.value = 1.0;
-            logoSpinSpeedVal.textContent = '1.0x';
-            vfx.setLogoSpinSpeed(1.0);
+            sliderLogoSpinSpeed.value = 0.2;
+            logoSpinSpeedVal.textContent = '0.2x';
+            vfx.setLogoSpinSpeed(0.2);
         }
 
         // Contrast
@@ -6313,9 +6314,9 @@ async function init() {
         stationSpinPills.forEach(p => p.classList.toggle('active', p.getAttribute('data-st-spin') === 'off'));
         vfx.setStationLogoSpinMode('off');
         if (sliderStationSpinSpeed) {
-            sliderStationSpinSpeed.value = 1.0;
-            if (stationSpinSpeedVal) stationSpinSpeedVal.textContent = '1.0x';
-            vfx.setStationLogoSpinSpeed(1.0);
+            sliderStationSpinSpeed.value = 0.2;
+            if (stationSpinSpeedVal) stationSpinSpeedVal.textContent = '0.2x';
+            vfx.setStationLogoSpinSpeed(0.2);
         }
         if (sliderStationScale) {
             sliderStationScale.value = 0.85;
@@ -6359,9 +6360,9 @@ async function init() {
         flyerSpinPills.forEach(p => p.classList.toggle('active', p.getAttribute('data-fl-spin') === 'off'));
         vfx.setFlyerSpinMode('off');
         if (sliderFlyerSpinSpeed) {
-            sliderFlyerSpinSpeed.value = 1.0;
-            if (flyerSpinSpeedVal) flyerSpinSpeedVal.textContent = '1.0x';
-            vfx.setFlyerSpinSpeed(1.0);
+            sliderFlyerSpinSpeed.value = 0.2;
+            if (flyerSpinSpeedVal) flyerSpinSpeedVal.textContent = '0.2x';
+            vfx.setFlyerSpinSpeed(0.2);
         }
         if (sliderFlyerScale) {
             sliderFlyerScale.value = 1.0;
@@ -7568,11 +7569,10 @@ async function init() {
 
             // 1. DJ Logo
             if (profile.djLogo) {
-                if (isSceneCustomized && profile.djLogo.enabled !== undefined) {
-                    updateLogoVisibility(profile.djLogo.enabled, false);
-                } else {
-                    updateLogoVisibility(isLogoActive, false);
-                }
+                const targetLogoActive = (isSceneCustomized && profile.djLogo.enabled !== undefined)
+                    ? profile.djLogo.enabled
+                    : (profile.djLogo.enabled !== undefined ? profile.djLogo.enabled : true);
+                updateLogoVisibility(targetLogoActive, false);
                 if (isSceneCustomized && profile.djLogo.url && profile.djLogo.url !== currentDjLogoUrl) {
                     selectDjLogo(profile.djLogo.url, profile.djLogo.title, profile.djLogo.isVideo, false);
                 } else if (!currentDjLogoUrl && profile.djLogo.url) {
@@ -7845,7 +7845,7 @@ async function init() {
                 isVideo: !!isCurrentDjVideo,
                 position: activePosPill ? activePosPill.getAttribute('data-pos') : 'center',
                 spin: activeSpinPill ? activeSpinPill.getAttribute('data-spin') : 'vinyl',
-                spinSpeed: sliderLogoSpinSpeed ? parseFloat(sliderLogoSpinSpeed.value) : 1.0,
+                spinSpeed: sliderLogoSpinSpeed ? parseFloat(sliderLogoSpinSpeed.value) : 0.2,
                 scale: sliderLogoScale ? parseFloat(sliderLogoScale.value) : 1.0,
                 offsetX: sliderLogoOffsetX ? parseInt(sliderLogoOffsetX.value, 10) : 0,
                 offsetY: sliderLogoOffsetY ? parseInt(sliderLogoOffsetY.value, 10) : 0,
@@ -7860,7 +7860,7 @@ async function init() {
                 isVideo: !!isCurrentStationVideo,
                 position: activeStPosPill ? activeStPosPill.getAttribute('data-st-pos') : 'top-right',
                 spin: activeStSpinPill ? activeStSpinPill.getAttribute('data-st-spin') : 'flat',
-                spinSpeed: sliderStationSpinSpeed ? parseFloat(sliderStationSpinSpeed.value) : 1.0,
+                spinSpeed: sliderStationSpinSpeed ? parseFloat(sliderStationSpinSpeed.value) : 0.2,
                 scale: sliderStationScale ? parseFloat(sliderStationScale.value) : 1.0,
                 offsetX: sliderStationOffsetX ? parseInt(sliderStationOffsetX.value, 10) : 0,
                 offsetY: sliderStationOffsetY ? parseInt(sliderStationOffsetY.value, 10) : 0
@@ -7872,7 +7872,7 @@ async function init() {
                 isVideo: !!isCurrentFlyerVideo,
                 position: activeFlPosPill ? activeFlPosPill.getAttribute('data-fl-pos') : 'center',
                 spin: activeFlSpinPill ? activeFlSpinPill.getAttribute('data-fl-spin') : 'flat',
-                spinSpeed: sliderFlyerSpinSpeed ? parseFloat(sliderFlyerSpinSpeed.value) : 1.0,
+                spinSpeed: sliderFlyerSpinSpeed ? parseFloat(sliderFlyerSpinSpeed.value) : 0.2,
                 scale: sliderFlyerScale ? parseFloat(sliderFlyerScale.value) : 1.0,
                 offsetX: sliderFlyerOffsetX ? parseInt(sliderFlyerOffsetX.value, 10) : 0,
                 offsetY: sliderFlyerOffsetY ? parseInt(sliderFlyerOffsetY.value, 10) : 0
@@ -11443,6 +11443,7 @@ async function init() {
         const tabHue = document.querySelector('.activity-tab[data-tab="setup"], .activity-tab[data-tab="hue"]');
         if (tabHue) tabHue.classList.toggle('has-dot', isHueActive);
     }
+    updateHueButtonsAndBadges();
 
     // Philips Hue UI Event Listeners
     if (btnHueToggle) {

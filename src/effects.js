@@ -222,7 +222,7 @@ export function createVFXScene(container) {
     let logoBrightness = 1.05;
     let isShieldActive = true;
     let logoSpinMode = 'off'; // 'off', 'center', 'orbit'
-    let logoSpinSpeed = 1.0;
+    let logoSpinSpeed = 0.2;
     let logoSpinAngle = 0.0;
     let currentLogoPosX = 0;
     let currentLogoPosY = 0;
@@ -521,7 +521,7 @@ export function createVFXScene(container) {
     let stationLogoBrightness = 1.05;
     let isStationShieldActive = true;
     let stationLogoSpinMode = 'off'; // 'off', 'center', 'orbit', 'freeroam'
-    let stationLogoSpinSpeed = 1.0;
+    let stationLogoSpinSpeed = 0.2;
     let stationLogoSpinAngle = 0.0;
     let currentStationLogoPosX = 2.4;
     let currentStationLogoPosY = 1.35;
@@ -841,7 +841,7 @@ export function createVFXScene(container) {
     }
 
     function setStationLogoSpinSpeed(speed) {
-        stationLogoSpinSpeed = typeof speed === 'number' ? speed : 1.0;
+        stationLogoSpinSpeed = typeof speed === 'number' ? speed : 0.2;
     }
 
     function setStationLogoOffsetY(val) {
@@ -882,7 +882,7 @@ export function createVFXScene(container) {
     let flyerBrightness = 1.05;
     let isFlyerShieldActive = true;
     let flyerSpinMode = 'off'; // 'off', 'center', 'orbit', 'freeroam'
-    let flyerSpinSpeed = 1.0;
+    let flyerSpinSpeed = 0.2;
     let flyerSpinAngle = 0.0;
     let currentFlyerPosX = 2.2;
     let currentFlyerPosY = -1.2;
@@ -1330,7 +1330,7 @@ export function createVFXScene(container) {
     }
 
     function setFlyerSpinSpeed(speed) {
-        flyerSpinSpeed = typeof speed === 'number' ? speed : 1.0;
+        flyerSpinSpeed = typeof speed === 'number' ? speed : 0.2;
     }
 
     function setFlyerOffsetY(val) {
@@ -6977,14 +6977,34 @@ export function createVFXScene(container) {
                 grp.visible = (idx === index);
             });
             currentFXIndex = index;
-            logoGroup.visible = logoVisible && logoTransition.state !== 'hidden';
-            stationLogoGroup.visible = stationLogoVisible && stationLogoTransition.state !== 'hidden';
-            flyerGroup.visible = flyerVisible && flyerTransition.state !== 'hidden';
             if (logoVisible) {
+                if (logoTransition.state === 'hidden') {
+                    logoTransition.state = 'visible';
+                    logoTransition.progress = 1.0;
+                }
+                logoGroup.visible = true;
                 playLogoVideo();
+            } else {
+                logoGroup.visible = false;
             }
             if (stationLogoVisible) {
+                if (stationLogoTransition.state === 'hidden') {
+                    stationLogoTransition.state = 'visible';
+                    stationLogoTransition.progress = 1.0;
+                }
+                stationLogoGroup.visible = true;
                 playStationLogoVideo();
+            } else {
+                stationLogoGroup.visible = false;
+            }
+            if (flyerVisible) {
+                if (flyerTransition.state === 'hidden') {
+                    flyerTransition.state = 'visible';
+                    flyerTransition.progress = 1.0;
+                }
+                flyerGroup.visible = true;
+            } else {
+                flyerGroup.visible = false;
             }
             if (index !== 3 && edisonBulbs && edisonBulbs.length > 0) {
                 for (let b = 0; b < edisonBulbs.length; b++) {
@@ -7140,7 +7160,7 @@ export function createVFXScene(container) {
     }
 
     function setLogoSpinSpeed(speed) {
-        logoSpinSpeed = typeof speed === 'number' ? speed : 1.0;
+        logoSpinSpeed = typeof speed === 'number' ? speed : 0.2;
     }
 
     function setLogoOffsetY(val) {
