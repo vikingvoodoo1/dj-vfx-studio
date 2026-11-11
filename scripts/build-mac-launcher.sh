@@ -152,6 +152,7 @@ swiftc -O \
     -framework Cocoa \
     -framework SwiftUI \
     -framework Network \
+    -framework WebKit \
     "${ROOT_DIR}/mac-launcher/LauncherApp.swift" \
     -o "${MACOS_DIR}/DJ VFX Launcher"
 

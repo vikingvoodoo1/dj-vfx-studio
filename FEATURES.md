@@ -1,6 +1,6 @@
-# 📋 DJ VFX Studio v2.2.0 — Feature Matrix & Complete Technical Documentation
+# 📋 DJ VFX Studio v2.3.0 — Feature Matrix & Complete Technical Documentation
 
-This document tracks all features, architectural components, lighting integrations, branding engines, and recent enhancements for **DJ VFX Studio v2.2.0**.
+This document tracks all features, architectural components, lighting integrations, branding engines, and recent enhancements for **DJ VFX Studio v2.3.0**.
 
 ---
 
@@ -255,8 +255,24 @@ This document tracks all features, architectural components, lighting integratio
 
 ---
 
+### 15. 🚀 JkMcLaren Live Flight Deck & Social Launchpad *(NEW - Phase 1 Complete)*
+- [x] **Dedicated Desktop Launcher Integration**: Embedded directly into the macOS Native Launcher (`DJ VFX Launcher.app` via `WKWebView`), Windows Native Launcher, and Electron Mode Launcher on a dedicated `🌐 Website & Flight Deck` tab.
+- [x] **Dedicated Widescreen Dashboard (`http://localhost:5173/flight-deck.html`)**: Spacious 1360px desktop webapp served by Vite / Universal Bridge with popup launcher from VFX Studio console (`[🌐 FLIGHT DECK]` / `Alt+0`).
+- [x] **Zero-Conflict Node Service (`server/flight-deck-service.js`)**: Linked directly to the sibling `jkmclaren-dj-website` repository; routes `/api/flightdeck/status`, `/api/flightdeck/sync-stream`, and `/api/flightdeck/sets` via the existing Universal Bridge (`:8080`) and Vite dev middleware (`:5173`).
+- [x] **1-Click Sync & Cloudflare Production Deployment**: Executes upstream git pull, automated data scrapers (`fetch-soundcloud`, `fetch-mixcloud`, `sync-airtable`), compiles Vite production build check, stages updated JSON data caches, commits with timestamped message, pushes to GitHub `main`, and live-polls `jkmclaren.com/build.json` until Cloudflare edge deployment is verified live.
+- [x] **Streaming SSE Terminal Console**: Live stdout/stderr terminal window embedded directly in the UI with auto-scrolling, clear logs, and status badges.
+- [x] **Recent DJ Sets Feed**: Aggregates all SoundCloud and Mixcloud sets with high-res cover art, release date, durations, and play counts.
+- [x] **Phase 1 Social Launchpad Foundation**: Pre-wires sets with `📱 PROMOTE` buttons for the upcoming Phase 2 9:16 Social Reel Maker and Meta Instagram/Facebook publisher.
+- [x] **Universal Port & Ecosystem Directory**: Standardizes network bindings across all services: `:5173` (Vite 3D Visualizer & Widescreen Flight Deck), `:8080` (StageLinQ Universal Bridge), `:8001` (Waveform Analysis Service), and `:3333` (JkMcLaren Website Dev Server).
+- [x] **Complete Ecosystem Architecture, Runbook & Guardian Guides**: Detailed architectural documentation in the [⚡ Ecosystem Architecture & Unified Runbook](file:///Users/jarikuhanen/agy/dj-vfx-studio/ECOSYSTEM_ARCHITECTURE_AND_INSTRUCTIONS.md) and [🤖 Ecosystem Agents, Skills & Automated Health Guardians Guide](file:///Users/jarikuhanen/agy/dj-vfx-studio/AGENTS_AND_SKILLS_GUIDE.md).
+- [x] **Defensive Security & Vulnerability Auditing**: Automated 4-pillar security auditor with GitHub Actions weekly cron (`.github/workflows/security-audit.yml`), token exposure guards, and email reporting to `jari@kuhanen.co.uk`. Documented in the [🛡️ Security, Vulnerability & Audit Guide](file:///Users/jarikuhanen/agy/dj-vfx-studio/SECURITY_AND_VULNERABILITY_AUDITOR_GUIDE.md).
+
+---
+
 ## 🔮 Roadmap & Upcoming Features
 
+- [ ] **Phase 2: Social Promo & Reel Maker Lab**: Interactive 9:16 vertical video canvas generator inside VFX Studio with audio scrubber, waveform overlay, and flyer motion templates.
+- [ ] **Phase 3: 1-Click Meta API Instagram & Facebook Publisher**: Programmatic upload of rendered promo reels and stories directly to Instagram Creator and Facebook DJ Page.
 - [ ] **DMX512 / Art-Net Output Support**: Direct Ethernet/USB DMX output for controlling physical stage moving heads and laser bars from the visualizer's sequencer.
 - [ ] **Custom Video Loop Background Layer**: Ability to import MP4/WebM video loops to blend behind the 3D visualizer scenes.
 - [ ] **Ableton Link Wireless Sync**: Native Ableton Link synchronization for wireless BPM and phase locking with Ableton Live, Traktor, and Pioneer DJ hardware.

@@ -39,6 +39,7 @@ By default, **Mode 1 (`Full Studio Mode`)** is pre-selected as the startup defau
 | **5** | `electron` | **Native Electron Desktop App** | Native Desktop Window + 2nd Screen Stage | Electron + Vite + Bridge | Hardware GPU-accelerated desktop app with dedicated 2nd-screen Stage Projector window. |
 | **6a** | `bridge-only` | **Hardware Bridge Only (`:8080`)** | Headless Daemon (`:8080`) | Bridge Only (`:8080`) | Runs [`server/stagelinq-bridge.js`](file:///Users/jarikuhanen/agy/dj-vfx-studio/server/stagelinq-bridge.js) headless (Denon StageLinQ, Pioneer Pro DJ Link, Traktor, Hue, OBS, BUTT). |
 | **6b** | `vite-only` | **Visualizer Only (`:5173`)** | `http://localhost:5173/` | Vite Only (`:5173`) | Standalone 3D WebGL visualizer without the Hardware Bridge (pure Microphone / Line-In audio reactive mode). |
+| **7** | `flightdeck` | **JkMcLaren Flight Deck & Social Hub** | `http://localhost:5173/?tab=flightdeck` | Vite (`:5173`) + Bridge (`:8080`) | Opens Studio Console directly to the Web Data Sync, Cloudflare Deployment & Social Promotion Launchpad (`Alt+0`). |
 
 ---
 

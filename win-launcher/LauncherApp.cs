@@ -324,10 +324,27 @@ namespace DJVFXLauncher
                 AutoSize = true
             };
 
+            Button btnFlightDeck = new Button {
+                Text = "🌐 Flight Deck",
+                Size = new Size(130, 42),
+                Location = new Point(530, 16),
+                BackColor = Color.FromArgb(16, 26, 46),
+                ForeColor = Color.FromArgb(0, 255, 204),
+                FlatStyle = FlatStyle.Flat,
+                Font = new Font("Segoe UI", 9.5f, FontStyle.Bold),
+                Cursor = Cursors.Hand,
+                Anchor = AnchorStyles.Top | AnchorStyles.Right
+            };
+            btnFlightDeck.FlatAppearance.BorderColor = Color.FromArgb(0, 255, 204);
+            btnFlightDeck.Click += (s, e) => {
+                EnsureViteStarted();
+                try { Process.Start(new ProcessStartInfo("http://localhost:5173/flight-deck.html") { UseShellExecute = true }); } catch { }
+            };
+
             Button btnLaunchDefault = new Button {
-                Text = "🚀 Launch Default Mode",
-                Size = new Size(195, 42),
-                Location = new Point(670, 16),
+                Text = "🚀 Launch Default",
+                Size = new Size(185, 42),
+                Location = new Point(675, 16),
                 BackColor = Color.FromArgb(0, 242, 254),
                 ForeColor = Color.FromArgb(5, 8, 18),
                 FlatStyle = FlatStyle.Flat,
@@ -342,6 +359,7 @@ namespace DJVFXLauncher
             heroPanel.Controls.Add(chkAutoLaunch);
             heroPanel.Controls.Add(lblDefaultHeroTitle);
             heroPanel.Controls.Add(lblDefaultHeroSub);
+            heroPanel.Controls.Add(btnFlightDeck);
             heroPanel.Controls.Add(btnLaunchDefault);
             Controls.Add(heroPanel);
 
@@ -539,6 +557,13 @@ namespace DJVFXLauncher
             var openWin = new ToolStripMenuItem("🪟 Open VFX Launcher Window...");
             openWin.Click += (s, e) => { Show(); WindowState = FormWindowState.Normal; Activate(); };
             trayMenu.Items.Add(openWin);
+
+            var flightDeckItem = new ToolStripMenuItem("🌐 JkMcLaren Web Flight Deck...");
+            flightDeckItem.Click += (s, e) => {
+                EnsureViteStarted();
+                try { Process.Start(new ProcessStartInfo("http://localhost:5173/flight-deck.html") { UseShellExecute = true }); } catch { }
+            };
+            trayMenu.Items.Add(flightDeckItem);
 
             trayMenu.Items.Add(new ToolStripSeparator());
 

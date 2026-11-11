@@ -1,6 +1,7 @@
 import Cocoa
 import SwiftUI
 import Network
+import WebKit
 
 // MARK: - Data Models & Shared Configuration (~/.dj-vfx-launcher.json)
 
@@ -608,8 +609,31 @@ extension Color {
     }
 }
 
+struct FlightDeckWebView: NSViewRepresentable {
+    let url: URL
+
+    func makeNSView(context: Context) -> WKWebView {
+        let prefs = WKWebpagePreferences()
+        prefs.allowsContentJavaScript = true
+        let config = WKWebViewConfiguration()
+        config.defaultWebpagePreferences = prefs
+        let webView = WKWebView(frame: .zero, configuration: config)
+        webView.setValue(false, forKey: "drawsBackground")
+        let request = URLRequest(url: url)
+        webView.load(request)
+        return webView
+    }
+
+    func updateNSView(_ nsView: WKWebView, context: Context) {
+        if nsView.url != url && nsView.url?.absoluteString != url.absoluteString {
+            nsView.load(URLRequest(url: url))
+        }
+    }
+}
+
 struct LauncherRootView: View {
     @ObservedObject var controller = VFXLauncherController.shared
+    @State private var selectedLauncherTab: Int = 0 // 0: Studio Modes, 1: Website & Flight Deck
 
     private let columns = [
         GridItem(.flexible(), spacing: 14),
@@ -627,23 +651,28 @@ struct LauncherRootView: View {
 
             VStack(spacing: 14) {
                 headerBar
-                defaultHeroCard
-                telemetryBar
 
-                ScrollView {
-                    LazyVGrid(columns: columns, spacing: 12) {
-                        ForEach(ALL_MODES) { mode in
-                            modeCard(mode)
+                if selectedLauncherTab == 0 {
+                    defaultHeroCard
+                    telemetryBar
+
+                    ScrollView {
+                        LazyVGrid(columns: columns, spacing: 12) {
+                            ForEach(ALL_MODES) { mode in
+                                modeCard(mode)
+                            }
                         }
+                        .padding(.vertical, 2)
                     }
-                    .padding(.vertical, 2)
-                }
 
-                if controller.showLogs {
-                    logDrawer
-                }
+                    if controller.showLogs {
+                        logDrawer
+                    }
 
-                footerBar
+                    footerBar
+                } else {
+                    flightDeckView
+                }
             }
             .padding(20)
         }
@@ -670,12 +699,71 @@ struct LauncherRootView: View {
                 Text("DJ VFX STUDIO — MAC STARTUP LAUNCHER")
                     .font(.system(size: 18, weight: .heavy, design: .rounded))
                     .foregroundColor(.white)
-                Text("Start in any display or service mode • Set any mode as Default • Manage macOS Menu Bar")
+                Text("Start in any display mode • JkMcLaren Web Flight Deck • Menu Bar integration")
                     .font(.system(size: 12, weight: .medium))
                     .foregroundColor(Color.white.opacity(0.65))
             }
 
             Spacer()
+
+            // Tab Selector: ⚡ Studio Modes vs 🌐 Website & Flight Deck
+            HStack(spacing: 4) {
+                Button(action: {
+                    selectedLauncherTab = 0
+                }) {
+                    HStack(spacing: 6) {
+                        Text("⚡")
+                        Text("Studio Modes")
+                            .font(.system(size: 12, weight: .bold))
+                    }
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 7)
+                    .background(
+                        RoundedRectangle(cornerRadius: 8)
+                            .fill(selectedLauncherTab == 0 ? Color(hex: "#00F2FE").opacity(0.2) : Color.clear)
+                    )
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 8)
+                            .stroke(selectedLauncherTab == 0 ? Color(hex: "#00F2FE") : Color.clear, lineWidth: 1)
+                    )
+                    .foregroundColor(selectedLauncherTab == 0 ? Color(hex: "#00F2FE") : Color.white.opacity(0.65))
+                }
+                .buttonStyle(.plain)
+
+                Button(action: {
+                    selectedLauncherTab = 1
+                    if !controller.viteOnline {
+                        controller.ensureViteStarted()
+                    }
+                }) {
+                    HStack(spacing: 6) {
+                        Text("🌐")
+                        Text("Website & Flight Deck")
+                            .font(.system(size: 12, weight: .bold))
+                    }
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 7)
+                    .background(
+                        RoundedRectangle(cornerRadius: 8)
+                            .fill(selectedLauncherTab == 1 ? Color(hex: "#00FFCC").opacity(0.2) : Color.clear)
+                    )
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 8)
+                            .stroke(selectedLauncherTab == 1 ? Color(hex: "#00FFCC") : Color.clear, lineWidth: 1)
+                    )
+                    .foregroundColor(selectedLauncherTab == 1 ? Color(hex: "#00FFCC") : Color.white.opacity(0.65))
+                }
+                .buttonStyle(.plain)
+            }
+            .padding(3)
+            .background(
+                RoundedRectangle(cornerRadius: 10)
+                    .fill(Color.black.opacity(0.45))
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: 10)
+                    .stroke(Color.white.opacity(0.12), lineWidth: 1)
+            )
 
             // Add / Remove from macOS Menu Bar Toggle Button
             Button(action: {
@@ -685,12 +773,12 @@ struct LauncherRootView: View {
                     Circle()
                         .fill(controller.config.showInMenuBar ? Color(hex: "#22C55E") : Color.gray)
                         .frame(width: 8, height: 8)
-                    Text(controller.config.showInMenuBar ? "In macOS Menu Bar (Remove)" : "Add to macOS Menu Bar")
+                    Text(controller.config.showInMenuBar ? "In Menu Bar" : "Add to Menu Bar")
                         .font(.system(size: 12, weight: .bold))
                         .foregroundColor(.white)
                 }
-                .padding(.horizontal, 14)
-                .padding(.vertical, 8)
+                .padding(.horizontal, 12)
+                .padding(.vertical, 7)
                 .background(
                     RoundedRectangle(cornerRadius: 99)
                         .fill(controller.config.showInMenuBar ? Color(hex: "#22C55E").opacity(0.18) : Color.white.opacity(0.08))
@@ -701,6 +789,71 @@ struct LauncherRootView: View {
                 )
             }
             .buttonStyle(.plain)
+        }
+    }
+
+    private var flightDeckView: some View {
+        VStack(spacing: 10) {
+            HStack(spacing: 12) {
+                HStack(spacing: 8) {
+                    Circle()
+                        .fill(controller.viteOnline ? Color(hex: "#00FFCC") : Color(hex: "#F59E0B"))
+                        .frame(width: 8, height: 8)
+                    Text("JkMcLaren Flight Deck Hub")
+                        .font(.system(size: 13, weight: .bold))
+                        .foregroundColor(.white)
+                    Text("•")
+                        .foregroundColor(.gray)
+                    Text("http://localhost:5173/flight-deck.html")
+                        .font(.system(size: 11, design: .monospaced))
+                        .foregroundColor(Color(hex: "#00FFCC").opacity(0.85))
+                }
+
+                Spacer()
+
+                if !controller.viteOnline {
+                    Button(action: {
+                        controller.ensureViteStarted()
+                    }) {
+                        HStack(spacing: 6) {
+                            Text("⚡ Start Web Server (:5173)")
+                                .font(.system(size: 11, weight: .bold))
+                        }
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 5)
+                        .background(Color(hex: "#F59E0B").opacity(0.2))
+                        .overlay(RoundedRectangle(cornerRadius: 6).stroke(Color(hex: "#F59E0B"), lineWidth: 1))
+                        .foregroundColor(Color(hex: "#F59E0B"))
+                    }
+                    .buttonStyle(.plain)
+                }
+
+                Button(action: {
+                    if let url = URL(string: "http://localhost:5173/flight-deck.html") {
+                        NSWorkspace.shared.open(url)
+                    }
+                }) {
+                    HStack(spacing: 6) {
+                        Text("↗ Open in External Browser")
+                            .font(.system(size: 11, weight: .bold))
+                    }
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 5)
+                    .background(Color.white.opacity(0.08))
+                    .overlay(RoundedRectangle(cornerRadius: 6).stroke(Color.white.opacity(0.2), lineWidth: 1))
+                    .foregroundColor(.white)
+                }
+                .buttonStyle(.plain)
+            }
+            .padding(.horizontal, 14)
+            .padding(.vertical, 8)
+            .background(RoundedRectangle(cornerRadius: 10).fill(Color(hex: "#101426").opacity(0.7)))
+            .overlay(RoundedRectangle(cornerRadius: 10).stroke(Color.white.opacity(0.08), lineWidth: 1))
+
+            FlightDeckWebView(url: URL(string: "http://localhost:5173/flight-deck.html")!)
+                .clipShape(RoundedRectangle(cornerRadius: 12))
+                .overlay(RoundedRectangle(cornerRadius: 12).stroke(Color.white.opacity(0.12), lineWidth: 1))
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
     }
 

@@ -332,10 +332,18 @@ import os from 'os';
 import { execSync, exec } from 'child_process';
 import { recognizeAudio } from './shazam-service.js';
 import { searchAlbumArt } from './artwork-service.js';
+import { FlightDeckService } from './flight-deck-service.js';
+
+const flightDeckService = new FlightDeckService();
 
 // Setup HTTP + WebSocket Server
 const server = http.createServer((req, res) => {
     const reqUrl = new URL(req.url, `http://${req.headers.host || 'localhost'}`);
+
+    // Handle JkMcLaren Flight Deck & Website Sync Endpoints
+    if (reqUrl.pathname.startsWith('/api/flightdeck')) {
+        if (flightDeckService.handleRequest(req, res, reqUrl)) return;
+    }
 
     // Handle Universal Album Art Lookup Endpoint
     if (reqUrl.pathname === '/api/artwork') {
@@ -1681,3 +1689,82 @@ server.listen(PORT, () => {
     console.log(`[Universal Bridge Server] 🌐 REST API available at http://localhost:${PORT}/api/nowplaying`);
     startStageLinq();
 });
+
+// ═════════════════════════════════════════════════════════════════════
+// 🛑 CLEAN & GRACEFUL SHUTDOWN HANDLERS (ANTI-ORPHAN PROTECTION)
+// ═════════════════════════════════════════════════════════════════════
+let isShuttingDown = false;
+function shutdownBridge(reason = 'Signal received') {
+    if (isShuttingDown) return;
+    isShuttingDown = true;
+    console.log(`\n\x1b[33m[Universal Bridge Server] Shutting down cleanly (${reason})...\x1b[0m`);
+
+    // 1. Terminate all active WebSocket clients & close WS server
+    try {
+        if (wss && wss.clients) {
+            for (const client of wss.clients) {
+                try { client.terminate(); } catch (e) {}
+            }
+            wss.close();
+        }
+    } catch (e) {}
+
+    // 2. Close HTTP REST API server
+    try {
+        server.close();
+    } catch (e) {}
+
+    // 3. Destroy all hardware protocol services & sockets
+    try { pioneerService?.destroy?.(); } catch (e) {}
+    try { traktorService?.destroy?.(); } catch (e) {}
+    try { buttService?.stop?.(); } catch (e) {}
+    try { obsService?.stop?.(); } catch (e) {}
+    try {
+        if (flightDeckService?.activeProcess) {
+            flightDeckService.activeProcess.kill('SIGTERM');
+        }
+    } catch (e) {}
+    try {
+        if (stagelinqInstance) {
+            stagelinqInstance.stop?.();
+            stagelinqInstance.destroy?.();
+            stagelinqInstance.close?.();
+        }
+    } catch (e) {}
+
+    // Exit promptly
+    setTimeout(() => {
+        process.exit(0);
+    }, 250).unref();
+}
+
+// Process signals
+process.on('SIGINT', () => shutdownBridge('SIGINT'));
+process.on('SIGTERM', () => shutdownBridge('SIGTERM'));
+process.on('SIGHUP', () => shutdownBridge('SIGHUP (terminal closed)'));
+
+// If running as IPC child (e.g. from parent runner)
+if (process.send) {
+    process.on('disconnect', () => shutdownBridge('IPC channel disconnected'));
+}
+
+// Stdin pipe EOF detection (when parent runner terminates abruptly)
+if (!process.stdin.isTTY) {
+    process.stdin.on('end', () => shutdownBridge('Parent process pipe closed (EOF)'));
+    process.stdin.resume();
+}
+
+// Self-healing orphan detection: If original parent dies and process gets adopted by init/launchd (PID 1)
+const initialPpid = process.ppid;
+if (initialPpid > 1) {
+    const orphanWatcher = setInterval(() => {
+        try {
+            if (process.ppid === 1) {
+                clearInterval(orphanWatcher);
+                shutdownBridge('Parent process died (orphaned to PID 1)');
+            }
+        } catch (e) {}
+    }, 2000);
+    orphanWatcher.unref();
+}
+

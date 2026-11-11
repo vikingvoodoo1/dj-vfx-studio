@@ -65,6 +65,7 @@ const jsFilesToCheck = [
     'src/vfx/retro-vhs-text.js',
     'src/vfx/another-chance.js',
     'server/stagelinq-bridge.js',
+    'server/flight-deck-service.js',
     'server/waveform-service.js',
     'server/hue-service.js',
     'server/obs-service.js'
@@ -95,7 +96,7 @@ const videoCogJs = readFile('src/ui/video-config-cog.js');
 
 // Check all activity-bar data-tab buttons have matching #pane-<tab>
 const activityTabMatches = [...indexHtml.matchAll(/class="activity-tab[^"]*"\s+data-tab="([^"]+)"/g)].map(m => m[1]);
-check('ui-wiring-verifier', `Activity Bar has 9 console tabs (${activityTabMatches.join(', ')})`, activityTabMatches.length >= 9 && activityTabMatches.includes('tracklist'));
+check('ui-wiring-verifier', `Activity Bar has 9 console tabs (${activityTabMatches.join(', ')})`, activityTabMatches.length === 9 && activityTabMatches.includes('tracklist') && !activityTabMatches.includes('flightdeck'));
 
 for (const tabId of activityTabMatches) {
     const hasPane = indexHtml.includes(`id="pane-${tabId}"`);

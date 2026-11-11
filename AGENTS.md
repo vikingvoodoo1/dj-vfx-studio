@@ -44,3 +44,10 @@ which executes [scripts/verify-studio-health.mjs](file:///Users/jarikuhanen/agy/
 3. **`ui-visual-critic`**: `#hud` width (`568px`), 9-column Denon Tracklist grid alignment (`▲ | Art | Preview | Key | BPM | Length | Title | Artist | Album`), and anti-twitch CSS rules.
 4. **`stagelinq-telemetry-auditor`**: Hellfire Waveforms center-screen offline overlay (`#hellfire-decks-offline-overlay` + 3D HUD canvas), deck handovers, and `SessionTracker` metadata enrichment.
 5. **`release-preflight`**: `node --check` across all 19 modules, `npm run build`, and Electron/Launcher packaging integrity.
+
+## 5. Ecosystem Specialized Guardians & Post-Build Agents
+Run after every build and prior to release check-ins:
+6. **`native-sync-auditor`** (`npm run verify:native`): Audits feature parity across macOS Swift (`mac-launcher/LauncherApp.swift`), Windows C# (`win-launcher/LauncherApp.cs`), and Electron (`electron/launcher-manager.cjs`). Verifies all 8 startup presets, port references (:5173, :8080), Flight Deck tabs, and binary bundles.
+7. **`doc-guardian`** (`npm run verify:docs`): Audits and synchronizes all documentation (`README.md`, `FEATURES.md`, `LAUNCHER_AND_MODES_GUIDE.md`, `ACTIVE_TASK.md`, `WEBSITE-HISTORY.md`), checking version parity (`v2.3.0`), port directories, and link integrity.
+8. **`git-checkin-guardian`** (`npm run verify:git` / `node scripts/git-checkin.mjs`): Inspects working trees across `dj-vfx-studio` and `jkmclaren-dj-website`, warns of uncommitted/untracked files, checks upstream tracking sync, and provides automated semantic commits and pushes.
+9. **`security-vulnerability-auditor`** (`npm run security:audit`): Scans `https://jkmclaren.com` and ecosystem repositories for dependency CVEs, secret/token leaks, OWASP web security headers (CSP, HSTS), and SSL/TLS certificate health, emailing advisory reports directly to `jari@kuhanen.co.uk`.

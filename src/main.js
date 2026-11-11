@@ -84,6 +84,34 @@ async function init() {
         });
     }
 
+    const btnCopyPortsManifest = document.getElementById('btn-copy-ports-manifest');
+    if (btnCopyPortsManifest) {
+        btnCopyPortsManifest.addEventListener('click', async () => {
+            const manifest = `DJ VFX STUDIO — COMPLETE NETWORK PORTS DIRECTORY\n` +
+                `===================================================\n` +
+                `• TCP 5173: Vite 3D Visualizer & Studio WebApp (http://localhost:5173/)\n` +
+                `• TCP 8080: Universal Hardware Bridge & WebSocket API (ws://localhost:8080/)\n` +
+                `• TCP 8001: Traktor Pro Stream Metadata & Icecast Receiver (port 8001)\n` +
+                `• TCP 3333: Standalone Flight Deck WebApp (http://localhost:3333/)\n` +
+                `• UDP 50010: Denon DJ StageLinQ Discovery (Prime SC5000/6000 & Mixers)\n` +
+                `• UDP 50000: Pioneer Pro DJ Link / Rekordbox CDJ/XDJ Announce\n` +
+                `• UDP 50002: Pioneer Pro DJ Link Real-Time Beat Grid & Phase Packets\n` +
+                `• UDP 51337 / 55267: Denon StageLinQ Dynamic Wire Telemetry & DB Sync\n` +
+                `===================================================`;
+            try {
+                await navigator.clipboard.writeText(manifest);
+                btnCopyPortsManifest.textContent = '✓ COPIED';
+                btnCopyPortsManifest.style.borderColor = '#00ffcc';
+                setTimeout(() => {
+                    btnCopyPortsManifest.textContent = '📋 COPY';
+                    btnCopyPortsManifest.style.borderColor = '';
+                }, 2000);
+            } catch (e) {
+                console.log(manifest);
+            }
+        });
+    }
+
     // DJ Ecosystem & 4-Deck Telemetry Elements
     const djEcosystemPills = document.querySelectorAll('#dj-ecosystem-pills .mode-pill[data-eco]');
     const djHardwareStatusText = document.getElementById('dj-hardware-status-text');
@@ -7924,6 +7952,14 @@ async function init() {
         showToast
     });
 
+    // Check for start tab query parameter
+    try {
+        const startTab = urlParams.get('tab');
+        if (startTab && tabOrder.includes(startTab)) {
+            switchTab(startTab);
+        }
+    } catch (_) {}
+
     // Expose helpers for Scene & Video Auto-Switch Trigger Controllers
     window.getCurrentOnAirTrack = function() {
         let title = '';
@@ -11640,6 +11676,7 @@ async function init() {
             if (e.key === '7') { e.preventDefault(); switchTab('video'); return; }
             if (e.key === '8') { e.preventDefault(); switchTab('lighting'); return; }
             if (e.key === '9') { e.preventDefault(); switchTab('tracklist'); return; }
+            if (e.key === '0') { e.preventDefault(); window.open('/flight-deck.html', 'JKMCLAREN_FLIGHT_DECK', 'width=1280,height=900,menubar=no,toolbar=no'); return; }
             if (e.key === 'a' || e.key === 'A') {
                 e.preventDefault();
                 if (btnActAll) btnActAll.click();

@@ -369,6 +369,27 @@ function buildLauncherHTML(config, activeState) {
         display: flex; justify-content: space-between; align-items: center;
         font-size: 11px; color: var(--muted); padding-top: 6px;
     }
+    .launcher-tabs {
+        display: flex; gap: 6px; padding: 3px;
+        background: rgba(0, 0, 0, 0.45);
+        border: 1px solid var(--border);
+        border-radius: 9px;
+    }
+    .launcher-tab-btn {
+        background: transparent; border: none; outline: none;
+        padding: 6px 14px; border-radius: 7px;
+        font-size: 12px; font-weight: 700; color: var(--muted);
+        cursor: pointer; transition: all 0.15s ease;
+        display: flex; align-items: center; gap: 6px;
+    }
+    .launcher-tab-btn:hover { color: var(--text); background: rgba(255,255,255,0.06); }
+    .launcher-tab-btn.active {
+        background: rgba(0, 242, 254, 0.18);
+        color: var(--cyan);
+        box-shadow: 0 0 0 1px rgba(0, 242, 254, 0.35);
+    }
+    .tab-content { display: flex; flex-direction: column; gap: 14px; flex: 1; }
+    .tab-content.hidden { display: none !important; }
 </style>
 </head>
 <body>
@@ -377,8 +398,12 @@ function buildLauncherHTML(config, activeState) {
             <div class="brand-icon">⚡</div>
             <div>
                 <div class="brand-title">DJ VFX STUDIO — ${osTitle} MODE LAUNCHER</div>
-                <div class="brand-sub">Select any startup mode, launch multi-screen rigs, or customize your default startup preset</div>
+                <div class="brand-sub">Select startup mode, open JkMcLaren Web Flight Deck, or customize presets</div>
             </div>
+        </div>
+        <div class="launcher-tabs">
+            <button class="launcher-tab-btn active" id="tab-btn-modes"><span>⚡</span> Studio Modes</button>
+            <button class="launcher-tab-btn" id="tab-btn-flightdeck"><span>🌐</span> Website & Flight Deck</button>
         </div>
         <button id="btn-toggle-menubar" class="menubar-pill">
             <span id="menubar-dot" class="dot"></span>
@@ -386,28 +411,44 @@ function buildLauncherHTML(config, activeState) {
         </button>
     </div>
 
-    <div class="hero-bar">
-        <div class="hero-info">
-            <div class="hero-label">★ Current Default Startup Mode</div>
-            <div class="hero-mode-name" id="default-mode-display">1. Full Studio Mode</div>
+    <div id="view-modes" class="tab-content">
+        <div class="hero-bar">
+            <div class="hero-info">
+                <div class="hero-label">★ Current Default Startup Mode</div>
+                <div class="hero-mode-name" id="default-mode-display">1. Full Studio Mode</div>
+            </div>
+            <div class="hero-actions">
+                <button id="btn-launch-default" class="btn-primary">🚀 Launch Default Mode Now</button>
+                <button id="btn-launch-default-browser" class="btn-secondary">🌐 Open Default in Browser</button>
+            </div>
         </div>
-        <div class="hero-actions">
-            <button id="btn-launch-default" class="btn-primary">🚀 Launch Default Mode Now</button>
-            <button id="btn-launch-default-browser" class="btn-secondary">🌐 Open Default in Browser</button>
+
+        <div class="status-strip">
+            <div class="status-item"><span id="dot-bridge" class="dot"></span> Hardware Bridge (:8080): <strong id="lbl-bridge">Checking...</strong></div>
+            <div class="status-item"><span id="dot-vite" class="dot"></span> Visualizer (:5173): <strong id="lbl-vite">Ready</strong></div>
+            <div class="status-item">Active Mode: <strong id="lbl-active-mode">Studio</strong></div>
+        </div>
+
+        <div class="grid" id="modes-grid"></div>
+
+        <div class="footer">
+            <div>Tip: Click <strong>"★ Set Default"</strong> on any card to make it your automatic startup mode.</div>
+            <div>Shortcut: <strong>${shortcutLabel}</strong> opens this Mode Switcher anytime</div>
         </div>
     </div>
 
-    <div class="status-strip">
-        <div class="status-item"><span id="dot-bridge" class="dot"></span> Hardware Bridge (:8080): <strong id="lbl-bridge">Checking...</strong></div>
-        <div class="status-item"><span id="dot-vite" class="dot"></span> Visualizer (:5173): <strong id="lbl-vite">Ready</strong></div>
-        <div class="status-item">Active Mode: <strong id="lbl-active-mode">Studio</strong></div>
-    </div>
-
-    <div class="grid" id="modes-grid"></div>
-
-    <div class="footer">
-        <div>Tip: Click <strong>"★ Set Default"</strong> on any card to make it your automatic startup mode.</div>
-        <div>Shortcut: <strong>${shortcutLabel}</strong> opens this Mode Switcher anytime</div>
+    <div id="view-flightdeck" class="tab-content hidden" style="flex:1; display:flex; flex-direction:column; gap:10px;">
+        <div class="hero-bar" style="padding:10px 16px;">
+            <div class="hero-info">
+                <div class="hero-label">🌐 JkMcLaren Flight Deck Hub</div>
+                <div style="font-size:12px; color:var(--muted); font-family:monospace;">http://localhost:5173/flight-deck.html</div>
+            </div>
+            <div class="hero-actions">
+                <button id="btn-reload-flightdeck" class="btn-secondary">↻ Reload Flight Deck</button>
+                <button id="btn-open-browser-flightdeck" class="btn-primary">↗ Open in External Browser</button>
+            </div>
+        </div>
+        <iframe id="iframe-flightdeck" src="about:blank" style="flex:1; width:100%; min-height:560px; border:1px solid var(--border); border-radius:12px; background:#070913;"></iframe>
     </div>
 
 <script>
@@ -517,6 +558,42 @@ function buildLauncherHTML(config, activeState) {
     document.getElementById('btn-launch-default-browser').addEventListener('click', async () => {
         if (window.electronAPI && window.electronAPI.launchVfxMode) {
             await window.electronAPI.launchVfxMode(currentConfig.defaultMode, true);
+        }
+    });
+
+    // Launcher Tab Switcher & Flight Deck Controls
+    const tabBtnModes = document.getElementById('tab-btn-modes');
+    const tabBtnFlightdeck = document.getElementById('tab-btn-flightdeck');
+    const viewModes = document.getElementById('view-modes');
+    const viewFlightdeck = document.getElementById('view-flightdeck');
+    const iframeFlightdeck = document.getElementById('iframe-flightdeck');
+
+    tabBtnModes.addEventListener('click', () => {
+        tabBtnModes.classList.add('active');
+        tabBtnFlightdeck.classList.remove('active');
+        viewModes.classList.remove('hidden');
+        viewFlightdeck.classList.add('hidden');
+    });
+
+    tabBtnFlightdeck.addEventListener('click', () => {
+        tabBtnFlightdeck.classList.add('active');
+        tabBtnModes.classList.remove('active');
+        viewFlightdeck.classList.remove('hidden');
+        viewModes.classList.add('hidden');
+        if (!iframeFlightdeck.src || iframeFlightdeck.src === 'about:blank' || iframeFlightdeck.getAttribute('src') === 'about:blank') {
+            iframeFlightdeck.src = 'http://localhost:5173/flight-deck.html';
+        }
+    });
+
+    document.getElementById('btn-reload-flightdeck')?.addEventListener('click', () => {
+        iframeFlightdeck.src = 'http://localhost:5173/flight-deck.html?t=' + Date.now();
+    });
+
+    document.getElementById('btn-open-browser-flightdeck')?.addEventListener('click', () => {
+        if (window.electronAPI && window.electronAPI.openExternal) {
+            window.electronAPI.openExternal('http://localhost:5173/flight-deck.html');
+        } else {
+            window.open('http://localhost:5173/flight-deck.html', '_blank');
         }
     });
 

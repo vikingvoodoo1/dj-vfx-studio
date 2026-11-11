@@ -1,4 +1,4 @@
-import { spawn } from 'child_process';
+import { spawn, execSync } from 'child_process';
 import path from 'path';
 import os from 'os';
 import fs from 'fs';
@@ -34,11 +34,32 @@ console.log('\x1b[36m%s\x1b[0m', '═══════════════�
 let bridgeProc = null;
 let viteProc = null;
 
+function clearStalePort(port) {
+    try {
+        if (process.platform === 'darwin' || process.platform === 'linux') {
+            const out = execSync(`lsof -ti :${port}`, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
+            if (out) {
+                const pids = out.split('\n').map(p => p.trim()).filter(Boolean);
+                for (const pid of pids) {
+                    const numPid = Number(pid);
+                    if (numPid && numPid !== process.pid) {
+                        console.log(`\x1b[33m[DJ VFX Studio] 🧹 Releasing occupied port :${port} (terminating stale PID ${numPid})...\x1b[0m`);
+                        try { process.kill(numPid, 'SIGTERM'); } catch (e) {}
+                    }
+                }
+            }
+        }
+    } catch (e) {}
+}
+
 // 1. Launch Hardware Bridge (StageLinQ, Pioneer, Traktor, Hue, OBS Sync)
 if (needsBridge) {
+    clearStalePort(8080);
+    clearStalePort(8001);
+
     bridgeProc = spawn(process.execPath, ['server/stagelinq-bridge.js'], {
         cwd: rootDir,
-        stdio: ['inherit', 'pipe', 'pipe'],
+        stdio: ['pipe', 'pipe', 'pipe'],
         env: process.env
     });
 
@@ -110,6 +131,7 @@ function openModeUrlsInBrowser(mode) {
         'stage': '?mode=stage&clean=true',
         'obs': '?mode=obs',
         'obs-overlay': '?mode=obs&overlay=true',
+        'flightdeck': '?tab=flightdeck',
         'vite-only': ''
     };
     const q = queryMap[mode] ?? '';
@@ -117,7 +139,10 @@ function openModeUrlsInBrowser(mode) {
 }
 
 // Graceful Cleanup
+let isShuttingDown = false;
 function shutdown() {
+    if (isShuttingDown) return;
+    isShuttingDown = true;
     console.log('\n\x1b[33m[DJ VFX Studio] Shutting down all services cleanly...\x1b[0m');
     if (bridgeProc) {
         try { bridgeProc.kill('SIGTERM'); } catch (e) {}
@@ -125,9 +150,10 @@ function shutdown() {
     if (viteProc) {
         try { viteProc.kill('SIGTERM'); } catch (e) {}
     }
-    setTimeout(() => process.exit(0), 500);
+    setTimeout(() => process.exit(0), 400);
 }
 
 process.on('SIGINT', shutdown);
 process.on('SIGTERM', shutdown);
+process.on('SIGHUP', shutdown);
 process.on('exit', shutdown);

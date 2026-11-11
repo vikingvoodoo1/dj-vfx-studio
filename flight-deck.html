@@ -1,0 +1,736 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>JkMcLaren — Flight Deck &amp; Social Launchpad</title>
+    <link rel="icon" type="image/svg+xml" href="data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='%2300ffcc'><path d='M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z'/></svg>">
+    <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600;800&family=Outfit:wght@400;600;700;900&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --bg-dark: #07090f;
+            --card-bg: rgba(18, 20, 28, 0.75);
+            --card-border: rgba(255, 255, 255, 0.08);
+            --accent-cyan: #00ffcc;
+            --accent-amber: #ffaa00;
+            --accent-pink: #ff007f;
+            --text-dim: rgba(255, 255, 255, 0.55);
+            --text-bright: #ffffff;
+        }
+        * { box-sizing: border-box; }
+        body {
+            margin: 0;
+            padding: 24px;
+            background: radial-gradient(circle at top right, #101528 0%, #060810 60%, #04050a 100%);
+            color: #e5e7eb;
+            font-family: 'Outfit', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+            min-height: 100vh;
+        }
+        .container {
+            max-width: 1360px;
+            margin: 0 auto;
+            display: flex;
+            flex-direction: column;
+            gap: 20px;
+        }
+        /* Top Navigation & Brand Header */
+        .header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            background: linear-gradient(135deg, rgba(0, 255, 204, 0.08) 0%, rgba(18, 20, 30, 0.8) 100%);
+            border: 1px solid rgba(0, 255, 204, 0.25);
+            border-radius: 12px;
+            padding: 16px 24px;
+            backdrop-filter: blur(12px);
+        }
+        .brand {
+            display: flex;
+            align-items: center;
+            gap: 14px;
+        }
+        .brand-badge {
+            width: 44px;
+            height: 44px;
+            border-radius: 10px;
+            background: linear-gradient(135deg, #00ffcc 0%, #007799 100%);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 22px;
+            box-shadow: 0 0 16px rgba(0, 255, 204, 0.35);
+        }
+        .brand-title {
+            margin: 0;
+            font-size: 20px;
+            font-weight: 800;
+            letter-spacing: 0.5px;
+            color: #ffffff;
+        }
+        .brand-sub {
+            margin: 2px 0 0 0;
+            font-size: 12px;
+            color: var(--text-dim);
+        }
+        .header-actions {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+        .btn-header {
+            background: rgba(255, 255, 255, 0.06);
+            border: 1px solid rgba(255, 255, 255, 0.15);
+            color: #ffffff;
+            font-size: 12px;
+            font-weight: 700;
+            padding: 8px 14px;
+            border-radius: 6px;
+            cursor: pointer;
+            text-decoration: none;
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            transition: all 0.2s;
+        }
+        .btn-header:hover {
+            background: rgba(255, 255, 255, 0.12);
+            border-color: rgba(255, 255, 255, 0.3);
+        }
+        .btn-header.primary {
+            background: rgba(0, 255, 204, 0.15);
+            border-color: rgba(0, 255, 204, 0.4);
+            color: var(--accent-cyan);
+        }
+        .btn-header.primary:hover {
+            background: rgba(0, 255, 204, 0.25);
+            box-shadow: 0 0 12px rgba(0, 255, 204, 0.25);
+        }
+
+        /* 4-Column Live Versioning & Telemetry Strip */
+        .telemetry-strip {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+            gap: 12px;
+        }
+        .telemetry-card {
+            background: var(--card-bg);
+            border: 1px solid var(--card-border);
+            border-radius: 10px;
+            padding: 14px 18px;
+            backdrop-filter: blur(8px);
+        }
+        .telemetry-label {
+            font-size: 11px;
+            font-weight: 700;
+            text-transform: uppercase;
+            letter-spacing: 0.8px;
+            color: var(--text-dim);
+            margin-bottom: 6px;
+        }
+        .telemetry-val {
+            font-size: 18px;
+            font-weight: 800;
+            font-family: 'JetBrains Mono', monospace;
+            color: #ffffff;
+        }
+
+        /* Main Workspace Split: Controls vs Terminal */
+        .workspace-split {
+            display: grid;
+            grid-template-columns: 380px 1fr;
+            gap: 16px;
+        }
+        @media (max-width: 960px) {
+            .workspace-split { grid-template-columns: 1fr; }
+        }
+
+        .panel-card {
+            background: var(--card-bg);
+            border: 1px solid var(--card-border);
+            border-radius: 12px;
+            padding: 20px;
+            backdrop-filter: blur(10px);
+            display: flex;
+            flex-direction: column;
+            gap: 14px;
+        }
+        .panel-title {
+            font-size: 13px;
+            font-weight: 800;
+            letter-spacing: 0.6px;
+            text-transform: uppercase;
+            color: var(--accent-amber);
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+        }
+
+        .pipeline-btn-group {
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+        }
+        .btn-action {
+            width: 100%;
+            padding: 13px 16px;
+            border-radius: 8px;
+            font-size: 13px;
+            font-weight: 800;
+            letter-spacing: 0.4px;
+            cursor: pointer;
+            transition: all 0.2s ease;
+            text-align: center;
+        }
+        .btn-action.deploy {
+            background: linear-gradient(135deg, #00ffcc 0%, #009977 100%);
+            border: 1px solid #00ffcc;
+            color: #050811;
+        }
+        .btn-action.deploy:hover:not(:disabled) {
+            transform: translateY(-1px);
+            box-shadow: 0 4px 16px rgba(0, 255, 204, 0.4);
+        }
+        .btn-action.sync {
+            background: rgba(255, 255, 255, 0.05);
+            border: 1px solid rgba(255, 255, 255, 0.18);
+            color: #ffffff;
+        }
+        .btn-action.sync:hover:not(:disabled) {
+            background: rgba(255, 255, 255, 0.12);
+        }
+        .btn-action:disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
+        }
+
+        .targeted-buttons {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 8px;
+            margin-top: 4px;
+        }
+        .btn-mini-target {
+            background: rgba(255, 255, 255, 0.04);
+            border: 1px solid rgba(255, 255, 255, 0.12);
+            color: #cfd6e6;
+            font-size: 11px;
+            font-weight: 700;
+            padding: 8px 4px;
+            border-radius: 6px;
+            cursor: pointer;
+            text-align: center;
+            transition: all 0.2s;
+        }
+        .btn-mini-target:hover {
+            background: rgba(255, 255, 255, 0.12);
+            border-color: rgba(255, 255, 255, 0.3);
+            color: #ffffff;
+        }
+
+        /* Terminal Console */
+        .terminal-wrap {
+            display: flex;
+            flex-direction: column;
+            border-radius: 8px;
+            background: #080a12;
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            overflow: hidden;
+            flex: 1;
+            min-height: 280px;
+        }
+        .terminal-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            background: rgba(255, 255, 255, 0.04);
+            padding: 8px 14px;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+            font-size: 11px;
+            font-family: 'JetBrains Mono', monospace;
+            color: var(--text-dim);
+        }
+        .terminal-body {
+            margin: 0;
+            padding: 14px;
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 11.5px;
+            line-height: 1.55;
+            color: var(--accent-cyan);
+            background: #05070e;
+            flex: 1;
+            overflow-y: auto;
+            white-space: pre-wrap;
+            word-break: break-all;
+            height: 240px;
+        }
+
+        /* Analytics Grid */
+        .analytics-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+            gap: 12px;
+        }
+        .analytics-card {
+            background: rgba(255, 255, 255, 0.03);
+            border: 1px solid rgba(255, 255, 255, 0.06);
+            border-radius: 8px;
+            padding: 12px;
+            text-align: center;
+        }
+        .analytics-val {
+            font-size: 20px;
+            font-weight: 800;
+            font-family: 'JetBrains Mono', monospace;
+            color: var(--accent-cyan);
+            margin-bottom: 2px;
+        }
+        .analytics-lbl {
+            font-size: 11px;
+            font-weight: 700;
+            text-transform: uppercase;
+            color: var(--text-dim);
+        }
+
+        /* Recent Sets Grid */
+        .sets-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(310px, 1fr));
+            gap: 14px;
+        }
+        .set-card {
+            background: rgba(255, 255, 255, 0.03);
+            border: 1px solid rgba(255, 255, 255, 0.08);
+            border-radius: 10px;
+            padding: 12px;
+            display: flex;
+            gap: 12px;
+            transition: all 0.2s ease;
+        }
+        .set-card:hover {
+            border-color: rgba(0, 255, 204, 0.35);
+            background: rgba(255, 255, 255, 0.05);
+            transform: translateY(-2px);
+        }
+        .set-thumb {
+            width: 72px;
+            height: 72px;
+            border-radius: 8px;
+            overflow: hidden;
+            flex-shrink: 0;
+            background: #111;
+            position: relative;
+        }
+        .set-thumb img {
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+        }
+        .set-badge {
+            position: absolute;
+            bottom: 3px;
+            left: 3px;
+            font-size: 8px;
+            font-weight: 800;
+            padding: 2px 5px;
+            border-radius: 3px;
+            text-transform: uppercase;
+        }
+        .badge-mc { background: #5000ff; color: #fff; }
+        .badge-sc { background: #ff5500; color: #fff; }
+        .set-info {
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+            min-width: 0;
+            flex: 1;
+        }
+        .set-title {
+            margin: 0;
+            font-size: 13.5px;
+            font-weight: 700;
+            color: #ffffff;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+        .set-meta {
+            font-size: 11px;
+            color: var(--text-dim);
+            font-family: 'JetBrains Mono', monospace;
+            display: flex;
+            gap: 8px;
+            flex-wrap: wrap;
+        }
+        .set-actions {
+            display: flex;
+            gap: 8px;
+            margin-top: 4px;
+        }
+        .btn-set-promote {
+            background: rgba(0, 255, 204, 0.15);
+            border: 1px solid rgba(0, 255, 204, 0.4);
+            color: var(--accent-cyan);
+            font-size: 11px;
+            font-weight: 800;
+            padding: 5px 10px;
+            border-radius: 5px;
+            cursor: pointer;
+            transition: all 0.2s;
+        }
+        .btn-set-promote:hover {
+            background: rgba(0, 255, 204, 0.3);
+        }
+        .btn-set-open {
+            background: rgba(255, 255, 255, 0.06);
+            border: 1px solid rgba(255, 255, 255, 0.15);
+            color: var(--text-dim);
+            font-size: 11px;
+            padding: 5px 10px;
+            border-radius: 5px;
+            text-decoration: none;
+            transition: all 0.2s;
+        }
+        .btn-set-open:hover {
+            color: #ffffff;
+            background: rgba(255, 255, 255, 0.12);
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <!-- Top Navigation & Brand Header -->
+        <div class="header">
+            <div class="brand">
+                <div class="brand-badge">🚀</div>
+                <div>
+                    <h1 class="brand-title">JKMCLAREN FLIGHT DECK</h1>
+                    <p class="brand-sub">Master Website Content Sync, Cloudflare Pages Deployment &amp; Social Launchpad</p>
+                </div>
+            </div>
+            <div class="header-actions">
+                <button type="button" class="btn-header" id="btn-refresh" title="Reload live statuses and recent sets">
+                    ↻ Refresh Status
+                </button>
+                <a href="https://jkmclaren.com" target="_blank" rel="noopener noreferrer" class="btn-header primary" title="Open live website in new tab">
+                    jkmclaren.com ↗
+                </a>
+            </div>
+        </div>
+
+        <!-- 4-Card Versioning & Sync Telemetry Strip -->
+        <div class="telemetry-strip">
+            <div class="telemetry-card">
+                <div class="telemetry-label">Local Build Version</div>
+                <div class="telemetry-val" id="val-local-ver">Detecting...</div>
+            </div>
+            <div class="telemetry-card">
+                <div class="telemetry-label">Cloudflare Production</div>
+                <div class="telemetry-val" id="val-prod-ver" style="color: var(--accent-cyan);">Checking...</div>
+            </div>
+            <div class="telemetry-card">
+                <div class="telemetry-label">Git Branch / Commit</div>
+                <div class="telemetry-val" id="val-git" style="font-size:15px;">-</div>
+            </div>
+            <div class="telemetry-card">
+                <div class="telemetry-label">Synced Sets Count</div>
+                <div class="telemetry-val" id="val-counts" style="font-size:15px;">Mixcloud: 0 | SoundCloud: 0</div>
+            </div>
+        </div>
+
+        <!-- Workspace: Pipeline Trigger Station + Live Terminal Console -->
+        <div class="workspace-split">
+            <!-- Left: Pipeline Buttons -->
+            <div class="panel-card">
+                <div class="panel-title">
+                    <span>⚡ Deployment Pipeline</span>
+                    <span id="badge-pipeline-status" style="font-size:10px; padding:3px 7px; border-radius:4px; background:rgba(255,255,255,0.08); color:var(--text-dim);">IDLE / READY</span>
+                </div>
+
+                <div class="pipeline-btn-group">
+                    <button type="button" class="btn-action deploy" id="btn-sync-deploy" title="Pulls latest git, fetches SoundCloud/Mixcloud/Airtable, runs Vite build test, stages, commits, and pushes to Cloudflare">
+                        🚀 SYNC ALL &amp; DEPLOY TO CLOUDFLARE
+                    </button>
+                    <button type="button" class="btn-action sync" id="btn-sync-only" title="Fetches SoundCloud, Mixcloud &amp; Airtable locally without pushing to GitHub or triggering Cloudflare">
+                        🔄 SYNC DATA ONLY (LOCAL CACHES)
+                    </button>
+                </div>
+
+                <div>
+                    <div style="font-size:11px; font-weight:700; color:var(--text-dim); margin-bottom:6px; text-transform:uppercase;">Targeted Fetchers:</div>
+                    <div class="targeted-buttons">
+                        <button type="button" class="btn-mini-target" data-target="soundcloud">☁️ SoundCloud</button>
+                        <button type="button" class="btn-mini-target" data-target="mixcloud">📻 Mixcloud</button>
+                        <button type="button" class="btn-mini-target" data-target="airtable">📅 Airtable</button>
+                    </div>
+                </div>
+
+                <!-- Traffic Summary -->
+                <div style="margin-top:6px;">
+                    <div class="panel-title" style="margin-bottom:8px; color:var(--text-dim);">📊 Engagement Metrics</div>
+                    <div class="analytics-grid">
+                        <div class="analytics-card">
+                            <div class="analytics-val" id="stat-visits">-</div>
+                            <div class="analytics-lbl">Site Visits</div>
+                        </div>
+                        <div class="analytics-card">
+                            <div class="analytics-val" id="stat-mc" style="color:#5000ff;">-</div>
+                            <div class="analytics-lbl">Mixcloud Plays</div>
+                        </div>
+                        <div class="analytics-card">
+                            <div class="analytics-val" id="stat-sc" style="color:#ff5500;">-</div>
+                            <div class="analytics-lbl">SoundCloud Plays</div>
+                        </div>
+                        <div class="analytics-card">
+                            <div class="analytics-val" id="stat-ig" style="color:#e1306c;">-</div>
+                            <div class="analytics-lbl">Instagram Hits</div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Right: Real-time Streaming Terminal Console -->
+            <div class="terminal-wrap">
+                <div class="terminal-header">
+                    <span>LIVE PIPELINE TERMINAL CONSOLE</span>
+                    <button type="button" id="btn-clear-term" style="background:none; border:none; color:var(--text-dim); font-size:11px; cursor:pointer;">CLEAR</button>
+                </div>
+                <pre class="terminal-body" id="term-body">Ready. Click "Sync Data Only" or "Sync All &amp; Deploy to Cloudflare" to begin.</pre>
+            </div>
+        </div>
+
+        <!-- Recent DJ Sets & Social Promo Hub -->
+        <div class="panel-card">
+            <div class="panel-title">
+                <span style="color:#ffffff;">🎧 RECENT DJ SETS (SOUNDCLOUD &amp; MIXCLOUD)</span>
+                <span id="sets-counter" style="font-size:11px; font-weight:700; color:var(--accent-cyan); font-family:'JetBrains Mono', monospace;">0 sets loaded</span>
+            </div>
+            <div class="sets-grid" id="sets-grid">
+                <div style="grid-column: 1 / -1; padding:32px; text-align:center; color:var(--text-dim);">Loading sets from database...</div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        let isSyncRunning = false;
+        let eventSource = null;
+        let currentSets = [];
+
+        function init() {
+            attachListeners();
+            loadStatus();
+        }
+
+        function attachListeners() {
+            document.getElementById('btn-refresh').addEventListener('click', loadStatus);
+            document.getElementById('btn-clear-term').addEventListener('click', () => {
+                document.getElementById('term-body').textContent = 'Cleared.\n';
+            });
+
+            document.getElementById('btn-sync-deploy').addEventListener('click', () => {
+                if (isSyncRunning) return;
+                if (confirm('Deploy to Production Cloudflare?\n\nThis will fetch SoundCloud, Mixcloud, Airtable, verify build, commit, and push live to jkmclaren.com.')) {
+                    startSyncStream(true);
+                }
+            });
+
+            document.getElementById('btn-sync-only').addEventListener('click', () => {
+                if (isSyncRunning) return;
+                startSyncStream(false);
+            });
+
+            document.querySelectorAll('.btn-mini-target').forEach(btn => {
+                btn.addEventListener('click', () => {
+                    const target = btn.getAttribute('data-target');
+                    if (target) runSingleSync(target);
+                });
+            });
+        }
+
+        async function loadStatus() {
+            try {
+                let res = await fetch('/api/flightdeck/status').catch(() => null);
+                if (!res || !res.ok) {
+                    res = await fetch('http://localhost:8080/api/flightdeck/status').catch(() => null);
+                }
+                if (res && res.ok) {
+                    const data = await res.json();
+                    if (data.local?.build?.version) {
+                        document.getElementById('val-local-ver').textContent = data.local.build.version;
+                    }
+                    if (data.production?.version) {
+                        const prodVer = data.production.version;
+                        const prodEl = document.getElementById('val-prod-ver');
+                        prodEl.textContent = prodVer;
+                        prodEl.style.color = (data.local?.build?.version && prodVer === data.local.build.version) ? '#00ffcc' : '#ffaa00';
+                    }
+                    if (data.local?.git) {
+                        document.getElementById('val-git').textContent = `${data.local.git.branch} (${data.local.git.commit})${data.local.git.dirty ? ' *' : ''}`;
+                    }
+                    if (data.local) {
+                        document.getElementById('val-counts').textContent = `Mixcloud: ${data.local.mixcloud?.count || 0} | SoundCloud: ${data.local.soundcloud?.count || 0}`;
+                    }
+                    if (data.analytics) {
+                        setVal('stat-visits', data.analytics.visits);
+                        setVal('stat-mc', data.local?.mixcloud?.totalPlays);
+                        setVal('stat-sc', data.local?.soundcloud?.totalPlays);
+                        setVal('stat-ig', data.analytics.instagram);
+                    }
+                    if (Array.isArray(data.recentSets)) {
+                        currentSets = data.recentSets;
+                        renderSets(data.recentSets);
+                    }
+                }
+            } catch (e) {
+                console.warn('Status fetch error:', e);
+            }
+        }
+
+        function setVal(id, val) {
+            const el = document.getElementById(id);
+            if (el) el.textContent = (typeof val === 'number' ? val.toLocaleString() : (val || '-'));
+        }
+
+        function renderSets(sets) {
+            const grid = document.getElementById('sets-grid');
+            const counter = document.getElementById('sets-counter');
+            if (!grid) return;
+
+            if (!sets || sets.length === 0) {
+                grid.innerHTML = '<div style="grid-column: 1 / -1; padding:32px; text-align:center; color:var(--text-dim);">No sets available. Click "Sync Data Only" to pull from SoundCloud & Mixcloud!</div>';
+                if (counter) counter.textContent = '0 sets';
+                return;
+            }
+
+            if (counter) counter.textContent = `${sets.length} sets ready`;
+
+            grid.innerHTML = sets.map((set, idx) => {
+                const isMixcloud = set.platform === 'mixcloud';
+                const formattedDate = set.created_time ? new Date(set.created_time).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' }) : '';
+                const durationMin = set.audio_length ? Math.round(set.audio_length / 60) : 0;
+                const imgSrc = set.artwork || '';
+
+                return `
+                    <div class="set-card">
+                        <div class="set-thumb">
+                            ${imgSrc ? `<img src="${imgSrc}" alt="${escapeHtml(set.title)}" onerror="this.style.display='none'">` : ''}
+                            <span class="set-badge ${isMixcloud ? 'badge-mc' : 'badge-sc'}">${isMixcloud ? 'MIXCLOUD' : 'SOUNDCLOUD'}</span>
+                        </div>
+                        <div class="set-info">
+                            <h4 class="set-title" title="${escapeHtml(set.title)}">${escapeHtml(set.title)}</h4>
+                            <div class="set-meta">
+                                <span>📅 ${formattedDate}</span>
+                                ${durationMin ? `<span>⏱️ ${durationMin}m</span>` : ''}
+                                <span>🎧 ${(set.play_count || 0).toLocaleString()} plays</span>
+                            </div>
+                            <div class="set-actions">
+                                <button type="button" class="btn-set-promote" data-idx="${idx}" title="Pre-wire set for Phase 2 Social Reel Maker">
+                                    📱 PROMOTE
+                                </button>
+                                ${set.url ? `<a href="${set.url}" target="_blank" rel="noopener noreferrer" class="btn-set-open">Listen ↗</a>` : ''}
+                            </div>
+                        </div>
+                    </div>
+                `;
+            }).join('');
+
+            grid.querySelectorAll('.btn-set-promote').forEach(btn => {
+                btn.addEventListener('click', () => {
+                    const idx = parseInt(btn.getAttribute('data-idx'), 10);
+                    const targetSet = currentSets[idx];
+                    if (targetSet) {
+                        alert(`📱 Set Selected for Social Promotion:\n\n"${targetSet.title}"\nPlatform: ${targetSet.platform.toUpperCase()}\nArtwork: ${targetSet.artwork ? 'Found' : 'Default'}\n\n✨ (Phase 2 Reel Builder will load this directly into 9:16 vertical video!)`);
+                    }
+                });
+            });
+        }
+
+        function startSyncStream(deployToProd = false) {
+            if (isSyncRunning) return;
+            isSyncRunning = true;
+
+            const term = document.getElementById('term-body');
+            const badge = document.getElementById('badge-pipeline-status');
+            const btnDeploy = document.getElementById('btn-sync-deploy');
+            const btnSync = document.getElementById('btn-sync-only');
+
+            if (badge) {
+                badge.textContent = deployToProd ? 'DEPLOYING TO CLOUDFLARE...' : 'SYNCING DATA...';
+                badge.style.color = '#ffaa00';
+            }
+            if (btnDeploy) btnDeploy.disabled = true;
+            if (btnSync) btnSync.disabled = true;
+
+            term.textContent = `[${new Date().toLocaleTimeString()}] Initializing ${deployToProd ? 'Sync & Deploy' : 'Local Sync'} Stream...\n`;
+
+            if (eventSource) {
+                try { eventSource.close(); } catch (e) {}
+            }
+
+            eventSource = new EventSource(`/api/flightdeck/sync-stream?deploy=${deployToProd ? '1' : '0'}`);
+
+            eventSource.onmessage = (event) => {
+                try {
+                    const data = JSON.parse(event.data);
+                    if (data.log) {
+                        term.textContent += data.log;
+                        term.scrollTop = term.scrollHeight;
+                    }
+                    if (data.done) {
+                        endSync(data.success);
+                    }
+                } catch (e) {
+                    console.error('SSE parse error:', e);
+                }
+            };
+
+            eventSource.onerror = () => {
+                term.textContent += '\n[Pipeline Stream Ended]\n';
+                endSync(false);
+            };
+        }
+
+        function endSync(success) {
+            isSyncRunning = false;
+            if (eventSource) {
+                try { eventSource.close(); } catch (e) {}
+                eventSource = null;
+            }
+
+            const badge = document.getElementById('badge-pipeline-status');
+            const btnDeploy = document.getElementById('btn-sync-deploy');
+            const btnSync = document.getElementById('btn-sync-only');
+
+            if (badge) {
+                badge.textContent = success ? 'SUCCESS / READY' : 'COMPLETE / IDLE';
+                badge.style.color = success ? '#00ffcc' : 'var(--text-dim)';
+            }
+            if (btnDeploy) btnDeploy.disabled = false;
+            if (btnSync) btnSync.disabled = false;
+
+            setTimeout(loadStatus, 1000);
+        }
+
+        async function runSingleSync(target) {
+            if (isSyncRunning) return;
+            const term = document.getElementById('term-body');
+            term.textContent += `\n[${new Date().toLocaleTimeString()}] Running targeted scraper: "${target}"...\n`;
+            try {
+                const res = await fetch(`/api/flightdeck/sync-single?target=${encodeURIComponent(target)}`, { method: 'POST' });
+                const data = await res.json();
+                term.textContent += data.output || (data.success ? `Done fetching ${target}!\n` : `Error: ${data.error}\n`);
+                term.scrollTop = term.scrollHeight;
+                loadStatus();
+            } catch (err) {
+                term.textContent += `\nFailed to run scraper: ${err.message}\n`;
+            }
+        }
+
+        function escapeHtml(str) {
+            if (!str) return '';
+            return String(str).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+        }
+
+        window.addEventListener('DOMContentLoaded', init);
+    </script>
+</body>
+</html>

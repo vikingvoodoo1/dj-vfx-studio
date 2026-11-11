@@ -354,7 +354,8 @@
                         <span>⚡ DJ VFX STUDIO</span>
                         <span class="hud-badge" id="hud-dj-badge" style="border-color:rgba(0,255,204,0.4); color:#00ffcc; font-size:7.5px; font-weight:800; cursor:pointer; letter-spacing:0.5px;" title="Configured DJ Stage Identity (Click to edit in Setup)">🎧 JKMCLAREN</span>
                     </div>
-                    <div class="hud-status-line">
+                    <div class="hud-status-line" style="display:flex; align-items:center; gap:6px;">
+                        <button class="btn-micro" id="btn-quick-flightdeck" style="padding:2px 7px; font-size:8px; font-weight:800; background:rgba(0,255,204,0.12); border:1px solid rgba(0,255,204,0.4); color:#00ffcc; border-radius:3px; cursor:pointer;" title="Open JkMcLaren Flight Deck & Mix Sync Hub in Desktop Window [Alt+0]" onclick="window.open('/flight-deck.html','JKMCLAREN_FLIGHT_DECK','width=1280,height=900,menubar=no,toolbar=no');">🚀 FLIGHT DECK</button>
                         <span class="power-led" id="hud-power-led" style="background:#00ffcc; box-shadow:0 0 6px #00ffcc;"></span>
                         <span class="hud-badge" id="hud-status">STANDBY</span>
                     </div>
@@ -3123,6 +3124,48 @@
                         <div style="background:#090a0d; padding:3px 5px; border-radius:3px; color:#d8dbe2;"><strong style="color:#00ffcc;">1..0, -, =</strong> : Switch FX</div>
                         <div style="background:#090a0d; padding:3px 5px; border-radius:3px; color:#d8dbe2;"><strong style="color:#ff6600;">[</strong> : 🎃 Pumpkin Disco</div>
                         <div style="background:#090a0d; padding:3px 5px; border-radius:3px; color:#d8dbe2;"><strong style="color:#ffaa00;">V</strong> : 🎬 Cyber Cinema</div>
+                    </div>
+                </div>
+
+                <!-- Complete Network Ports & Services Directory -->
+                <div class="hud-section" style="background:#131418; border:1px solid #282a34; border-radius:6px; padding:8px 10px; margin-bottom:8px;">
+                    <div class="hud-label" style="margin-bottom:6px; color:#00ffcc; font-weight:800; display:flex; justify-content:space-between; align-items:center;">
+                        <span>🌐 NETWORK PORTS &amp; ECOSYSTEM DIRECTORY</span>
+                        <button type="button" class="btn-mini" id="btn-copy-ports-manifest" style="font-size:7.5px; padding:2px 6px; background:#1c1e28; border:1px solid #363945; color:#00ffcc; cursor:pointer; border-radius:3px;" title="Copy all ports to clipboard">📋 COPY</button>
+                    </div>
+                    <div style="display:flex; flex-direction:column; gap:4px; font-size:8px; font-family:'JetBrains Mono',monospace;">
+                        <div style="display:flex; justify-content:space-between; align-items:center; background:#090a0d; padding:4px 6px; border-radius:3px; border-left:2px solid #00ffcc;">
+                            <div><strong style="color:#00ffcc;">TCP 5173</strong> <span style="color:#ffffff;">Vite Visualizer &amp; WebApp</span></div>
+                            <span style="color:#8c909e; font-size:7px;">Stage Canvas / OBS Stream / Flight Deck</span>
+                        </div>
+                        <div style="display:flex; justify-content:space-between; align-items:center; background:#090a0d; padding:4px 6px; border-radius:3px; border-left:2px solid #00ffcc;">
+                            <div><strong style="color:#00ffcc;">TCP 8080</strong> <span style="color:#ffffff;">Universal Hardware Bridge</span></div>
+                            <span style="color:#8c909e; font-size:7px;">WebSocket WS / REST API / Flight Deck</span>
+                        </div>
+                        <div style="display:flex; justify-content:space-between; align-items:center; background:#090a0d; padding:4px 6px; border-radius:3px; border-left:2px solid #ffaa00;">
+                            <div><strong style="color:#ffaa00;">TCP 8001</strong> <span style="color:#ffffff;">Traktor Pro Icecast Receiver</span></div>
+                            <span style="color:#8c909e; font-size:7px;">Traktor Stream Metadata Ingest</span>
+                        </div>
+                        <div style="display:flex; justify-content:space-between; align-items:center; background:#090a0d; padding:4px 6px; border-radius:3px; border-left:2px solid #a855f7;">
+                            <div><strong style="color:#a855f7;">TCP 3333</strong> <span style="color:#ffffff;">Flight Deck (Legacy WebApp)</span></div>
+                            <span style="color:#8c909e; font-size:7px;">Website Standalone Sync Dashboard</span>
+                        </div>
+                        <div style="display:flex; justify-content:space-between; align-items:center; background:#090a0d; padding:4px 6px; border-radius:3px; border-left:2px solid #00ffcc;">
+                            <div><strong style="color:#00ffcc;">UDP 50010</strong> <span style="color:#ffffff;">Denon StageLinQ Discovery</span></div>
+                            <span style="color:#8c909e; font-size:7px;">Prime SC5000/6000 &amp; Mixers Broadcast</span>
+                        </div>
+                        <div style="display:flex; justify-content:space-between; align-items:center; background:#090a0d; padding:4px 6px; border-radius:3px; border-left:2px solid #3b82f6;">
+                            <div><strong style="color:#3b82f6;">UDP 50000</strong> <span style="color:#ffffff;">Pioneer Pro DJ Link Announce</span></div>
+                            <span style="color:#8c909e; font-size:7px;">CDJ / XDJ / Rekordbox LAN Discovery</span>
+                        </div>
+                        <div style="display:flex; justify-content:space-between; align-items:center; background:#090a0d; padding:4px 6px; border-radius:3px; border-left:2px solid #3b82f6;">
+                            <div><strong style="color:#3b82f6;">UDP 50002</strong> <span style="color:#ffffff;">Pioneer Pro DJ Link Beat Grid</span></div>
+                            <span style="color:#8c909e; font-size:7px;">Real-time CDJ Beat &amp; Phase Packets</span>
+                        </div>
+                        <div style="display:flex; justify-content:space-between; align-items:center; background:#090a0d; padding:4px 6px; border-radius:3px; border-left:2px solid #64748b;">
+                            <div><strong style="color:#94a3b8;">UDP 51337+</strong> <span style="color:#ffffff;">StageLinQ Data Channels</span></div>
+                            <span style="color:#8c909e; font-size:7px;">Dynamic Wire Telemetry &amp; DB Sync</span>
+                        </div>
                     </div>
                 </div>
 

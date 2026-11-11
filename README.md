@@ -1,6 +1,6 @@
-# ⚡ DJ VFX Studio v2.2.0 — Professional Stage Visual Engine & Multi-Platform DJ Bridge
+# ⚡ DJ VFX Studio v2.3.0 — Professional Stage Visual Engine & Multi-Platform DJ Bridge
 
-[![Version](https://img.shields.io/badge/version-2.2.0-orange.svg)](https://github.com/vikingvoodoo1/dj-vfx-studio/releases/tag/v2.2.0)
+[![Version](https://img.shields.io/badge/version-2.3.0-orange.svg)](https://github.com/vikingvoodoo1/dj-vfx-studio/releases/tag/v2.3.0)
 [![License](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 [![Platform](https://img.shields.io/badge/platform-macOS%20%7C%20Windows%20%7C%20Linux%20%7C%20Web-green.svg)](https://github.com/vikingvoodoo1/dj-vfx-studio)
 
@@ -31,6 +31,11 @@ A high-performance, GPU-accelerated 3D visual engine, reactive lighting controll
 - **Studio-Grade Audio & Loudness Metering**: High-resolution FFT spectrum analysis (Bass, Mid, Treble), transient onset detection, ITU-R BS.1770 LUFS loudness metering, dBFS true-peak gauges, peak-hold needles, clip alerts, and calibrated broadcast headroom markers (`-3.0 dBFS` safe target for Web Radio / BUTT MP3 streams, `-1.0 dBFS` peak ceiling for OBS Twitch / Mixcloud streams, with 1-click HUD micro-toggle and settings sync). See the complete [🎙️ Streaming Audio Calibration Guide](file:///Users/jarikuhanen/agy/dj-vfx-studio/AUDIO_CALIBRATION_GUIDE.md) for step-by-step setup with DJ mixer Booth Out, BUTT, and OBS.
 - **🖥️ Tab & System Audio Capture**: Capture audio directly from browser tabs (Spotify Web, YouTube, Beatport) or system audio without requiring loopback cables.
 - **Multi-Screen & OBS Streaming Suite**: One-click popout displays for stage projectors, transparent browser source overlays (`?overlay=true`), zero-FOUC clean modes (`?mode=obs` / `?mode=stage`), and detached master consoles (`?mode=controller`).
+- **🚀 JkMcLaren Live Flight Deck & Social Launchpad (`http://localhost:5173/flight-deck.html` & Desktop Launcher Tab)**: Consolidates website data synchronization (SoundCloud, Mixcloud, Airtable) and Cloudflare Pages deployment into a dedicated widescreen desktop hub and integrated tab inside `DJ VFX Launcher.app` and Electron Mode Launcher. Features real-time streaming SSE terminal output, local vs production version verification, site traffic telemetry, and an interactive recent sets feed pre-wired for the upcoming Phase 2 9:16 Social Reel Maker.
+- **🌐 Network Ports & Ecosystem Directory**: Documented in the About pane (`Alt+6`) and guides: `:5173` (Vite 3D Visualizer & Flight Deck), `:8080` (StageLinQ Universal Bridge), `:8001` (Waveforms Service), `:3333` (JkMcLaren Website Dev Server).
+- **🏛️ Ecosystem Architecture & Unified Runbook**: Detailed architectural topology, hardware dataflow, and operations runbook for Studio, Website, Flight Deck, and Native Launchers. See the [⚡ Ecosystem Architecture & Unified Runbook](file:///Users/jarikuhanen/agy/dj-vfx-studio/ECOSYSTEM_ARCHITECTURE_AND_INSTRUCTIONS.md).
+- **🤖 Autonomous Agents & Skills Directory**: Comprehensive breakdown of the 5 Studio Health Guardians, 3 Post-Build Ecosystem Guardians, and Antigravity skills. See the [🤖 Ecosystem Agents, Skills & Automated Health Guardians Guide](file:///Users/jarikuhanen/agy/dj-vfx-studio/AGENTS_AND_SKILLS_GUIDE.md).
+- **🛡️ Defensive Security, Vulnerability & Audit Guide**: 4 active audit pillars (npm audit CVEs, token leak prevention, OWASP security headers, SSL/TLS posture), 5 periodic scheduling methods (GitHub Actions cron, macOS launchd, UNIX cron, /schedule), and security test backlog. See the [🛡️ Security, Vulnerability & Audit Guide](file:///Users/jarikuhanen/agy/dj-vfx-studio/SECURITY_AND_VULNERABILITY_AUDITOR_GUIDE.md).
 
 ---
 

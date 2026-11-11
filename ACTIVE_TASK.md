@@ -1,38 +1,36 @@
-# Active Task: Default DJ Logo, Reduce Spin Speed, Default Lighting Off, and Quick Scene Logo Controls — COMPLETE
+# Active Task: Security Scheduling, Test Backlog Tracking & Ecosystem Documentation
 
 ## 1. User Goal
-- Make DJ logo default on every scene and video scene (`enabled: true`).
-- Default any logo (DJ/station/flyer) spin speed right down (too fast -> 0.2x).
-- VFX startup: always default Hue/DMX lighting OFF, but allow manual toggle.
-- On scenes (including video), make it much easier to find and adjust logos.
-- Reflect all changes in relevant UI button/slider states and scene profile config statuses.
+1. Document and actively track the security agent for additional tests to be added (SRI, DNSSEC/CAA, WAF rules, Node.js runtime baselines, port bindings).
+2. Schedule automated runs using GitHub Actions schedule method (`.github/workflows/security-audit.yml`).
+3. Note and document all other methods of invoking this for periodic scheduling (macOS launchd, crontab, Antigravity /schedule, git hooks).
 
-## 2. Completed Implementation
-1. **DJ Logo Default Visibility**:
-   - `src/scene-profiles.js`: Confirmed `DEFAULT_SCENE_PROFILE.djLogo.enabled: true`.
-   - `src/main.js`: In `applySceneProfile`, ensures uncustomized scenes default to `profile.djLogo.enabled !== false` (`true`), preventing the logo from turning off when switching between normal scenes and the video playback scene.
-   - `src/effects.js`: In `switchFX`, ensured that when `logoVisible` is `true`, `logoTransition.state` is brought out of `'hidden'` and `logoGroup.visible = true` immediately.
-2. **Logo Spin Speed Calibrated to 0.2x**:
-   - `src/scene-profiles.js`: `djLogo.spinSpeed`, `stationLogo.spinSpeed`, `flyer.spinSpeed` default set to `0.2`.
-   - `src/effects.js`: Initialized `logoSpinSpeed`, `stationLogoSpinSpeed`, `flyerSpinSpeed` to `0.2`.
-   - `src/main.js`: Fallbacks for spin speed sliders updated to `0.2`.
-   - `index.html`: Initial slider values for `#slider-logo-spin-speed`, `#slider-station-spin-speed`, `#slider-flyer-spin-speed` set to `0.2` and label to `0.2x`.
-3. **Lighting Defaulted to OFF at Startup**:
-   - `server/hue-config.json`: Changed `"enabled": true` to `"enabled": false`.
-   - `server/hue-service.js`: Changed default `enabled: true` to `enabled: false`.
-   - `src/scene-profiles.js`: `DEFAULT_SCENE_PROFILE.lighting.hueSync` changed from `true` to `false`.
-   - `src/main.js`: Hue & DMX UI state controls initialized to disabled/standby on startup (`syncDmxControlsUI()`, `updateHueButtonsAndBadges()`).
-4. **Interactive Quick Logo & Branding Adjustments on Scene & Video Modals**:
-   - `src/ui/scene-config-cog.js`: Added **"🎨 QUICK LOGO & BRANDING OVERLAY"** section in the Scene Config modal with:
-     - DJ Logo toggle button (`🎧 DJ LOGO: ON / OFF`)
-     - 6 Screen Position pills (`Center`, `Top`, `Top-Right`, `Bottom-Right`, `Top-Left`, `Bottom-Left`)
-     - Spin mode pills (`Off`, `Center Spin`, `3D Orbit`, `Free Roam`)
-     - Spin Speed slider (range 0.1x – 3.0x, defaulting to 0.2x)
-     - Size Scale slider (range 0.5x – 2.5x)
-     - Real-time live update in VFX and scene memory profile storage
-   - `src/ui/video-config-cog.js`: Added the exact same **"🎨 QUICK LOGO & BRANDING OVERLAY"** card for individual video clips in the Video modal, saving per-video custom branding overrides and updating VFX in real time.
-
-## 3. Verification
-- `node --check` across all modules: PASS
-- `npm run verify` (53/53 QA health checks): PASS
-- `npm run build` (Vite production bundle): SUCCESS in 1.02s
+## 2. Completed Milestones
+1. ✅ **GitHub Actions Weekly Security Audit Schedule ([`.github/workflows/security-audit.yml`](file:///Users/jarikuhanen/agy/jkmclaren-dj-website/.github/workflows/security-audit.yml))**:
+   - Configured weekly automated schedule: `cron: '30 7 * * 1'` (every Monday at 07:30 UTC).
+   - Added manual one-click trigger via `workflow_dispatch` with custom recipient email input.
+   - Uploads audit reports as GitHub artifacts and attaches markdown summary to `$GITHUB_STEP_SUMMARY`.
+   - Supports optional authenticated SMTP relay via secrets (`SMTP_HOST`, `SMTP_PORT`, `SMTP_USERNAME`, `SMTP_PASSWORD`).
+2. ✅ **Authored Dedicated Security & Vulnerability Auditor Guide ([`SECURITY_AND_VULNERABILITY_AUDITOR_GUIDE.md`](file:///Users/jarikuhanen/agy/dj-vfx-studio/SECURITY_AND_VULNERABILITY_AUDITOR_GUIDE.md))**:
+   - Detailed defensive scope and 4 active audit pillars (npm audit CVEs, token leak detection, OWASP headers, TLS certificate health).
+   - Formally documented the **Security Backlog & Additional Tests to Track**:
+     - *Test 5*: Subresource Integrity (SRI) for external CDNs.
+     - *Test 6*: DNSSEC & CAA Record Verification.
+     - *Test 7*: Cloudflare WAF & Ruleset Readiness.
+     - *Test 8*: Node.js Engine & Runtime Security Baseline.
+     - *Test 9*: Open Port & Localhost Loopback Interface Binding Guard.
+     - *Test 10*: Dependency License Compliance.
+     - *Test 11*: Rate-Limiting & DoS Resilience Verification.
+   - Documented **5 Periodic Scheduling Methods** (GitHub Actions cron, macOS `launchd` plist daemon, UNIX `crontab`, Antigravity `/schedule`, and pre-push git hooks).
+   - Mirrored guide into [`jkmclaren-dj-website/SECURITY_AND_VULNERABILITY_AUDITOR_GUIDE.md`](file:///Users/jarikuhanen/agy/jkmclaren-dj-website/SECURITY_AND_VULNERABILITY_AUDITOR_GUIDE.md).
+3. ✅ **Updated Documentation Guardian ([`scripts/verify-documentation-sync.mjs`](file:///Users/jarikuhanen/agy/dj-vfx-studio/scripts/verify-documentation-sync.mjs))**:
+   - Added `SECURITY_AND_VULNERABILITY_AUDITOR_GUIDE.md`, workflow file, and audit reports to tracking array.
+   - Added feature coverage assertions for Security Backlog tracking and Periodic Scheduling documentation.
+   - Verified relative link integrity across all guides.
+4. ✅ **Updated Ecosystem References**:
+   - Cross-linked into [`README.md`](file:///Users/jarikuhanen/agy/dj-vfx-studio/README.md), [`FEATURES.md`](file:///Users/jarikuhanen/agy/dj-vfx-studio/FEATURES.md), and [`AGENTS_AND_SKILLS_GUIDE.md`](file:///Users/jarikuhanen/agy/dj-vfx-studio/AGENTS_AND_SKILLS_GUIDE.md).
+5. ✅ **All 107 QA Checks Passed**:
+   - `npm run verify` passed all 107 assertions cleanly (54 Studio Health + 23 Native Parity + 30 Doc Sync).
+6. ✅ **Build Parity & Ecosystem Commit**:
+   - Diagnosed build version delta (Cloudflare `1.2.300` vs local `1.2.230`) as automated 4x daily scrapers (`scheduled-sync.yml`).
+   - Synchronized working tree and committed all features, architecture guides, security auditor scripts, and native launcher updates.

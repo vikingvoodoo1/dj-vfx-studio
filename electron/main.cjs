@@ -492,6 +492,14 @@ ipcMain.handle('shell:openPath', async (event, folderPath) => {
     return false;
 });
 
+ipcMain.handle('shell:openExternal', async (event, url) => {
+    if (url && (url.startsWith('http://') || url.startsWith('https://'))) {
+        await shell.openExternal(url);
+        return true;
+    }
+    return false;
+});
+
 // App Lifecycle
 app.whenReady().then(async () => {
     const config = loadConfig();
