@@ -10437,12 +10437,14 @@ export function createVFXScene(container) {
                 }
             }
 
-            // 2. Uniforms & Audio Reactive Pulse
-            if (videoChannelA && videoChannelA.readyState >= 2) {
-                videoTexA.needsUpdate = true;
-            }
-            if (videoChannelB && videoChannelB.readyState >= 2) {
-                videoTexB.needsUpdate = true;
+            // 2. Uniforms & Audio Reactive Pulse (Only upload WebGL video textures when NOT in direct HW mode, and only for active playing channel)
+            if (videoRenderQuality !== 'direct') {
+                if (videoChannelA && !videoChannelA.paused && videoChannelA.readyState >= 2) {
+                    videoTexA.needsUpdate = true;
+                }
+                if (videoChannelB && !videoChannelB.paused && videoChannelB.readyState >= 2) {
+                    videoTexB.needsUpdate = true;
+                }
             }
             cinemaScreenShaderMat.uniforms.uTime.value = elapsedTime;
             cinemaScreenShaderMat.uniforms.uBass.value = bassImpact;
@@ -10520,19 +10522,16 @@ export function createVFXScene(container) {
                     if (directVideoOverlay.style.display !== 'block') {
                         directVideoOverlay.style.display = 'block';
                     }
-                    const curVid = (videoActiveChannel === 'A') ? videoChannelA : videoChannelB;
                     if (videoCurrentUrl && directVideoOverlay.src !== videoCurrentUrl) {
                         directVideoOverlay.src = videoCurrentUrl;
-                    }
-                    if (!curVid.paused && directVideoOverlay.paused) {
                         directVideoOverlay.play().catch(() => {});
-                    } else if (curVid.paused && !directVideoOverlay.paused) {
-                        directVideoOverlay.pause();
-                    }
-                    if (Math.abs(directVideoOverlay.currentTime - curVid.currentTime) > 0.35) {
-                        directVideoOverlay.currentTime = curVid.currentTime;
+                    } else if (directVideoOverlay.paused && directVideoOverlay.src) {
+                        directVideoOverlay.play().catch(() => {});
                     }
                 }
+                // Pause background WebGL video channels to save 100% CPU/GPU decoding power
+                if (!videoChannelA.paused) videoChannelA.pause();
+                if (!videoChannelB.paused) videoChannelB.pause();
                 cinemaScreenMesh.visible = false;
                 renderer.setClearColor(0x000000, 0.0);
                 renderer.render(scene, camera);

@@ -1,3 +1,17 @@
+# Active Task: Cyber Cinema OBS Real-Time Video Sync & Decks Connectivity
+
+## 1. Current Active Goal
+- **Problem**: Cyber Cinema (Scene 23 / FX 22) was not showing the video on OBS that was showing on the main screen.
+- **Root Cause**: While 3D scene index (`set_fx`), DJ logos, flyers, and BPM were synchronized across BroadcastChannel and WebSocket to OBS, **Cyber Cinema video playback (`vfx.playVideoInScene` / `vfx.transitionToVideo`) had zero cross-process sync broadcasting**. When switching to Cyber Cinema on the master console, OBS received the 3D scene switch, but never received the video URL, title, transition, playhead, or pause state.
+- **Completed Fixes**:
+  1. `src/main.js` (`playVideoItem`): Dispatches `broadcastSync({ type: 'set_cyber_video', url, title, useTransition, transType, transDur, speed, muted, loop, quality, isPaused })`.
+  2. `src/main.js` (`handleSyncMessage`): Added handlers for `set_cyber_video`, `set_cyber_video_pause`, `set_cyber_video_speed`, `set_cyber_video_muted`.
+  3. `src/main.js` (`request_state` & `selectFX(22)`): Immediately sends current Cyber Cinema video snapshot whenever OBS connects or Scene 23 is selected.
+  4. `src/main.js` (`btnVideoPlayPause`): Synchronizes video pause/resume states across windows.
+  5. `npm run verify`: Passed all 53 QA, native sync, and documentation checks.
+
+---
+
 # Active Task: Phase 2 (Social Reel Maker) & Phase 3 (Meta Graph API Publisher)
 
 ## 1. Project Context & Workspace

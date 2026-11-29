@@ -2514,6 +2514,32 @@ async function init() {
         } else if (msg.type === 'set_fx') {
             selectFX(msg.fx, false);
             try { localStorage.setItem('dj_vfx_current_fx', String(msg.fx)); } catch (e) {}
+        } else if (msg.type === 'set_cyber_video') {
+            if (vfx) {
+                if (msg.useTransition && typeof vfx.transitionToVideo === 'function') {
+                    vfx.transitionToVideo(msg.url, msg.title, msg.transType, msg.transDur);
+                } else if (typeof vfx.playVideoInScene === 'function') {
+                    vfx.playVideoInScene(msg.url, msg.title);
+                }
+                if (typeof vfx.setVideoSpeed === 'function' && msg.speed !== undefined) vfx.setVideoSpeed(msg.speed);
+                if (typeof vfx.setVideoMuted === 'function' && msg.muted !== undefined) vfx.setVideoMuted(msg.muted);
+                if (typeof vfx.setVideoLoop === 'function' && msg.loop !== undefined) vfx.setVideoLoop(msg.loop);
+                if (typeof vfx.setVideoRenderQuality === 'function' && msg.quality !== undefined) vfx.setVideoRenderQuality(msg.quality);
+                if (msg.isPaused && typeof vfx.pauseVideoInScene === 'function') {
+                    vfx.pauseVideoInScene();
+                } else if (!msg.isPaused && typeof vfx.resumeVideoInScene === 'function') {
+                    vfx.resumeVideoInScene();
+                }
+            }
+        } else if (msg.type === 'set_cyber_video_pause') {
+            if (vfx) {
+                if (msg.isPaused && typeof vfx.pauseVideoInScene === 'function') vfx.pauseVideoInScene();
+                else if (!msg.isPaused && typeof vfx.resumeVideoInScene === 'function') vfx.resumeVideoInScene();
+            }
+        } else if (msg.type === 'set_cyber_video_speed') {
+            if (vfx && typeof vfx.setVideoSpeed === 'function') vfx.setVideoSpeed(msg.speed);
+        } else if (msg.type === 'set_cyber_video_muted') {
+            if (vfx && typeof vfx.setVideoMuted === 'function') vfx.setVideoMuted(msg.muted);
         } else if (msg.type === 'set_bpm') {
             if (bpmVal) bpmVal.textContent = Number(msg.bpm).toFixed(1);
             vfx.setBPM(msg.bpm);
@@ -2744,6 +2770,22 @@ async function init() {
             // Broadcast full current state snapshot (from master controller or clean display)
             if (!isOBSMode) {
                 broadcastSync({ type: 'set_fx', fx: vfx.getCurrentFX() });
+                if (typeof vfx?.getVideoState === 'function') {
+                    const vState = vfx.getVideoState();
+                    if (vState && vState.url) {
+                        broadcastSync({
+                            type: 'set_cyber_video',
+                            url: vState.url,
+                            title: vState.title,
+                            useTransition: false,
+                            speed: vState.speed,
+                            muted: vState.muted,
+                            loop: vState.loopMode,
+                            quality: vState.renderQuality,
+                            isPaused: vState.paused
+                        });
+                    }
+                }
                 broadcastSync({ type: 'set_bpm', bpm: bpmVal ? parseFloat(bpmVal.textContent) || 126 : 126 });
                 broadcastSync({ type: 'set_logo_vis', vis: isLogoActive ? 'on' : 'off' });
                 broadcastSync({ type: 'set_dj_logo_url', url: currentDjLogoUrl, title: currentDjLogoTitle, isVideo: isCurrentDjVideo });
@@ -5566,6 +5608,21 @@ async function init() {
             if (window.videoConfigCogCtrl && typeof window.videoConfigCogCtrl.applyVideoConfigOnPlay === 'function') {
                 window.videoConfigCogCtrl.applyVideoConfigOnPlay(targetVid);
             }
+            if (typeof broadcastSync === 'function') {
+                broadcastSync({
+                    type: 'set_cyber_video',
+                    url: targetVid.url,
+                    title: targetVid.title,
+                    useTransition,
+                    transType: transitionType,
+                    transDur: transitionDuration,
+                    speed: playbackSpeed,
+                    muted: isMuted,
+                    loop: loopMode,
+                    quality: videoQuality,
+                    isPaused: isPaused
+                });
+            }
             updateGridActiveHighlight();
             syncBadges();
         }
@@ -5992,6 +6049,9 @@ async function init() {
                     if (isPaused) videoActivePreviewVid.pause();
                     else videoActivePreviewVid.play().catch(() => {});
                 }
+                if (typeof broadcastSync === 'function') {
+                    broadcastSync({ type: 'set_cyber_video_pause', isPaused });
+                }
                 syncBadges();
             });
         }
@@ -6037,6 +6097,7 @@ async function init() {
                     playbackSpeed = parseFloat(spd) || 1.0;
                     if (videoSpeedVal) videoSpeedVal.textContent = `${playbackSpeed}x`;
                     if (vfx.setVideoSpeed) vfx.setVideoSpeed(playbackSpeed);
+                    if (typeof broadcastSync === 'function') broadcastSync({ type: 'set_cyber_video_speed', speed: playbackSpeed });
                 }
                 saveSettings();
                 syncBadges();
@@ -6056,6 +6117,7 @@ async function init() {
             checkVideoMute.addEventListener('change', (e) => {
                 isMuted = e.target.checked;
                 if (vfx.setVideoMuted) vfx.setVideoMuted(isMuted);
+                if (typeof broadcastSync === 'function') broadcastSync({ type: 'set_cyber_video_muted', muted: isMuted });
                 saveSettings();
                 syncBadges();
             });
@@ -6579,6 +6641,22 @@ async function init() {
 
         if (broadcast) {
             broadcastSync({ type: 'set_fx', fx: targetIndex });
+            if (targetIndex === 22 && typeof vfx?.getVideoState === 'function') {
+                const vState = vfx.getVideoState();
+                if (vState && vState.url) {
+                    broadcastSync({
+                        type: 'set_cyber_video',
+                        url: vState.url,
+                        title: vState.title,
+                        useTransition: false,
+                        speed: vState.speed,
+                        muted: vState.muted,
+                        loop: vState.loopMode,
+                        quality: vState.renderQuality,
+                        isPaused: vState.paused
+                    });
+                }
+            }
         }
 
         if (targetIndex === 3) {
