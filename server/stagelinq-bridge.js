@@ -1,5 +1,6 @@
 import { WebSocketServer } from 'ws';
 import http from 'http';
+import dgram from 'dgram';
 import path from 'path';
 import fs from 'fs';
 import { fileURLToPath } from 'url';
@@ -337,7 +338,7 @@ import { FlightDeckService } from './flight-deck-service.js';
 const flightDeckService = new FlightDeckService();
 
 // Setup HTTP + WebSocket Server
-const server = http.createServer((req, res) => {
+const server = http.createServer(async (req, res) => {
     const reqUrl = new URL(req.url, `http://${req.headers.host || 'localhost'}`);
 
     // Handle JkMcLaren Flight Deck & Website Sync Endpoints
@@ -778,6 +779,17 @@ const server = http.createServer((req, res) => {
         return;
     }
 
+    // Handle Hardware Deck Rescan & Unicast Probe Endpoint
+    if (reqUrl.pathname === '/api/bridge/scan') {
+        const scanResult = await scanForDecks();
+        res.writeHead(200, {
+            'Content-Type': 'application/json',
+            'Access-Control-Allow-Origin': '*'
+        });
+        res.end(JSON.stringify(scanResult));
+        return;
+    }
+
     // Handle Universal REST API endpoints (/api/track, /api/nowplaying, /api/status)
     if (nowPlayingService.handleHttpRequest(req, res)) {
         return;
@@ -1180,6 +1192,8 @@ wss.on('connection', (ws, req) => {
                     globalSyncState.set(msg.type, msg);
                 }
                 relayToOthers(ws, msg);
+            } else if (msg.type === 'scan_decks') {
+                scanForDecks();
             }
         } catch (e) {
             console.error('[WebSocket] Error processing client message:', e);
@@ -1188,6 +1202,121 @@ wss.on('connection', (ws, req) => {
 });
 
 let stagelinqInstance = null;
+let isScanningDecks = false;
+
+async function scanForDecks() {
+    if (isScanningDecks) return { success: true, message: 'Scan already in progress' };
+    isScanningDecks = true;
+    console.log('[Universal Bridge] 🔍 Active Network Scan: Searching for Denon Prime & Pioneer decks...');
+
+    const discovered = [];
+
+    try {
+        // 1. Scan local ARP cache for Prime 4 / Denon / Pioneer hardware
+        let arpLines = [];
+        try {
+            const arpOut = execSync('arp -a 2>/dev/null || true').toString();
+            arpLines = arpOut.split('\n').filter(Boolean);
+        } catch (e) {}
+
+        const targetIps = new Set();
+        for (const line of arpLines) {
+            const ipMatch = line.match(/\((192\.168\.\d+\.\d+|10\.\d+\.\d+\.\d+|172\.(?:1[6-9]|2\d|3[01])\.\d+\.\d+)\)/);
+            if (ipMatch) {
+                const ip = ipMatch[1];
+                const lowerLine = line.toLowerCase();
+                const isPrimeOrDenon = lowerLine.includes('prime') || 
+                                       lowerLine.includes('denon') || 
+                                       lowerLine.includes('sc5000') || 
+                                       lowerLine.includes('sc6000') ||
+                                       lowerLine.includes('10:2c:6b') || // Denon DJ OUI
+                                       lowerLine.includes('00:e0:4c');
+                if (isPrimeOrDenon) {
+                    targetIps.add(ip);
+                    discovered.push({ ip, type: 'denon_prime', line: line.trim() });
+                    console.log(`[Universal Bridge] 🎯 Found Denon Prime in ARP table: ${ip} (${line.trim()})`);
+                }
+            }
+        }
+
+        // 2. Transmit direct unicast StageLinQ UDP discovery message to all discovered IPs
+        try {
+            const { createDiscoveryMessage, Action, WriteContext, DISCOVERY_MESSAGE_MARKER } = await import('stagelinq');
+            const sock = dgram.createSocket({ type: 'udp4', reuseAddr: true });
+            
+            const discMsg = createDiscoveryMessage(Action.Login, {
+                name: 'DJ VFX Studio StageLinQ Bridge',
+                version: '2.3.0',
+                source: 'VFX-Universal-Bridge',
+                token: Buffer.alloc(16, 0x42)
+            });
+
+            const ctx = new WriteContext();
+            ctx.writeFixedSizedString(DISCOVERY_MESSAGE_MARKER);
+            ctx.write(discMsg.token);
+            ctx.writeNetworkStringUTF16(discMsg.source);
+            ctx.writeNetworkStringUTF16(discMsg.action);
+            ctx.writeNetworkStringUTF16(discMsg.software.name);
+            ctx.writeNetworkStringUTF16(discMsg.software.version);
+            ctx.writeUInt16(discMsg.port);
+            const packetBuffer = Buffer.from(ctx.getBuffer());
+
+            // Always broadcast to standard broadcast targets
+            sock.bind(0, () => {
+                try { sock.setBroadcast(true); } catch (e) {}
+
+                // Send to 255.255.255.255
+                sock.send(packetBuffer, 50010, '255.255.255.255', () => {});
+
+                // Send unicast to any detected hardware IPs (bypasses Wi-Fi router broadcast blocking)
+                for (const ip of targetIps) {
+                    sock.send(packetBuffer, 50010, ip, () => {});
+                }
+
+                // Clean up socket after 1.2s
+                setTimeout(() => {
+                    try { sock.close(); } catch (e) {}
+                }, 1200);
+            });
+        } catch (stageErr) {
+            console.warn('[Universal Bridge] StageLinQ probe note:', stageErr?.message || stageErr);
+        }
+
+        // 3. If stagelinqInstance is active, ensure it is connected
+        if (stagelinqInstance && typeof stagelinqInstance.connect === 'function' && !stagelinqInstance._isConnected) {
+            stagelinqInstance.connect().catch(() => {});
+        }
+
+        // 4. Also trigger Pioneer DJ probe
+        if (pioneerService && typeof pioneerService.probe === 'function') {
+            pioneerService.probe();
+        }
+
+    } catch (err) {
+        console.error('[Universal Bridge] Scan error:', err);
+    } finally {
+        setTimeout(() => { isScanningDecks = false; }, 2000);
+    }
+
+    const resultMsg = discovered.length > 0 
+        ? `Found ${discovered.length} DJ hardware device(s): ${discovered.map(d => d.ip).join(', ')}`
+        : 'Network broadcast sent on UDP 50010. Listening for incoming deck packets...';
+
+    broadcast({
+        type: 'scan_result',
+        success: true,
+        message: resultMsg,
+        devices: discovered,
+        hardwareConnected: isHardwareOnline || connectedDevices.size > 0
+    });
+
+    return {
+        success: true,
+        message: resultMsg,
+        devices: discovered,
+        hardwareConnected: isHardwareOnline || connectedDevices.size > 0
+    };
+}
 
 async function startStageLinq() {
     if (isForceSim) {
@@ -1688,6 +1817,28 @@ server.listen(PORT, () => {
     console.log(`[Universal Bridge Server] 🚀 Active on ws://localhost:${PORT}`);
     console.log(`[Universal Bridge Server] 🌐 REST API available at http://localhost:${PORT}/api/nowplaying`);
     startStageLinq();
+
+    // Automatic Hardware Deck Watchdog (runs at 3s, 8s, and 16s if no hardware is detected yet)
+    setTimeout(() => {
+        if (!isHardwareOnline && connectedDevices.size === 0) {
+            console.log('[Universal Bridge] ⏱️ Startup Watchdog (3s): No decks detected yet, auto-probing network...');
+            scanForDecks();
+        }
+    }, 3000);
+
+    setTimeout(() => {
+        if (!isHardwareOnline && connectedDevices.size === 0) {
+            console.log('[Universal Bridge] ⏱️ Startup Watchdog (8s): Auto-rescanning LAN for decks...');
+            scanForDecks();
+        }
+    }, 8000);
+
+    setTimeout(() => {
+        if (!isHardwareOnline && connectedDevices.size === 0) {
+            console.log('[Universal Bridge] ⏱️ Startup Watchdog (16s): Final startup scan for decks...');
+            scanForDecks();
+        }
+    }, 16000);
 });
 
 // ═════════════════════════════════════════════════════════════════════

@@ -2747,7 +2747,10 @@
                 <div id="setup-content-bridge" class="setup-subcontent" style="display:none;">
                     <div class="hud-row" style="align-items:center; margin-bottom:4px;">
                         <span class="hud-label">🎛️ DJ DECK PROTOCOL SYNC</span>
-                        <button class="btn-mini" id="btn-open-dj-guide" style="font-size:8.5px; padding:2px 6px; background:rgba(0,255,204,0.15); border:1px solid rgba(0,255,204,0.35); color:#00ffcc; cursor:pointer;" title="Open Setup & Connection Guide for Pioneer, Traktor, Denon & Rekordbox">ℹ️ SETUP GUIDE</button>
+                        <div style="display:flex; gap:4px;">
+                            <button class="btn-mini" id="btn-rescan-decks" style="font-size:8.5px; padding:2px 6px; background:rgba(0,242,254,0.18); border:1px solid rgba(0,242,254,0.5); color:#00f2fe; cursor:pointer; font-weight:700;" title="Scan local network and ARP table for Denon Prime 4 & Pioneer DJ decks">🔍 SCAN DECKS</button>
+                            <button class="btn-mini" id="btn-open-dj-guide" style="font-size:8.5px; padding:2px 6px; background:rgba(0,255,204,0.15); border:1px solid rgba(0,255,204,0.35); color:#00ffcc; cursor:pointer;" title="Open Setup & Connection Guide for Pioneer, Traktor, Denon & Rekordbox">ℹ️ SETUP GUIDE</button>
+                        </div>
                     </div>
 
                     <!-- Ecosystem Selector Pills -->
@@ -3888,6 +3891,7 @@
 
             <div class="health-modal-footer">
                 <div style="display: flex; gap: 8px;">
+                    <button class="btn-health-action" id="btn-diag-rescan-decks" style="background:rgba(0,242,254,0.18); border:1px solid rgba(0,242,254,0.6); color:#00f2fe; font-weight:700;">🔍 Scan for Decks</button>
                     <button class="btn-health-action btn-health-selftest" id="btn-run-selftest">🧪 Run Full Self-Test</button>
                     <button class="btn-health-action btn-health-copy" id="btn-copy-health-report">📋 Copy Diagnostic Report</button>
                 </div>

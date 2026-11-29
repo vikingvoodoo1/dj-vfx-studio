@@ -361,6 +361,7 @@ final class VFXLauncherController: ObservableObject {
         if Self.isPortOpen(port: 8080) {
             bridgeOnline = true
             appendLog("[Bridge] Hardware Bridge already active on :8080")
+            triggerBridgeDeckScan()
             return
         }
         let nodePath = findNodeBinary()
@@ -486,19 +487,56 @@ final class VFXLauncherController: ObservableObject {
             stopViteOnly()
         }
 
-        // 2. Wait briefly for Vite (:5173) if needed, then open target window/app
+        // 2. Wait for required services (:5173 Vite and :8080 Bridge) before opening display
         Task {
-            if target.needsVite {
-                for _ in 0..<25 {
-                    if Self.isPortOpen(port: 5173) { break }
-                    try? await Task.sleep(nanoseconds: 200_000_000)
-                }
+            for _ in 0..<30 {
+                let vReady = !target.needsVite || Self.isPortOpen(port: 5173)
+                let bReady = !target.needsBridge || Self.isPortOpen(port: 8080)
+                if vReady && bReady { break }
+                try? await Task.sleep(nanoseconds: 200_000_000)
             }
             await MainActor.run {
                 self.checkPorts()
+                if target.needsBridge {
+                    self.triggerBridgeDeckScan()
+                }
                 self.openDisplayForMode(target)
                 self.isLaunching = false
                 self.onMenuBarPreferenceChanged?()
+            }
+        }
+    }
+
+    func triggerBridgeDeckScan() {
+        guard let url = URL(string: "http://127.0.0.1:8080/api/bridge/scan") else { return }
+        appendLog("[Scanner] Scanning network and ARP cache for Denon/Pioneer hardware...")
+        statusBanner = "🔍 Scanning network for DJ decks..."
+        Task {
+            do {
+                var req = URLRequest(url: url)
+                req.timeoutInterval = 4.0
+                let (data, resp) = try await URLSession.shared.data(for: req)
+                if let httpResp = resp as? HTTPURLResponse, httpResp.statusCode == 200 {
+                    if let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+                       let found = json["foundHardware"] as? Bool {
+                        await MainActor.run {
+                            if found {
+                                let devices = (json["devices"] as? [[String: Any]]) ?? []
+                                let names = devices.compactMap { $0["name"] as? String }.joined(separator: ", ")
+                                self.statusBanner = "✅ Decks Found: \(names.isEmpty ? "Denon/Pioneer" : names)"
+                                self.appendLog("[Scanner] ✅ Found DJ Hardware: \(names)")
+                            } else {
+                                self.statusBanner = "⚠️ No hardware detected. Check Wi-Fi/Ethernet link."
+                                self.appendLog("[Scanner] ⚠️ Scan completed: no hardware responded on port 50010.")
+                            }
+                        }
+                    }
+                }
+            } catch {
+                await MainActor.run {
+                    self.appendLog("[Scanner Error] Scan request failed: \(error.localizedDescription)")
+                    self.statusBanner = "⚠️ Scanner error: bridge offline (:8080)"
+                }
             }
         }
     }
@@ -972,6 +1010,28 @@ struct LauncherRootView: View {
             .buttonStyle(.plain)
 
             Button(action: {
+                if !controller.bridgeOnline {
+                    controller.ensureBridgeStarted()
+                }
+                controller.triggerBridgeDeckScan()
+            }) {
+                HStack(spacing: 4) {
+                    Text("🔍 Scan for Decks")
+                        .font(.system(size: 11, weight: .bold))
+                }
+                .foregroundColor(Color(hex: "#00F2FE"))
+                .padding(.horizontal, 10)
+                .padding(.vertical, 5)
+                .background(Color(hex: "#00F2FE").opacity(0.18))
+                .clipShape(RoundedRectangle(cornerRadius: 6))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 6)
+                        .stroke(Color(hex: "#00F2FE").opacity(0.5), lineWidth: 1)
+                )
+            }
+            .buttonStyle(.plain)
+
+            Button(action: {
                 controller.stopAllServices()
             }) {
                 Text("⏹ Stop All Services")
@@ -1228,6 +1288,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         launchDefItem.target = self
         menu.addItem(launchDefItem)
 
+        let scanDecksItem = NSMenuItem(
+            title: "🔍 Scan for Decks (Reconnect Hardware)",
+            action: #selector(handleScanDecks),
+            keyEquivalent: "s"
+        )
+        scanDecksItem.target = self
+        menu.addItem(scanDecksItem)
+
         let openWinItem = NSMenuItem(
             title: "🪟 Open VFX Launcher Window...",
             action: #selector(handleOpenLauncherWindow),
@@ -1347,7 +1415,27 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         modesMenuItem.submenu = modesMenu
         mainMenu.addItem(modesMenuItem)
 
+        // Hardware menu
+        let hwMenuItem = NSMenuItem()
+        let hwMenu = NSMenu(title: "Hardware")
+        let scanItem = NSMenuItem(
+            title: "🔍 Scan for Decks (Reconnect Hardware)",
+            action: #selector(handleScanDecks),
+            keyEquivalent: "s"
+        )
+        scanItem.target = self
+        hwMenu.addItem(scanItem)
+        hwMenuItem.submenu = hwMenu
+        mainMenu.addItem(hwMenuItem)
+
         NSApp.mainMenu = mainMenu
+    }
+
+    @objc func handleScanDecks() {
+        if !controller.bridgeOnline {
+            controller.ensureBridgeStarted()
+        }
+        controller.triggerBridgeDeckScan()
     }
 
     @objc func handleLaunchDefault() {

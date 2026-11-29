@@ -21,6 +21,7 @@ export function setupStageLinqClient({
     onOBSStatus,
     onBUTTStatus,
     onConnect,
+    onScanResult,
     onSync 
 }) {
     const WS_URL = 'ws://localhost:8080';
@@ -104,6 +105,9 @@ export function setupStageLinqClient({
                         case 'hue_pairing_status':
                             if (onHuePairingStatus) onHuePairingStatus(data);
                             break;
+                        case 'scan_result':
+                            if (onScanResult) onScanResult(data);
+                            break;
                         default:
                             if (onSync) onSync(data);
                             break;
@@ -149,6 +153,7 @@ export function setupStageLinqClient({
         turnOffHue: (groupId) => sendJson({ type: 'hue_turn_off', groupId }),
         turnOnHue: (groupId) => sendJson({ type: 'hue_turn_on', groupId }),
         resetHueWhite: (groupId) => sendJson({ type: 'hue_reset_white', groupId }),
-        sendHueBeat: (data) => sendJson({ type: 'hue_beat', data })
+        sendHueBeat: (data) => sendJson({ type: 'hue_beat', data }),
+        scanDecks: () => sendJson({ type: 'scan_decks' })
     };
 }

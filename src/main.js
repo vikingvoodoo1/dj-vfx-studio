@@ -121,6 +121,8 @@ async function init() {
     const djGuideModalBackdrop = document.getElementById('dj-guide-modal-backdrop');
     const btnCloseDjGuide = document.getElementById('btn-close-dj-guide');
     const btnCloseDjGuideDone = document.getElementById('btn-close-dj-guide-done');
+    const btnRescanDecks = document.getElementById('btn-rescan-decks');
+    const btnDiagRescanDecks = document.getElementById('btn-diag-rescan-decks');
 
     let isHardwareDeckStreaming = false;
     let lastHardwareSource = 'DENON STAGELINQ';
@@ -7407,6 +7409,76 @@ async function init() {
         });
     }
 
+    // Active Network & ARP Hardware Deck Scanner
+    let isScanningDecks = false;
+    async function triggerDeckNetworkScan() {
+        if (isScanningDecks) return;
+        isScanningDecks = true;
+        showToast('🔍 Scanning local network and ARP cache for DJ decks...');
+
+        if (btnRescanDecks) {
+            btnRescanDecks.textContent = '⏳ SCANNING...';
+            btnRescanDecks.disabled = true;
+        }
+        if (btnDiagRescanDecks) {
+            btnDiagRescanDecks.textContent = '⏳ Scanning...';
+            btnDiagRescanDecks.disabled = true;
+        }
+
+        // 1. Send via WebSocket if connected
+        if (stagelinqClient && typeof stagelinqClient.scanDecks === 'function') {
+            stagelinqClient.scanDecks();
+        }
+
+        // 2. Also trigger via HTTP REST endpoint /api/bridge/scan
+        try {
+            const resp = await fetch('http://localhost:8080/api/bridge/scan');
+            if (resp.ok) {
+                const data = await resp.json();
+                handleScanDecksResult(data);
+            }
+        } catch (e) {
+            console.warn('[Deck Scanner] HTTP scan probe error:', e);
+        } finally {
+            setTimeout(() => {
+                isScanningDecks = false;
+                if (btnRescanDecks) {
+                    btnRescanDecks.textContent = '🔍 SCAN DECKS';
+                    btnRescanDecks.disabled = false;
+                }
+                if (btnDiagRescanDecks) {
+                    btnDiagRescanDecks.textContent = '🔍 Scan for Decks';
+                    btnDiagRescanDecks.disabled = false;
+                }
+            }, 1800);
+        }
+    }
+
+    function handleScanDecksResult(scanResult) {
+        if (!scanResult) return;
+        if (scanResult.foundHardware && scanResult.devices && scanResult.devices.length > 0) {
+            const devNames = scanResult.devices.map(d => d.name || d.ip).join(', ');
+            showToast(`✅ DJ Hardware Detected: ${devNames}`);
+            isHardwareConnected = true;
+            if (djHardwareStatusText) {
+                djHardwareStatusText.textContent = `HARDWARE CONNECTED (${devNames.toUpperCase()})`;
+            }
+            if (djHardwareLed) {
+                djHardwareLed.style.background = '#00ff88';
+                djHardwareLed.style.boxShadow = '0 0 8px #00ff88';
+            }
+        } else {
+            showToast('⚠️ No active DJ hardware responded. Ensure Prime 4 / Pioneer is powered on.');
+        }
+    }
+
+    if (btnRescanDecks) {
+        btnRescanDecks.addEventListener('click', () => triggerDeckNetworkScan());
+    }
+    if (btnDiagRescanDecks) {
+        btnDiagRescanDecks.addEventListener('click', () => triggerDeckNetworkScan());
+    }
+
     // =========================================================================
     // 6a-2. SCENE REACTIVE MATRIX & MEMORY PROFILES MODAL CONTROLLER
     // =========================================================================
@@ -10036,6 +10108,11 @@ async function init() {
         phraseSyncSource.textContent = 'SOURCE: AUDIO (STANDBY)';
         phraseSyncSource.style.borderColor = 'rgba(255, 170, 0, 0.35)';
         phraseSyncSource.style.color = '#ffaa00';
+        phraseSyncSource.style.cursor = 'pointer';
+        phraseSyncSource.title = 'Click to scan network for Denon Prime 4 or Pioneer DJ decks';
+        phraseSyncSource.addEventListener('click', () => {
+            triggerDeckNetworkScan();
+        });
     }
     if (bpmVal) {
         bpmVal.textContent = '---.-';
@@ -11518,6 +11595,9 @@ async function init() {
             if (studioHealthModalBackdrop && studioHealthModalBackdrop.classList.contains('active')) {
                 updateHealthDiagnosticsModalUI();
             }
+        },
+        onScanResult: (result) => {
+            handleScanDecksResult(result);
         }
     });
 

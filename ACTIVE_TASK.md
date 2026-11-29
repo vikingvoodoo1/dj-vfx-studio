@@ -1,3 +1,25 @@
+# Completed Milestone: Hardware Deck Connection Resiliency & Network Deck Scanner
+
+## 1. Goal & Root Causes Resolved
+- **Problem**: Starting DJ VFX Studio via the Mac App (`DJ VFX Launcher.app`) sometimes failed to pick up the DJ decks immediately, requiring a manual workaround or restarting.
+- **Root Causes Fixed**:
+  1. **Launcher Startup Race Guard**: `LauncherApp.swift` opened the display window as soon as Vite (`:5173`) was ready (~200ms) without waiting for the StageLinQ bridge (`:8080`, ~1.5–2.5s) to bind. Now the launcher waits for **both** `:5173` and `:8080` before opening windows, completely eliminating startup race conditions.
+  2. **Wi-Fi Broadcast Suppression Bypass**: Denon StageLinQ relies on UDP broadcast (`255.255.255.255:50010`) which many home Wi-Fi routers drop or rate-limit between wireless clients. Added active ARP scanning (`arp -a`) to discover Denon/Pioneer hardware IPs and send direct unicast discovery packets directly to the deck's IP (`192.168.1.194:50010`) alongside broadcast.
+  3. **Automatic Watchdog Discovery**: Added automatic retries at 3s, 8s, and 16s upon bridge startup if no hardware is yet streaming.
+  4. **Interactive Network Deck Scanner**:
+     - **Native Mac App**: Added `🔍 Scan for Decks` in the Launcher telemetry bar, macOS Menu Bar status menu (`s`), and Hardware main menu.
+     - **Web Console**: Added `🔍 SCAN DECKS` button in the Deck Protocol Sync drawer (`#setup-content-bridge`), `🔍 Scan for Decks` in the Studio Health Diagnostics modal (`#studio-health-modal-backdrop`), and made `#phrase-sync-source` clickable to instantly scan when in audio standby mode.
+- **Completed Changes**:
+  - `server/stagelinq-bridge.js`: Added `scanForDecks()`, ARP scan, unicast UDP probe, `/api/bridge/scan` REST endpoint, and WS `{ type: 'scan_decks' }` handler with watchdog timers.
+  - `mac-launcher/LauncherApp.swift`: Multi-port startup barrier (waits for `:5173` and `:8080`), `triggerBridgeDeckScan()`, UI button in `telemetryBar`, and Menu Bar / Hardware menu items.
+  - `src/stagelinq.js`: Added `scanDecks()` and `onScanResult` listener.
+  - `index.html`: Added `#btn-rescan-decks` and `#btn-diag-rescan-decks`.
+  - `src/main.js`: Wired scan triggers, interactive toast feedback, and auto-status updates.
+  - Recompiled macOS Native App (`DJ VFX Launcher.app`).
+  - Automated verification: Passed all 53 QA, native sync, and documentation checks.
+
+---
+
 # Active Task: Cyber Cinema OBS Real-Time Video Sync & Decks Connectivity
 
 ## 1. Current Active Goal
