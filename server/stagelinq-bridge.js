@@ -1219,21 +1219,35 @@ async function scanForDecks() {
             arpLines = arpOut.split('\n').filter(Boolean);
         } catch (e) {}
 
+        const localIps = new Set();
+        try {
+            const nets = os.networkInterfaces();
+            for (const addrs of Object.values(nets)) {
+                for (const addr of (addrs || [])) {
+                    if (addr.family === 'IPv4') localIps.add(addr.address);
+                }
+            }
+        } catch (e) {}
+
         const targetIps = new Set();
         for (const line of arpLines) {
             const ipMatch = line.match(/\((192\.168\.\d+\.\d+|10\.\d+\.\d+\.\d+|172\.(?:1[6-9]|2\d|3[01])\.\d+\.\d+)\)/);
             if (ipMatch) {
                 const ip = ipMatch[1];
+                if (localIps.has(ip)) continue;
                 const lowerLine = line.toLowerCase();
                 const isPrimeOrDenon = lowerLine.includes('prime') || 
                                        lowerLine.includes('denon') || 
                                        lowerLine.includes('sc5000') || 
                                        lowerLine.includes('sc6000') ||
-                                       lowerLine.includes('10:2c:6b') || // Denon DJ OUI
-                                       lowerLine.includes('00:e0:4c');
+                                       lowerLine.includes('10:2c:6b') || // Denon DJ Wi-Fi OUI
+                                       lowerLine.includes('0:5:95:') ||  // Denon Prime 4 Ethernet OUI (macOS arp)
+                                       lowerLine.includes('00:05:95:');  // Denon Prime 4 Ethernet OUI (padded)
                 if (isPrimeOrDenon) {
                     targetIps.add(ip);
-                    discovered.push({ ip, type: 'denon_prime', line: line.trim() });
+                    const hostMatch = line.match(/^([^\s?]+)/);
+                    const hostLabel = hostMatch ? hostMatch[1] : 'Denon Prime';
+                    discovered.push({ name: `${hostLabel} (${ip})`, ip, type: 'denon_prime', line: line.trim() });
                     console.log(`[Universal Bridge] 🎯 Found Denon Prime in ARP table: ${ip} (${line.trim()})`);
                 }
             }
@@ -1298,24 +1312,30 @@ async function scanForDecks() {
         setTimeout(() => { isScanningDecks = false; }, 2000);
     }
 
+    // Include any actively connected StageLinQ/Pioneer devices even if not yet in ARP cache
+    for (const [eco, devName] of connectedDevices.entries()) {
+        if (!discovered.some(d => d.name === devName)) {
+            discovered.push({ name: devName, ip: 'active', type: eco });
+        }
+    }
+
+    const hwActive = Boolean(isHardwareOnline || connectedDevices.size > 0 || discovered.length > 0);
     const resultMsg = discovered.length > 0 
-        ? `Found ${discovered.length} DJ hardware device(s): ${discovered.map(d => d.ip).join(', ')}`
+        ? `Found ${discovered.length} DJ hardware device(s): ${discovered.map(d => d.name || d.ip).join(', ')}`
         : 'Network broadcast sent on UDP 50010. Listening for incoming deck packets...';
 
-    broadcast({
+    const scanPayload = {
         type: 'scan_result',
         success: true,
+        foundHardware: hwActive,
+        hardwareConnected: isHardwareOnline || connectedDevices.size > 0,
         message: resultMsg,
-        devices: discovered,
-        hardwareConnected: isHardwareOnline || connectedDevices.size > 0
-    });
-
-    return {
-        success: true,
-        message: resultMsg,
-        devices: discovered,
-        hardwareConnected: isHardwareOnline || connectedDevices.size > 0
+        devices: discovered
     };
+
+    broadcast(scanPayload);
+
+    return scanPayload;
 }
 
 async function startStageLinq() {
@@ -1899,10 +1919,16 @@ if (process.send) {
     process.on('disconnect', () => shutdownBridge('IPC channel disconnected'));
 }
 
-// Stdin pipe EOF detection (when parent runner terminates abruptly)
-if (!process.stdin.isTTY) {
-    process.stdin.on('end', () => shutdownBridge('Parent process pipe closed (EOF)'));
-    process.stdin.resume();
+// Stdin pipe EOF detection — ONLY when explicitly opted in AND stdin is a real FIFO pipe.
+// GUI launchers (macOS DJ VFX Launcher.app, Electron, Finder) spawn children with stdin=/dev/null
+// (a character device, NOT a pipe), where stdin.resume() fires EOF immediately and would kill the bridge!
+if (process.env.DJ_VFX_WATCH_STDIN === '1' && !process.stdin.isTTY) {
+    try {
+        if (fs.fstatSync(0).isFIFO()) {
+            process.stdin.on('end', () => shutdownBridge('Parent process pipe closed (EOF)'));
+            process.stdin.resume();
+        }
+    } catch (e) {}
 }
 
 // Self-healing orphan detection: If original parent dies and process gets adopted by init/launchd (PID 1)

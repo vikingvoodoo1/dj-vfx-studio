@@ -381,12 +381,26 @@ final class VFXLauncherController: ObservableObject {
         proc.standardError = pipe
         pipe.fileHandleForReading.readabilityHandler = { [weak self] handle in
             let data = handle.availableData
-            guard !data.isEmpty, let str = String(data: data, encoding: .utf8) else { return }
+            if data.isEmpty {
+                handle.readabilityHandler = nil
+                return
+            }
+            guard let str = String(data: data, encoding: .utf8) else { return }
             let lines = str.split(separator: "\n").map(String.init)
             Task { @MainActor in
                 for l in lines {
                     self?.appendLog("[Bridge] \(l)")
                 }
+            }
+        }
+        proc.terminationHandler = { [weak self] terminated in
+            pipe.fileHandleForReading.readabilityHandler = nil
+            Task { @MainActor in
+                self?.appendLog("[Bridge] Process exited with status \(terminated.terminationStatus)")
+                if self?.bridgeProcess === terminated {
+                    self?.bridgeProcess = nil
+                }
+                self?.checkPorts()
             }
         }
 
@@ -417,12 +431,26 @@ final class VFXLauncherController: ObservableObject {
         proc.standardError = pipe
         pipe.fileHandleForReading.readabilityHandler = { [weak self] handle in
             let data = handle.availableData
-            guard !data.isEmpty, let str = String(data: data, encoding: .utf8) else { return }
+            if data.isEmpty {
+                handle.readabilityHandler = nil
+                return
+            }
+            guard let str = String(data: data, encoding: .utf8) else { return }
             let lines = str.split(separator: "\n").map(String.init)
             Task { @MainActor in
                 for l in lines {
                     self?.appendLog("[Vite] \(l)")
                 }
+            }
+        }
+        proc.terminationHandler = { [weak self] terminated in
+            pipe.fileHandleForReading.readabilityHandler = nil
+            Task { @MainActor in
+                self?.appendLog("[Vite] Process exited with status \(terminated.terminationStatus)")
+                if self?.viteProcess === terminated {
+                    self?.viteProcess = nil
+                }
+                self?.checkPorts()
             }
         }
 
@@ -512,17 +540,23 @@ final class VFXLauncherController: ObservableObject {
         appendLog("[Scanner] Scanning network and ARP cache for Denon/Pioneer hardware...")
         statusBanner = "🔍 Scanning network for DJ decks..."
         Task {
+            // Wait up to 5s for bridge (:8080) to come online if it was just started
+            for _ in 0..<25 {
+                if Self.isPortOpen(port: 8080) { break }
+                try? await Task.sleep(nanoseconds: 200_000_000)
+            }
             do {
                 var req = URLRequest(url: url)
                 req.timeoutInterval = 4.0
                 let (data, resp) = try await URLSession.shared.data(for: req)
                 if let httpResp = resp as? HTTPURLResponse, httpResp.statusCode == 200 {
-                    if let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-                       let found = json["foundHardware"] as? Bool {
+                    if let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any] {
+                        let found = (json["foundHardware"] as? Bool) ?? (json["hardwareConnected"] as? Bool) ?? false
                         await MainActor.run {
+                            self.checkPorts()
                             if found {
                                 let devices = (json["devices"] as? [[String: Any]]) ?? []
-                                let names = devices.compactMap { $0["name"] as? String }.joined(separator: ", ")
+                                let names = devices.compactMap { ($0["name"] as? String) ?? ($0["ip"] as? String) }.joined(separator: ", ")
                                 self.statusBanner = "✅ Decks Found: \(names.isEmpty ? "Denon/Pioneer" : names)"
                                 self.appendLog("[Scanner] ✅ Found DJ Hardware: \(names)")
                             } else {
@@ -534,6 +568,7 @@ final class VFXLauncherController: ObservableObject {
                 }
             } catch {
                 await MainActor.run {
+                    self.checkPorts()
                     self.appendLog("[Scanner Error] Scan request failed: \(error.localizedDescription)")
                     self.statusBanner = "⚠️ Scanner error: bridge offline (:8080)"
                 }
