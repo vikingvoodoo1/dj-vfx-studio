@@ -704,6 +704,344 @@ struct FlightDeckWebView: NSViewRepresentable {
     }
 }
 
+// MARK: - Time.is Atomic Clock Service (SNTP Synchronized + Handover & Set Timer)
+
+@MainActor
+final class TimeIsClockService: ObservableObject {
+    static let shared = TimeIsClockService()
+
+    @Published var clockTimeString: String = "--:--:-- GMT"
+    @Published var dateString: String = "INITIALIZING TIME.IS ATOMIC CLOCK"
+    @Published var syncStatusText: String = "SYNCING ATOMIC TIME..."
+    @Published var isAtomicSynced: Bool = false
+    @Published var toNextHourString: String = "--:--"
+    @Published var isLastFiveMinutes: Bool = false
+    @Published var isLastMinute: Bool = false
+    @Published var pulseOn: Bool = true
+
+    @Published var setTimerString: String = "00:00:00"
+    @Published var isSetTimerRunning: Bool = false
+
+    private var clockOffsetSeconds: TimeInterval = 0.0
+    private var tickTimer: Timer?
+    private var resyncTimer: Timer?
+
+    private var setTimerAccumulated: TimeInterval = 0.0
+    private var setTimerStartedAt: Date?
+
+    private let timeFormatter: DateFormatter = {
+        let f = DateFormatter()
+        f.dateFormat = "HH:mm:ss"
+        return f
+    }()
+
+    private let dateFormatter: DateFormatter = {
+        let f = DateFormatter()
+        f.dateFormat = "EEEE, d MMMM yyyy"
+        f.locale = Locale(identifier: "en_GB")
+        return f
+    }()
+
+    init() {
+        updateTick()
+        syncAtomicTime()
+        tickTimer = Timer.scheduledTimer(withTimeInterval: 0.25, repeats: true) { [weak self] _ in
+            Task { @MainActor in
+                self?.updateTick()
+            }
+        }
+        resyncTimer = Timer.scheduledTimer(withTimeInterval: 600.0, repeats: true) { [weak self] _ in
+            Task { @MainActor in
+                self?.syncAtomicTime()
+            }
+        }
+    }
+
+    func toggleSetTimer() {
+        if isSetTimerRunning {
+            if let started = setTimerStartedAt {
+                setTimerAccumulated += Date().timeIntervalSince(started)
+            }
+            setTimerStartedAt = nil
+            isSetTimerRunning = false
+        } else {
+            setTimerStartedAt = Date()
+            isSetTimerRunning = true
+        }
+        updateTick()
+    }
+
+    func resetSetTimer() {
+        setTimerAccumulated = 0.0
+        setTimerStartedAt = isSetTimerRunning ? Date() : nil
+        updateTick()
+    }
+
+    func syncAtomicTime() {
+        syncStatusText = "SYNCING ATOMIC TIME..."
+        Task.detached {
+            let hosts = ["time.apple.com", "time.cloudflare.com", "pool.ntp.org"]
+            var measuredOffset: Double? = nil
+            for host in hosts {
+                if let off = Self.querySNTPOffset(host: host) {
+                    measuredOffset = off
+                    break
+                }
+            }
+            let finalOffset = measuredOffset
+            await MainActor.run {
+                if let off = finalOffset {
+                    self.clockOffsetSeconds = off
+                    self.isAtomicSynced = true
+                    let sign = off >= 0 ? "+" : "-"
+                    let absStr = String(format: "%.3f", abs(off))
+                    self.syncStatusText = "EXACT TIME • OFFSET \(sign)\(absStr)s"
+                } else {
+                    self.isAtomicSynced = false
+                    self.syncStatusText = "SYSTEM CLOCK SYNC (OFFLINE)"
+                }
+                self.updateTick()
+            }
+        }
+    }
+
+    private func updateTick() {
+        let now = Date().addingTimeInterval(clockOffsetSeconds)
+        let tz = TimeZone.current
+        let tzAbbr = tz.abbreviation(for: now) ?? "GMT"
+        let secOffset = tz.secondsFromGMT(for: now)
+        let offsetHrs = secOffset / 3600
+        let offsetSign = offsetHrs >= 0 ? "+" : ""
+
+        clockTimeString = "\(timeFormatter.string(from: now)) \(tzAbbr)"
+        dateString = "\(dateFormatter.string(from: now).uppercased()) • UTC\(offsetSign)\(offsetHrs)"
+
+        let comps = Calendar.current.dateComponents([.minute, .second], from: now)
+        let mins = comps.minute ?? 0
+        let secs = comps.second ?? 0
+        let remainingSec = (3600 - (mins * 60 + secs)) % 3600
+        let remMin = remainingSec / 60
+        let remSec = remainingSec % 60
+        toNextHourString = String(format: "%02d:%02d", remMin, remSec)
+        isLastFiveMinutes = (remainingSec > 0 && remainingSec <= 300)
+        isLastMinute = (remainingSec > 0 && remainingSec <= 60)
+        pulseOn = (secs % 2 == 0)
+
+        var elapsed = setTimerAccumulated
+        if isSetTimerRunning, let started = setTimerStartedAt {
+            elapsed += Date().timeIntervalSince(started)
+        }
+        let totalSecs = max(0, Int(elapsed))
+        let h = totalSecs / 3600
+        let m = (totalSecs % 3600) / 60
+        let s = totalSecs % 60
+        setTimerString = String(format: "%02d:%02d:%02d", h, m, s)
+    }
+
+    /// Standard RFC 4330 SNTP UDP query (port 123) returning clock offset in seconds.
+    nonisolated private static func querySNTPOffset(host: String) -> Double? {
+        var hints = addrinfo()
+        hints.ai_family = AF_INET
+        hints.ai_socktype = SOCK_DGRAM
+        var infoPtr: UnsafeMutablePointer<addrinfo>?
+        guard getaddrinfo(host, "123", &hints, &infoPtr) == 0, let addrInfo = infoPtr else {
+            return nil
+        }
+        defer { freeaddrinfo(addrInfo) }
+
+        let sock = socket(addrInfo.pointee.ai_family, addrInfo.pointee.ai_socktype, addrInfo.pointee.ai_protocol)
+        guard sock >= 0 else { return nil }
+        defer { close(sock) }
+
+        var tv = timeval(tv_sec: 2, tv_usec: 0)
+        setsockopt(sock, SOL_SOCKET, SO_RCVTIMEO, &tv, socklen_t(MemoryLayout<timeval>.size))
+        setsockopt(sock, SOL_SOCKET, SO_SNDTIMEO, &tv, socklen_t(MemoryLayout<timeval>.size))
+
+        var packet = [UInt8](repeating: 0, count: 48)
+        packet[0] = 0x1B // LI=0, VN=3, Mode=3 (client)
+
+        let t1 = Date().timeIntervalSince1970
+        let sent = packet.withUnsafeBytes { ptr in
+            sendto(sock, ptr.baseAddress, ptr.count, 0, addrInfo.pointee.ai_addr, addrInfo.pointee.ai_addrlen)
+        }
+        guard sent == 48 else { return nil }
+
+        var response = [UInt8](repeating: 0, count: 48)
+        let received = response.withUnsafeMutableBytes { ptr in
+            recv(sock, ptr.baseAddress, ptr.count, 0)
+        }
+        let t4 = Date().timeIntervalSince1970
+        guard received >= 48 else { return nil }
+
+        let ntpEpochOffset: Double = 2208988800.0
+        func parseNTP(_ offset: Int) -> Double {
+            let secs = (UInt32(response[offset]) << 24) |
+                       (UInt32(response[offset + 1]) << 16) |
+                       (UInt32(response[offset + 2]) << 8) |
+                       UInt32(response[offset + 3])
+            let frac = (UInt32(response[offset + 4]) << 24) |
+                       (UInt32(response[offset + 5]) << 16) |
+                       (UInt32(response[offset + 6]) << 8) |
+                       UInt32(response[offset + 7])
+            return (Double(secs) - ntpEpochOffset) + (Double(frac) / 4294967296.0)
+        }
+
+        let t2 = parseNTP(32)
+        let t3 = parseNTP(40)
+        let offset = ((t2 - t1) + (t3 - t4)) / 2.0
+        guard offset.isFinite, abs(offset) < 86400 else { return nil }
+        return offset
+    }
+}
+
+struct TimeIsBannerView: View {
+    @ObservedObject var clock = TimeIsClockService.shared
+
+    var body: some View {
+        HStack(spacing: 14) {
+            // Live Atomic Clock Readout
+            HStack(spacing: 10) {
+                Circle()
+                    .fill(clock.isAtomicSynced ? Color(hex: "#00FFCC") : Color(hex: "#F59E0B"))
+                    .frame(width: 9, height: 9)
+                    .opacity(clock.pulseOn ? 1.0 : 0.45)
+                    .shadow(color: (clock.isAtomicSynced ? Color(hex: "#00FFCC") : Color(hex: "#F59E0B")).opacity(0.85), radius: 5)
+
+                Text(clock.clockTimeString)
+                    .font(.system(size: 19, weight: .black, design: .monospaced))
+                    .foregroundColor(.white)
+                    .shadow(color: Color(hex: "#00FFCC").opacity(0.55), radius: 6)
+
+                VStack(alignment: .leading, spacing: 2) {
+                    HStack(spacing: 5) {
+                        Text("TIME.IS ATOMIC CLOCK:")
+                            .font(.system(size: 9.5, weight: .heavy, design: .monospaced))
+                            .foregroundColor(Color(hex: "#00FFCC"))
+                        Text(clock.syncStatusText)
+                            .font(.system(size: 9.5, weight: .semibold, design: .monospaced))
+                            .foregroundColor(Color.white.opacity(0.75))
+                    }
+                    Text(clock.dateString)
+                        .font(.system(size: 9.5, weight: .medium, design: .monospaced))
+                        .foregroundColor(Color(hex: "#94A3B8"))
+                }
+            }
+
+            Spacer()
+
+            // Next Hour Handover Countdown Pill
+            HStack(spacing: 5) {
+                Text("TO :00")
+                    .font(.system(size: 9, weight: .heavy, design: .monospaced))
+                    .foregroundColor(clock.isLastMinute ? Color(hex: "#FF4D6D") : (clock.isLastFiveMinutes ? Color(hex: "#F59E0B") : Color(hex: "#94A3B8")))
+                Text(clock.toNextHourString)
+                    .font(.system(size: 12, weight: .bold, design: .monospaced))
+                    .foregroundColor(clock.isLastMinute ? Color(hex: "#FF4D6D") : (clock.isLastFiveMinutes ? Color(hex: "#FCD34D") : Color(hex: "#00F2FE")))
+            }
+            .padding(.horizontal, 9)
+            .padding(.vertical, 5)
+            .background(Color.black.opacity(0.45))
+            .clipShape(RoundedRectangle(cornerRadius: 6))
+            .overlay(
+                RoundedRectangle(cornerRadius: 6)
+                    .stroke(
+                        clock.isLastMinute ? Color(hex: "#FF4D6D").opacity(0.7) :
+                        (clock.isLastFiveMinutes ? Color(hex: "#F59E0B").opacity(0.6) : Color(hex: "#00F2FE").opacity(0.28)),
+                        lineWidth: 1
+                    )
+            )
+
+            // DJ Set Timer Controls
+            HStack(spacing: 6) {
+                Text("SET")
+                    .font(.system(size: 9, weight: .heavy, design: .monospaced))
+                    .foregroundColor(Color(hex: "#94A3B8"))
+                Text(clock.setTimerString)
+                    .font(.system(size: 12, weight: .bold, design: .monospaced))
+                    .foregroundColor(clock.isSetTimerRunning ? Color(hex: "#4ADE80") : .white)
+
+                Button(action: { clock.toggleSetTimer() }) {
+                    Text(clock.isSetTimerRunning ? "⏸" : "▶")
+                        .font(.system(size: 10, weight: .bold))
+                        .foregroundColor(.white)
+                        .frame(width: 20, height: 18)
+                        .background(Color.white.opacity(0.12))
+                        .clipShape(RoundedRectangle(cornerRadius: 4))
+                }
+                .buttonStyle(.plain)
+                .help("Start / Pause DJ Set Timer")
+
+                Button(action: { clock.resetSetTimer() }) {
+                    Text("⟲")
+                        .font(.system(size: 11, weight: .bold))
+                        .foregroundColor(.white)
+                        .frame(width: 20, height: 18)
+                        .background(Color.white.opacity(0.12))
+                        .clipShape(RoundedRectangle(cornerRadius: 4))
+                }
+                .buttonStyle(.plain)
+                .help("Reset DJ Set Timer")
+            }
+            .padding(.horizontal, 8)
+            .padding(.vertical, 4)
+            .background(Color.black.opacity(0.45))
+            .clipShape(RoundedRectangle(cornerRadius: 6))
+            .overlay(
+                RoundedRectangle(cornerRadius: 6)
+                    .stroke(Color.white.opacity(0.12), lineWidth: 1)
+            )
+
+            // Re-Sync & Open time.is
+            HStack(spacing: 6) {
+                Button(action: { clock.syncAtomicTime() }) {
+                    Text("🔄")
+                        .font(.system(size: 11))
+                        .padding(.horizontal, 7)
+                        .padding(.vertical, 5)
+                        .background(Color.white.opacity(0.08))
+                        .clipShape(RoundedRectangle(cornerRadius: 6))
+                }
+                .buttonStyle(.plain)
+                .help("Re-synchronize atomic clock via SNTP")
+
+                Button(action: {
+                    if let url = URL(string: "https://time.is") {
+                        NSWorkspace.shared.open(url)
+                    }
+                }) {
+                    Text("↗ time.is")
+                        .font(.system(size: 10.5, weight: .bold, design: .monospaced))
+                        .foregroundColor(Color(hex: "#00FFCC"))
+                        .padding(.horizontal, 9)
+                        .padding(.vertical, 5)
+                        .background(Color(hex: "#00FFCC").opacity(0.14))
+                        .clipShape(RoundedRectangle(cornerRadius: 6))
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 6)
+                                .stroke(Color(hex: "#00FFCC").opacity(0.45), lineWidth: 1)
+                        )
+                }
+                .buttonStyle(.plain)
+                .help("Open https://time.is in browser")
+            }
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 9)
+        .background(
+            LinearGradient(
+                colors: [Color(hex: "#00FFCC").opacity(0.10), Color(hex: "#0096FF").opacity(0.10)],
+                startPoint: .topLeading,
+                endPoint: .bottomTrailing
+            )
+        )
+        .clipShape(RoundedRectangle(cornerRadius: 11))
+        .overlay(
+            RoundedRectangle(cornerRadius: 11)
+                .stroke(Color(hex: "#00FFCC").opacity(0.32), lineWidth: 1)
+        )
+    }
+}
+
 struct LauncherRootView: View {
     @ObservedObject var controller = VFXLauncherController.shared
     @State private var selectedLauncherTab: Int = 0 // 0: Studio Modes, 1: Website & Flight Deck
@@ -722,8 +1060,9 @@ struct LauncherRootView: View {
             )
             .ignoresSafeArea()
 
-            VStack(spacing: 14) {
+            VStack(spacing: 12) {
                 headerBar
+                TimeIsBannerView()
 
                 if selectedLauncherTab == 0 {
                     defaultHeroCard
@@ -749,7 +1088,7 @@ struct LauncherRootView: View {
             }
             .padding(20)
         }
-        .frame(minWidth: 880, minHeight: 680)
+        .frame(minWidth: 880, minHeight: 730)
     }
 
     private var headerBar: some View {
@@ -1257,7 +1596,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
 
         let contentView = LauncherRootView(controller: controller)
         let win = NSWindow(
-            contentRect: NSRect(x: 0, y: 0, width: 920, height: 720),
+            contentRect: NSRect(x: 0, y: 0, width: 960, height: 775),
             styleMask: [.titled, .closable, .miniaturizable, .resizable],
             backing: .buffered,
             defer: false

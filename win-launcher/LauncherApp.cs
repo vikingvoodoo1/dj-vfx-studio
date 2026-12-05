@@ -3,10 +3,13 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.Drawing;
 using System.Drawing.Drawing2D;
+using System.Globalization;
 using System.IO;
+using System.Net;
 using System.Net.Sockets;
 using System.Text;
 using System.Text.RegularExpressions;
+using System.Threading;
 using System.Windows.Forms;
 
 namespace DJVFXLauncher
@@ -42,7 +45,15 @@ namespace DJVFXLauncher
 
         private NotifyIcon trayIcon;
         private ContextMenuStrip trayMenu;
-        private Timer pollTimer;
+        private System.Windows.Forms.Timer pollTimer;
+        private System.Windows.Forms.Timer timeIsTickTimer;
+        private System.Windows.Forms.Timer timeIsSyncTimer;
+
+        private double timeIsOffsetSeconds = 0.0;
+        private bool timeIsAtomicSynced = false;
+        private TimeSpan setTimerAccumulated = TimeSpan.Zero;
+        private DateTime? setTimerStartedAt = null;
+        private bool isSetTimerRunning = false;
 
         private Process viteProc;
         private Process bridgeProc;
@@ -53,6 +64,13 @@ namespace DJVFXLauncher
 
         // UI Controls
         private Button btnToggleTray;
+        private Label lblTimeIsDot;
+        private Label lblTimeIsClock;
+        private Label lblTimeIsMeta;
+        private Label lblTimeIsDate;
+        private Label lblToNextHour;
+        private Label lblSetTimer;
+        private Button btnSetTimerToggle;
         private Label lblDefaultHeroTitle;
         private Label lblDefaultHeroSub;
         private CheckBox chkAutoLaunch;
@@ -75,10 +93,21 @@ namespace DJVFXLauncher
             InitTray();
             RefreshUIState();
 
-            pollTimer = new Timer { Interval = 1500 };
+            pollTimer = new System.Windows.Forms.Timer { Interval = 1500 };
             pollTimer.Tick += (s, e) => CheckPorts();
             pollTimer.Start();
             CheckPorts();
+
+            // Time.is Atomic Clock ticker (250ms) & periodic SNTP re-sync (10 min)
+            UpdateTimeIsBanner();
+            SyncTimeIsAtomicClock();
+            timeIsTickTimer = new System.Windows.Forms.Timer { Interval = 250 };
+            timeIsTickTimer.Tick += (s, e) => UpdateTimeIsBanner();
+            timeIsTickTimer.Start();
+
+            timeIsSyncTimer = new System.Windows.Forms.Timer { Interval = 600000 };
+            timeIsSyncTimer.Tick += (s, e) => SyncTimeIsAtomicClock();
+            timeIsSyncTimer.Start();
 
             // Handle CLI args or auto-launch
             foreach (string arg in args)
@@ -243,8 +272,8 @@ namespace DJVFXLauncher
         private void BuildUI()
         {
             Text = "DJ VFX Studio — Windows Startup & Mode Launcher";
-            Size = new Size(940, 760);
-            MinimumSize = new Size(880, 700);
+            Size = new Size(960, 825);
+            MinimumSize = new Size(900, 765);
             StartPosition = FormStartPosition.CenterScreen;
             BackColor = Color.FromArgb(7, 9, 18);
             ForeColor = Color.White;
@@ -256,20 +285,20 @@ namespace DJVFXLauncher
                 Text = "⚡ DJ VFX STUDIO — WINDOWS STARTUP LAUNCHER",
                 Font = new Font("Segoe UI", 14f, FontStyle.Bold),
                 ForeColor = Color.White,
-                Location = new Point(22, 16),
+                Location = new Point(22, 14),
                 AutoSize = true
             };
             Label lblSub = new Label {
                 Text = "Start in any display or service mode • Set any mode as Default • Manage Windows System Tray",
                 Font = new Font("Segoe UI", 9f, FontStyle.Regular),
                 ForeColor = Color.FromArgb(160, 174, 192),
-                Location = new Point(24, 42),
+                Location = new Point(24, 38),
                 AutoSize = true
             };
 
             btnToggleTray = new Button {
                 Size = new Size(250, 34),
-                Location = new Point(650, 18),
+                Location = new Point(672, 16),
                 FlatStyle = FlatStyle.Flat,
                 Font = new Font("Segoe UI", 9f, FontStyle.Bold),
                 Cursor = Cursors.Hand,
@@ -281,10 +310,148 @@ namespace DJVFXLauncher
             Controls.Add(lblSub);
             Controls.Add(btnToggleTray);
 
+            // Time.is Atomic Clock Banner (SNTP Synchronized + Handover Countdown + Set Timer)
+            Panel timeIsPanel = new Panel {
+                Location = new Point(22, 64),
+                Size = new Size(900, 48),
+                BackColor = Color.FromArgb(10, 26, 36),
+                Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right
+            };
+            timeIsPanel.Paint += (s, pe) => {
+                using (Pen borderPen = new Pen(Color.FromArgb(95, 0, 255, 204), 1))
+                {
+                    pe.Graphics.DrawRectangle(borderPen, 0, 0, timeIsPanel.Width - 1, timeIsPanel.Height - 1);
+                }
+            };
+
+            lblTimeIsDot = new Label {
+                Text = "●",
+                Font = new Font("Segoe UI", 11f, FontStyle.Bold),
+                ForeColor = Color.FromArgb(0, 255, 204),
+                Location = new Point(10, 13),
+                AutoSize = true
+            };
+
+            lblTimeIsClock = new Label {
+                Text = "--:--:-- GMT",
+                Font = new Font("Consolas", 14f, FontStyle.Bold),
+                ForeColor = Color.White,
+                Location = new Point(28, 11),
+                Size = new Size(158, 26)
+            };
+
+            lblTimeIsMeta = new Label {
+                Text = "TIME.IS ATOMIC CLOCK: SYNCING ATOMIC TIME...",
+                Font = new Font("Consolas", 8f, FontStyle.Bold),
+                ForeColor = Color.FromArgb(0, 255, 204),
+                Location = new Point(188, 8),
+                Size = new Size(330, 16)
+            };
+
+            lblTimeIsDate = new Label {
+                Text = "INITIALIZING STAGE CLOCK • UTC+0",
+                Font = new Font("Consolas", 8f, FontStyle.Regular),
+                ForeColor = Color.FromArgb(148, 163, 184),
+                Location = new Point(188, 25),
+                Size = new Size(330, 16)
+            };
+
+            lblToNextHour = new Label {
+                Text = "TO :00 --:--",
+                Font = new Font("Consolas", 9f, FontStyle.Bold),
+                ForeColor = Color.FromArgb(0, 242, 254),
+                BackColor = Color.FromArgb(6, 10, 18),
+                TextAlign = ContentAlignment.MiddleCenter,
+                Location = new Point(522, 11),
+                Size = new Size(106, 26),
+                Anchor = AnchorStyles.Top | AnchorStyles.Right
+            };
+
+            lblSetTimer = new Label {
+                Text = "SET 00:00:00",
+                Font = new Font("Consolas", 9f, FontStyle.Bold),
+                ForeColor = Color.White,
+                BackColor = Color.FromArgb(6, 10, 18),
+                TextAlign = ContentAlignment.MiddleCenter,
+                Location = new Point(634, 11),
+                Size = new Size(98, 26),
+                Anchor = AnchorStyles.Top | AnchorStyles.Right
+            };
+
+            btnSetTimerToggle = new Button {
+                Text = "▶",
+                Size = new Size(26, 26),
+                Location = new Point(734, 11),
+                BackColor = Color.FromArgb(24, 34, 52),
+                ForeColor = Color.White,
+                FlatStyle = FlatStyle.Flat,
+                Font = new Font("Segoe UI", 8.5f, FontStyle.Bold),
+                Cursor = Cursors.Hand,
+                Anchor = AnchorStyles.Top | AnchorStyles.Right
+            };
+            btnSetTimerToggle.FlatAppearance.BorderColor = Color.FromArgb(60, 75, 100);
+            btnSetTimerToggle.Click += (s, e) => ToggleSetTimer();
+
+            Button btnSetTimerReset = new Button {
+                Text = "⟲",
+                Size = new Size(26, 26),
+                Location = new Point(762, 11),
+                BackColor = Color.FromArgb(24, 34, 52),
+                ForeColor = Color.White,
+                FlatStyle = FlatStyle.Flat,
+                Font = new Font("Segoe UI", 9f, FontStyle.Bold),
+                Cursor = Cursors.Hand,
+                Anchor = AnchorStyles.Top | AnchorStyles.Right
+            };
+            btnSetTimerReset.FlatAppearance.BorderColor = Color.FromArgb(60, 75, 100);
+            btnSetTimerReset.Click += (s, e) => ResetSetTimer();
+
+            Button btnTimeIsSync = new Button {
+                Text = "🔄",
+                Size = new Size(28, 26),
+                Location = new Point(792, 11),
+                BackColor = Color.FromArgb(20, 32, 48),
+                ForeColor = Color.White,
+                FlatStyle = FlatStyle.Flat,
+                Font = new Font("Segoe UI", 8.5f, FontStyle.Regular),
+                Cursor = Cursors.Hand,
+                Anchor = AnchorStyles.Top | AnchorStyles.Right
+            };
+            btnTimeIsSync.FlatAppearance.BorderColor = Color.FromArgb(60, 85, 105);
+            btnTimeIsSync.Click += (s, e) => SyncTimeIsAtomicClock();
+
+            Button btnOpenTimeIs = new Button {
+                Text = "↗ time.is",
+                Size = new Size(68, 26),
+                Location = new Point(824, 11),
+                BackColor = Color.FromArgb(12, 44, 46),
+                ForeColor = Color.FromArgb(0, 255, 204),
+                FlatStyle = FlatStyle.Flat,
+                Font = new Font("Consolas", 8.5f, FontStyle.Bold),
+                Cursor = Cursors.Hand,
+                Anchor = AnchorStyles.Top | AnchorStyles.Right
+            };
+            btnOpenTimeIs.FlatAppearance.BorderColor = Color.FromArgb(0, 255, 204);
+            btnOpenTimeIs.Click += (s, e) => {
+                try { Process.Start(new ProcessStartInfo("https://time.is") { UseShellExecute = true }); } catch { }
+            };
+
+            timeIsPanel.Controls.Add(lblTimeIsDot);
+            timeIsPanel.Controls.Add(lblTimeIsClock);
+            timeIsPanel.Controls.Add(lblTimeIsMeta);
+            timeIsPanel.Controls.Add(lblTimeIsDate);
+            timeIsPanel.Controls.Add(lblToNextHour);
+            timeIsPanel.Controls.Add(lblSetTimer);
+            timeIsPanel.Controls.Add(btnSetTimerToggle);
+            timeIsPanel.Controls.Add(btnSetTimerReset);
+            timeIsPanel.Controls.Add(btnTimeIsSync);
+            timeIsPanel.Controls.Add(btnOpenTimeIs);
+            Controls.Add(timeIsPanel);
+
             // Default Mode Hero Panel
             Panel heroPanel = new Panel {
-                Location = new Point(22, 72),
-                Size = new Size(880, 74),
+                Location = new Point(22, 120),
+                Size = new Size(900, 74),
                 BackColor = Color.FromArgb(18, 24, 44),
                 Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right
             };
@@ -327,7 +494,7 @@ namespace DJVFXLauncher
             Button btnFlightDeck = new Button {
                 Text = "🌐 Flight Deck",
                 Size = new Size(130, 42),
-                Location = new Point(530, 16),
+                Location = new Point(550, 16),
                 BackColor = Color.FromArgb(16, 26, 46),
                 ForeColor = Color.FromArgb(0, 255, 204),
                 FlatStyle = FlatStyle.Flat,
@@ -344,7 +511,7 @@ namespace DJVFXLauncher
             Button btnLaunchDefault = new Button {
                 Text = "🚀 Launch Default",
                 Size = new Size(185, 42),
-                Location = new Point(675, 16),
+                Location = new Point(695, 16),
                 BackColor = Color.FromArgb(0, 242, 254),
                 ForeColor = Color.FromArgb(5, 8, 18),
                 FlatStyle = FlatStyle.Flat,
@@ -365,8 +532,8 @@ namespace DJVFXLauncher
 
             // Telemetry Strip
             Panel statusStrip = new Panel {
-                Location = new Point(22, 154),
-                Size = new Size(880, 36),
+                Location = new Point(22, 202),
+                Size = new Size(900, 36),
                 BackColor = Color.FromArgb(12, 15, 28),
                 Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right
             };
@@ -388,13 +555,13 @@ namespace DJVFXLauncher
                 Font = new Font("Segoe UI", 9f),
                 ForeColor = Color.FromArgb(0, 242, 254),
                 Location = new Point(475, 9),
-                Size = new Size(265, 20)
+                Size = new Size(285, 20)
             };
 
             Button btnStopAll = new Button {
                 Text = "⏹ Stop All Services",
                 Size = new Size(125, 26),
-                Location = new Point(745, 5),
+                Location = new Point(765, 5),
                 BackColor = Color.FromArgb(70, 20, 28),
                 ForeColor = Color.FromArgb(252, 165, 165),
                 FlatStyle = FlatStyle.Flat,
@@ -412,8 +579,8 @@ namespace DJVFXLauncher
             Controls.Add(statusStrip);
 
             // 2-Column Grid of Mode Cards (8 cards: 4 rows x 2 cols)
-            int startY = 198;
-            int cardW = 432;
+            int startY = 246;
+            int cardW = 442;
             int cardH = 102;
             int gapX = 16;
             int gapY = 10;
@@ -499,8 +666,8 @@ namespace DJVFXLauncher
                 ForeColor = Color.FromArgb(165, 243, 252),
                 Font = new Font("Consolas", 8.5f),
                 BorderStyle = BorderStyle.FixedSingle,
-                Location = new Point(22, 646),
-                Size = new Size(880, 42),
+                Location = new Point(22, 698),
+                Size = new Size(900, 44),
                 Anchor = AnchorStyles.Bottom | AnchorStyles.Left | AnchorStyles.Right
             };
             Controls.Add(txtLogs);
@@ -509,7 +676,7 @@ namespace DJVFXLauncher
                 Text = "Keep running in Windows System Tray when launcher window is closed",
                 Font = new Font("Segoe UI", 8.5f),
                 ForeColor = Color.FromArgb(165, 178, 198),
-                Location = new Point(22, 694),
+                Location = new Point(22, 748),
                 AutoSize = true,
                 Checked = config.KeepInMenuBarOnClose,
                 Anchor = AnchorStyles.Bottom | AnchorStyles.Left
@@ -877,6 +1044,193 @@ namespace DJVFXLauncher
             AppendLog("Stopped all VFX services.");
         }
 
+        private void ToggleSetTimer()
+        {
+            if (isSetTimerRunning)
+            {
+                if (setTimerStartedAt.HasValue)
+                {
+                    setTimerAccumulated += (DateTime.UtcNow - setTimerStartedAt.Value);
+                }
+                setTimerStartedAt = null;
+                isSetTimerRunning = false;
+            }
+            else
+            {
+                setTimerStartedAt = DateTime.UtcNow;
+                isSetTimerRunning = true;
+            }
+            UpdateTimeIsBanner();
+        }
+
+        private void ResetSetTimer()
+        {
+            setTimerAccumulated = TimeSpan.Zero;
+            setTimerStartedAt = isSetTimerRunning ? (DateTime?)DateTime.UtcNow : null;
+            UpdateTimeIsBanner();
+        }
+
+        private void SyncTimeIsAtomicClock()
+        {
+            if (lblTimeIsMeta != null && !IsDisposed)
+            {
+                lblTimeIsMeta.Text = "TIME.IS ATOMIC CLOCK: SYNCING ATOMIC TIME...";
+            }
+            ThreadPool.QueueUserWorkItem(delegate {
+                string[] hosts = new string[] { "time.windows.com", "time.cloudflare.com", "pool.ntp.org" };
+                double? measured = null;
+                for (int i = 0; i < hosts.Length; i++)
+                {
+                    measured = QuerySntpOffset(hosts[i]);
+                    if (measured.HasValue) break;
+                }
+                try
+                {
+                    if (!IsDisposed && IsHandleCreated)
+                    {
+                        BeginInvoke((Action)(() => {
+                            if (measured.HasValue)
+                            {
+                                timeIsOffsetSeconds = measured.Value;
+                                timeIsAtomicSynced = true;
+                                string sign = measured.Value >= 0 ? "+" : "-";
+                                lblTimeIsMeta.Text = string.Format(
+                                    CultureInfo.InvariantCulture,
+                                    "TIME.IS ATOMIC CLOCK: EXACT TIME • OFFSET {0}{1:0.000}s",
+                                    sign,
+                                    Math.Abs(measured.Value)
+                                );
+                                lblTimeIsMeta.ForeColor = Color.FromArgb(0, 255, 204);
+                            }
+                            else
+                            {
+                                timeIsAtomicSynced = false;
+                                lblTimeIsMeta.Text = "TIME.IS ATOMIC CLOCK: SYSTEM CLOCK SYNC (OFFLINE)";
+                                lblTimeIsMeta.ForeColor = Color.FromArgb(245, 158, 11);
+                            }
+                            UpdateTimeIsBanner();
+                        }));
+                    }
+                }
+                catch { }
+            });
+        }
+
+        private static double? QuerySntpOffset(string host)
+        {
+            try
+            {
+                IPAddress[] addrs = Dns.GetHostAddresses(host);
+                IPAddress ipv4 = null;
+                for (int i = 0; i < addrs.Length; i++)
+                {
+                    if (addrs[i].AddressFamily == AddressFamily.InterNetwork)
+                    {
+                        ipv4 = addrs[i];
+                        break;
+                    }
+                }
+                if (ipv4 == null) return null;
+
+                byte[] req = new byte[48];
+                req[0] = 0x1B; // LI=0, VN=3, Mode=3 (client)
+
+                DateTime unixEpoch = new DateTime(1970, 1, 1, 0, 0, 0, DateTimeKind.Utc);
+                using (UdpClient udp = new UdpClient())
+                {
+                    udp.Client.SendTimeout = 2000;
+                    udp.Client.ReceiveTimeout = 2000;
+                    IPEndPoint ep = new IPEndPoint(ipv4, 123);
+
+                    double t1 = (DateTime.UtcNow - unixEpoch).TotalSeconds;
+                    udp.Send(req, req.Length, ep);
+                    IPEndPoint remote = new IPEndPoint(IPAddress.Any, 0);
+                    byte[] resp = udp.Receive(ref remote);
+                    double t4 = (DateTime.UtcNow - unixEpoch).TotalSeconds;
+                    if (resp == null || resp.Length < 48) return null;
+
+                    double t2 = ParseNtpTimestamp(resp, 32);
+                    double t3 = ParseNtpTimestamp(resp, 40);
+                    double offset = ((t2 - t1) + (t3 - t4)) / 2.0;
+                    if (double.IsNaN(offset) || double.IsInfinity(offset) || Math.Abs(offset) > 86400.0) return null;
+                    return offset;
+                }
+            }
+            catch
+            {
+                return null;
+            }
+        }
+
+        private static double ParseNtpTimestamp(byte[] buf, int idx)
+        {
+            ulong secs = ((ulong)buf[idx] << 24) |
+                         ((ulong)buf[idx + 1] << 16) |
+                         ((ulong)buf[idx + 2] << 8) |
+                         ((ulong)buf[idx + 3]);
+            ulong frac = ((ulong)buf[idx + 4] << 24) |
+                         ((ulong)buf[idx + 5] << 16) |
+                         ((ulong)buf[idx + 6] << 8) |
+                         ((ulong)buf[idx + 7]);
+            return ((double)secs - 2208988800.0) + ((double)frac / 4294967296.0);
+        }
+
+        private void UpdateTimeIsBanner()
+        {
+            if (lblTimeIsClock == null || IsDisposed) return;
+
+            DateTime now = DateTime.Now.AddSeconds(timeIsOffsetSeconds);
+            TimeSpan utcOffset = TimeZoneInfo.Local.GetUtcOffset(now);
+            string tzAbbr = utcOffset == TimeSpan.Zero
+                ? "GMT"
+                : string.Format("UTC{0}{1}", utcOffset.TotalMinutes >= 0 ? "+" : "-", Math.Abs(utcOffset.Hours));
+            string utcTag = string.Format("UTC{0}{1}", utcOffset.TotalMinutes >= 0 ? "+" : "-", Math.Abs(utcOffset.Hours));
+
+            lblTimeIsClock.Text = now.ToString("HH:mm:ss", CultureInfo.InvariantCulture) + " " + tzAbbr;
+            lblTimeIsDate.Text = now.ToString("dddd, d MMMM yyyy", CultureInfo.InvariantCulture).ToUpperInvariant() + " • " + utcTag;
+
+            bool pulseOn = (now.Second % 2 == 0);
+            if (timeIsAtomicSynced)
+            {
+                lblTimeIsDot.ForeColor = pulseOn ? Color.FromArgb(0, 255, 204) : Color.FromArgb(0, 125, 105);
+            }
+            else
+            {
+                lblTimeIsDot.ForeColor = pulseOn ? Color.FromArgb(245, 158, 11) : Color.FromArgb(130, 85, 10);
+            }
+
+            int remainingSec = (3600 - (now.Minute * 60 + now.Second)) % 3600;
+            int remMin = remainingSec / 60;
+            int remSec = remainingSec % 60;
+            lblToNextHour.Text = string.Format("TO :00 {0:00}:{1:00}", remMin, remSec);
+            if (remainingSec > 0 && remainingSec <= 60)
+            {
+                lblToNextHour.ForeColor = Color.FromArgb(255, 77, 109);
+            }
+            else if (remainingSec > 0 && remainingSec <= 300)
+            {
+                lblToNextHour.ForeColor = Color.FromArgb(252, 211, 77);
+            }
+            else
+            {
+                lblToNextHour.ForeColor = Color.FromArgb(0, 242, 254);
+            }
+
+            TimeSpan elapsed = setTimerAccumulated;
+            if (isSetTimerRunning && setTimerStartedAt.HasValue)
+            {
+                elapsed += (DateTime.UtcNow - setTimerStartedAt.Value);
+            }
+            if (elapsed.TotalSeconds < 0) elapsed = TimeSpan.Zero;
+            int totalH = (int)elapsed.TotalHours;
+            lblSetTimer.Text = string.Format("SET {0:00}:{1:00}:{2:00}", totalH, elapsed.Minutes, elapsed.Seconds);
+            lblSetTimer.ForeColor = isSetTimerRunning ? Color.FromArgb(74, 222, 128) : Color.White;
+            if (btnSetTimerToggle != null)
+            {
+                btnSetTimerToggle.Text = isSetTimerRunning ? "⏸" : "▶";
+            }
+        }
+
         protected override void OnFormClosing(FormClosingEventArgs e)
         {
             if (e.CloseReason == CloseReason.UserClosing && config.ShowInMenuBar && config.KeepInMenuBarOnClose)
@@ -885,6 +1239,8 @@ namespace DJVFXLauncher
                 Hide();
                 return;
             }
+            if (timeIsTickTimer != null) timeIsTickTimer.Stop();
+            if (timeIsSyncTimer != null) timeIsSyncTimer.Stop();
             if (trayIcon != null) trayIcon.Visible = false;
             base.OnFormClosing(e);
         }

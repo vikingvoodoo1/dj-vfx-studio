@@ -116,6 +116,13 @@ check('flight-deck', 'macOS Launcher integrates Flight Deck WebKit view', swiftH
 check('flight-deck', 'Windows Launcher integrates Flight Deck action & menu item', csHasFlightDeck);
 check('flight-deck', 'Electron Launcher integrates Flight Deck navigation tab & iframe', electronHasFlightDeck);
 
+// 4b. Time.is Atomic Clock Banner Parity
+console.log('\n⏱️  4b. [timeis-banner] Verifying Time.is Atomic Clock Banner Across Native Launchers...');
+const swiftHasTimeIs = macSwift.includes('TimeIsBannerView') && macSwift.includes('https://time.is');
+const csHasTimeIs = winCs.includes('UpdateTimeIsBanner') && winCs.includes('https://time.is');
+check('timeis-banner', 'macOS Launcher includes Time.is Atomic Clock banner', swiftHasTimeIs);
+check('timeis-banner', 'Windows Launcher includes Time.is Atomic Clock banner', csHasTimeIs);
+
 // 5. Binary Build Freshness
 console.log('\n⏱️  5. [build-freshness] Checking Native Binary Build Timestamps...');
 if (fs.existsSync(macAppBinary)) {
