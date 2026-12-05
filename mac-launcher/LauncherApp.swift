@@ -131,8 +131,24 @@ struct LauncherConfig: Codable {
     var showInMenuBar: Bool = true
     var keepInMenuBarOnClose: Bool = true
     var autoLaunchDefaultOnOpen: Bool = false
+    var preferredBrowser: String = "chrome" // "chrome", "safari", "default"
+    var launchFullscreen: Bool = true
     var projectPath: String = "/Users/jarikuhanen/agy/dj-vfx-studio"
     var updatedAt: String? = nil
+
+    init() {}
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        defaultMode = try c.decodeIfPresent(String.self, forKey: .defaultMode) ?? "studio"
+        showInMenuBar = try c.decodeIfPresent(Bool.self, forKey: .showInMenuBar) ?? true
+        keepInMenuBarOnClose = try c.decodeIfPresent(Bool.self, forKey: .keepInMenuBarOnClose) ?? true
+        autoLaunchDefaultOnOpen = try c.decodeIfPresent(Bool.self, forKey: .autoLaunchDefaultOnOpen) ?? false
+        preferredBrowser = try c.decodeIfPresent(String.self, forKey: .preferredBrowser) ?? "chrome"
+        launchFullscreen = try c.decodeIfPresent(Bool.self, forKey: .launchFullscreen) ?? true
+        projectPath = try c.decodeIfPresent(String.self, forKey: .projectPath) ?? "/Users/jarikuhanen/agy/dj-vfx-studio"
+        updatedAt = try c.decodeIfPresent(String.self, forKey: .updatedAt)
+    }
 }
 
 // MARK: - Main Controller & Process Manager
@@ -576,6 +592,124 @@ final class VFXLauncherController: ObservableObject {
         }
     }
 
+    func setPreferredBrowser(_ browser: String) {
+        config.preferredBrowser = browser
+        saveConfig()
+        let label = browser == "chrome" ? "Google Chrome" : (browser == "safari" ? "Safari" : "System Default")
+        statusBanner = "🌐 Browser set to \(label)\(config.launchFullscreen ? " (Full Screen)" : "")"
+    }
+
+    func setLaunchFullscreen(_ enabled: Bool) {
+        config.launchFullscreen = enabled
+        saveConfig()
+        statusBanner = enabled ? "⛶ Full Screen launch enabled" : "🪟 Normal window launch enabled"
+    }
+
+    func copyOBSUrlAndPrepare() {
+        ensureBridgeStarted()
+        ensureViteStarted()
+        let obsUrl = "http://localhost:5173/?mode=obs"
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(obsUrl, forType: .string)
+        appendLog("[OBS] Services started & copied OBS URL to clipboard: \(obsUrl)")
+        statusBanner = "📡 Copied OBS URL (\(obsUrl)) & started services!"
+    }
+
+    func openURLInPreferredBrowser(_ urlString: String, fullscreenOverride: Bool? = nil) {
+        let useFullscreen = fullscreenOverride ?? config.launchFullscreen
+        let browser = config.preferredBrowser
+        let screenFrame = NSScreen.main?.frame ?? NSRect(x: 0, y: 0, width: 1920, height: 1080)
+        let screenW = Int(screenFrame.width)
+        let screenH = Int(screenFrame.height)
+        let escapedUrl = urlString.replacingOccurrences(of: "\"", with: "\\\"")
+
+        if browser == "chrome" {
+            let chromeBin = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
+            if FileManager.default.isExecutableFile(atPath: chromeBin) {
+                let proc = Process()
+                proc.executableURL = URL(fileURLWithPath: chromeBin)
+                proc.arguments = useFullscreen
+                    ? ["--new-window", "--start-fullscreen", urlString]
+                    : ["--new-window", urlString]
+                try? proc.run()
+                appendLog("[Browser] Opened Google Chrome\(useFullscreen ? " (Full Screen)" : ""): \(urlString)")
+
+                if useFullscreen {
+                    let script = """
+                    delay 0.55
+                    tell application "Google Chrome"
+                        activate
+                        try
+                            set bounds of front window to {0, 0, \(screenW), \(screenH)}
+                        end try
+                    end tell
+                    delay 0.25
+                    try
+                        tell application "System Events"
+                            tell process "Google Chrome"
+                                if value of attribute "AXFullScreen" of front window is false then
+                                    set value of attribute "AXFullScreen" of front window to true
+                                end if
+                            end tell
+                        end tell
+                    end try
+                    """
+                    runAppleScriptAsync(script)
+                }
+                return
+            }
+        } else if browser == "safari" {
+            let script: String
+            if useFullscreen {
+                script = """
+                tell application "Safari"
+                    activate
+                    make new document with properties {URL:"\(escapedUrl)"}
+                    delay 0.35
+                    try
+                        set bounds of front window to {0, 0, \(screenW), \(screenH)}
+                    end try
+                end tell
+                delay 0.25
+                try
+                    tell application "System Events"
+                        tell process "Safari"
+                            if value of attribute "AXFullScreen" of front window is false then
+                                set value of attribute "AXFullScreen" of front window to true
+                            end if
+                        end tell
+                    end tell
+                end try
+                """
+            } else {
+                script = """
+                tell application "Safari"
+                    activate
+                    make new document with properties {URL:"\(escapedUrl)"}
+                end tell
+                """
+            }
+            appendLog("[Browser] Opened Safari\(useFullscreen ? " (Full Screen)" : ""): \(urlString)")
+            runAppleScriptAsync(script)
+            return
+        }
+
+        if let url = URL(string: urlString) {
+            NSWorkspace.shared.open(url)
+            appendLog("[Browser] Opened System Default browser: \(urlString)")
+        }
+    }
+
+    private func runAppleScriptAsync(_ source: String) {
+        Task.detached {
+            let proc = Process()
+            proc.executableURL = URL(fileURLWithPath: "/usr/bin/osascript")
+            proc.arguments = ["-e", source]
+            try? proc.run()
+            proc.waitUntilExit()
+        }
+    }
+
     private func openDisplayForMode(_ target: LaunchMode) {
         if target.isElectron {
             let electronBin = config.projectPath + "/node_modules/.bin/electron"
@@ -602,14 +736,11 @@ final class VFXLauncherController: ObservableObject {
         }
 
         if target.id == "dual-rig" {
-            if let u1 = URL(string: "http://localhost:5173/?mode=controller"),
-               let u2 = URL(string: "http://localhost:5173/?mode=stage&clean=true") {
-                NSWorkspace.shared.open(u1)
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) {
-                    NSWorkspace.shared.open(u2)
-                }
-                statusBanner = "🎚️ Opened Detached Master Controller + Clean Stage Rig"
+            openURLInPreferredBrowser("http://localhost:5173/?mode=controller", fullscreenOverride: false)
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) {
+                self.openURLInPreferredBrowser("http://localhost:5173/?mode=stage&clean=true", fullscreenOverride: self.config.launchFullscreen)
             }
+            statusBanner = "🎚️ Opened Detached Master Controller + Clean Stage Rig"
             return
         }
 
@@ -620,13 +751,12 @@ final class VFXLauncherController: ObservableObject {
             appendLog("[OBS] Copied Browser Source URL to clipboard: \(fullUrlString)")
         }
 
-        if let url = URL(string: fullUrlString) {
-            NSWorkspace.shared.open(url)
-            if target.id == "obs" || target.id == "obs-overlay" {
-                statusBanner = "📡 Opened \(target.title) & copied URL to clipboard!"
-            } else {
-                statusBanner = "✅ Active: \(target.shortTitle) (\(fullUrlString))"
-            }
+        openURLInPreferredBrowser(fullUrlString)
+        let browserLabel = config.preferredBrowser == "chrome" ? "Chrome" : (config.preferredBrowser == "safari" ? "Safari" : "Browser")
+        if target.id == "obs" || target.id == "obs-overlay" {
+            statusBanner = "📡 Opened \(target.title) in \(browserLabel) & copied URL!"
+        } else {
+            statusBanner = "✅ Live in \(browserLabel)\(config.launchFullscreen ? " (Full Screen)" : "") — \(target.shortTitle)"
         }
     }
 
@@ -1044,7 +1174,8 @@ struct TimeIsBannerView: View {
 
 struct LauncherRootView: View {
     @ObservedObject var controller = VFXLauncherController.shared
-    @State private var selectedLauncherTab: Int = 0 // 0: Studio Modes, 1: Website & Flight Deck
+    @State private var selectedLauncherTab: Int = 0 // 0: Launch Studio, 1: Website & Flight Deck
+    @State private var showAdvancedModes: Bool = false
 
     private let columns = [
         GridItem(.flexible(), spacing: 14),
@@ -1065,22 +1196,15 @@ struct LauncherRootView: View {
                 TimeIsBannerView()
 
                 if selectedLauncherTab == 0 {
-                    defaultHeroCard
+                    simpleLaunchPanel
                     telemetryBar
-
-                    ScrollView {
-                        LazyVGrid(columns: columns, spacing: 12) {
-                            ForEach(ALL_MODES) { mode in
-                                modeCard(mode)
-                            }
-                        }
-                        .padding(.vertical, 2)
-                    }
+                    advancedModesSection
 
                     if controller.showLogs {
                         logDrawer
                     }
 
+                    Spacer(minLength: 0)
                     footerBar
                 } else {
                     flightDeckView
@@ -1088,7 +1212,7 @@ struct LauncherRootView: View {
             }
             .padding(20)
         }
-        .frame(minWidth: 880, minHeight: 730)
+        .frame(minWidth: 860, minHeight: showAdvancedModes || selectedLauncherTab == 1 ? 720 : 480)
     }
 
     private var headerBar: some View {
@@ -1108,24 +1232,24 @@ struct LauncherRootView: View {
             }
 
             VStack(alignment: .leading, spacing: 2) {
-                Text("DJ VFX STUDIO — MAC STARTUP LAUNCHER")
-                    .font(.system(size: 18, weight: .heavy, design: .rounded))
+                Text("DJ VFX STUDIO")
+                    .font(.system(size: 19, weight: .heavy, design: .rounded))
                     .foregroundColor(.white)
-                Text("Start in any display mode • JkMcLaren Web Flight Deck • Menu Bar integration")
+                Text("One-click launch in Chrome or Safari Full Screen")
                     .font(.system(size: 12, weight: .medium))
                     .foregroundColor(Color.white.opacity(0.65))
             }
 
             Spacer()
 
-            // Tab Selector: ⚡ Studio Modes vs 🌐 Website & Flight Deck
+            // Tab Selector: ⚡ Launch vs 🌐 Website & Flight Deck
             HStack(spacing: 4) {
                 Button(action: {
                     selectedLauncherTab = 0
                 }) {
                     HStack(spacing: 6) {
                         Text("⚡")
-                        Text("Studio Modes")
+                        Text("Launch")
                             .font(.system(size: 12, weight: .bold))
                     }
                     .padding(.horizontal, 12)
@@ -1269,80 +1393,256 @@ struct LauncherRootView: View {
         }
     }
 
-    private var defaultHeroCard: some View {
+    private var simpleLaunchPanel: some View {
         let def = controller.defaultModeObj
-        return HStack(spacing: 16) {
-            VStack(alignment: .leading, spacing: 4) {
-                HStack(spacing: 8) {
-                    Text("★ CURRENT DEFAULT STARTUP MODE")
-                        .font(.system(size: 10, weight: .heavy))
-                        .tracking(0.8)
-                        .foregroundColor(Color(hex: "#00F2FE"))
-                    Text("•")
-                        .foregroundColor(.gray)
-                    Toggle(isOn: Binding(
-                        get: { controller.config.autoLaunchDefaultOnOpen },
-                        set: { controller.toggleAutoLaunch($0) }
-                    )) {
-                        Text("Auto-launch Default when app opens")
-                            .font(.system(size: 11, weight: .medium))
-                            .foregroundColor(Color.white.opacity(0.8))
-                    }
-                    .toggleStyle(.checkbox)
-                }
+        let browserName = controller.config.preferredBrowser == "chrome"
+            ? "Google Chrome"
+            : (controller.config.preferredBrowser == "safari" ? "Safari" : "Default Browser")
 
-                Text("\(def.shortTitle) — \(def.badge)")
-                    .font(.system(size: 16, weight: .bold))
-                    .foregroundColor(.white)
-
-                Text(def.subtitle)
-                    .font(.system(size: 11.5))
-                    .foregroundColor(Color.white.opacity(0.7))
-                    .lineLimit(1)
-            }
-
-            Spacer()
-
+        return VStack(spacing: 14) {
+            // 1. Giant Unmistakable Primary Start Button
             Button(action: {
                 controller.launchMode(controller.config.defaultMode)
             }) {
-                HStack(spacing: 6) {
-                    Text("🚀 Launch Default Mode")
-                        .font(.system(size: 13, weight: .heavy))
+                HStack(spacing: 14) {
+                    Text(controller.isLaunching ? "⏳" : "🚀")
+                        .font(.system(size: 28))
+
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(controller.isLaunching ? "STARTING DJ VFX STUDIO..." : "START DJ VFX STUDIO")
+                            .font(.system(size: 20, weight: .black, design: .rounded))
+                            .foregroundColor(Color(hex: "#040814"))
+                        Text("Starts Decks Bridge + 3D Visuals • Opens \(browserName)\(controller.config.launchFullscreen ? " in Full Screen" : "") (\(def.title))")
+                            .font(.system(size: 12, weight: .semibold))
+                            .foregroundColor(Color(hex: "#061529").opacity(0.85))
+                            .lineLimit(1)
+                    }
+
+                    Spacer()
+
+                    Text("⌘↩")
+                        .font(.system(size: 13, weight: .heavy, design: .monospaced))
+                        .foregroundColor(Color(hex: "#040814").opacity(0.75))
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 6)
+                        .background(Color.black.opacity(0.12))
+                        .clipShape(RoundedRectangle(cornerRadius: 7))
                 }
-                .foregroundColor(Color(hex: "#040814"))
-                .padding(.horizontal, 18)
-                .padding(.vertical, 11)
+                .padding(.horizontal, 22)
+                .padding(.vertical, 18)
                 .background(
                     LinearGradient(
-                        colors: [Color(hex: "#00F2FE"), Color(hex: "#38BDF8")],
+                        colors: [Color(hex: "#00F2FE"), Color(hex: "#00FFCC"), Color(hex: "#38BDF8")],
                         startPoint: .leading,
                         endPoint: .trailing
                     )
                 )
-                .clipShape(RoundedRectangle(cornerRadius: 10))
+                .clipShape(RoundedRectangle(cornerRadius: 14))
+                .shadow(color: Color(hex: "#00F2FE").opacity(0.35), radius: 14, y: 4)
             }
             .buttonStyle(.plain)
             .keyboardShortcut(.return, modifiers: [.command])
+
+            // 2. Simple Browser & Full Screen Selector Row
+            HStack(spacing: 12) {
+                Text("OPEN IN:")
+                    .font(.system(size: 10.5, weight: .heavy, design: .monospaced))
+                    .foregroundColor(Color.white.opacity(0.55))
+
+                browserPill(browser: "chrome", label: "🌐 Google Chrome")
+                browserPill(browser: "safari", label: "🧭 Safari")
+                browserPill(browser: "default", label: "🪟 System Default")
+
+                Spacer()
+
+                Toggle(isOn: Binding(
+                    get: { controller.config.launchFullscreen },
+                    set: { controller.setLaunchFullscreen($0) }
+                )) {
+                    Text("⛶ Launch Full Screen")
+                        .font(.system(size: 12, weight: .bold))
+                        .foregroundColor(controller.config.launchFullscreen ? Color(hex: "#00FFCC") : Color.white.opacity(0.75))
+                }
+                .toggleStyle(.checkbox)
+            }
+            .padding(.horizontal, 14)
+            .padding(.vertical, 10)
+            .background(Color.black.opacity(0.32))
+            .clipShape(RoundedRectangle(cornerRadius: 10))
+            .overlay(
+                RoundedRectangle(cornerRadius: 10)
+                    .stroke(Color.white.opacity(0.09), lineWidth: 1)
+            )
+
+            // 3. Simple 3-Button Utility Row (Only the essential actions)
+            HStack(spacing: 10) {
+                Button(action: {
+                    if !controller.bridgeOnline {
+                        controller.ensureBridgeStarted()
+                    }
+                    controller.triggerBridgeDeckScan()
+                }) {
+                    HStack(spacing: 7) {
+                        Text("🔍")
+                        Text("Scan for Decks")
+                            .font(.system(size: 13, weight: .bold))
+                    }
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 11)
+                    .foregroundColor(Color(hex: "#00F2FE"))
+                    .background(Color(hex: "#00F2FE").opacity(0.14))
+                    .clipShape(RoundedRectangle(cornerRadius: 10))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 10)
+                            .stroke(Color(hex: "#00F2FE").opacity(0.45), lineWidth: 1)
+                    )
+                }
+                .buttonStyle(.plain)
+
+                Button(action: {
+                    controller.copyOBSUrlAndPrepare()
+                }) {
+                    HStack(spacing: 7) {
+                        Text("📡")
+                        Text("Copy OBS URL")
+                            .font(.system(size: 13, weight: .bold))
+                    }
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 11)
+                    .foregroundColor(Color(hex: "#C084FC"))
+                    .background(Color(hex: "#A855F7").opacity(0.15))
+                    .clipShape(RoundedRectangle(cornerRadius: 10))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 10)
+                            .stroke(Color(hex: "#A855F7").opacity(0.45), lineWidth: 1)
+                    )
+                }
+                .buttonStyle(.plain)
+
+                Button(action: {
+                    controller.stopAllServices()
+                }) {
+                    HStack(spacing: 7) {
+                        Text("⏹")
+                        Text("Stop VFX")
+                            .font(.system(size: 13, weight: .bold))
+                    }
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 11)
+                    .foregroundColor(Color(hex: "#FCA5A5"))
+                    .background(Color(hex: "#EF4444").opacity(0.16))
+                    .clipShape(RoundedRectangle(cornerRadius: 10))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 10)
+                            .stroke(Color(hex: "#EF4444").opacity(0.42), lineWidth: 1)
+                    )
+                }
+                .buttonStyle(.plain)
+            }
         }
-        .padding(14)
+        .padding(16)
         .background(
-            RoundedRectangle(cornerRadius: 13)
-                .fill(Color(hex: "#13192E"))
+            RoundedRectangle(cornerRadius: 15)
+                .fill(Color(hex: "#12182C").opacity(0.95))
         )
         .overlay(
-            RoundedRectangle(cornerRadius: 13)
-                .stroke(Color(hex: "#00F2FE").opacity(0.45), lineWidth: 1)
+            RoundedRectangle(cornerRadius: 15)
+                .stroke(Color(hex: "#00F2FE").opacity(0.32), lineWidth: 1)
         )
     }
 
+    private func browserPill(browser: String, label: String) -> some View {
+        let isSelected = controller.config.preferredBrowser == browser
+        return Button(action: {
+            controller.setPreferredBrowser(browser)
+        }) {
+            Text(label)
+                .font(.system(size: 11.5, weight: .bold))
+                .foregroundColor(isSelected ? Color(hex: "#040814") : Color.white.opacity(0.75))
+                .padding(.horizontal, 12)
+                .padding(.vertical, 6)
+                .background(isSelected ? Color(hex: "#00F2FE") : Color.white.opacity(0.07))
+                .clipShape(RoundedRectangle(cornerRadius: 7))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 7)
+                        .stroke(isSelected ? Color(hex: "#00F2FE") : Color.white.opacity(0.14), lineWidth: 1)
+                )
+        }
+        .buttonStyle(.plain)
+    }
+
+    private var advancedModesSection: some View {
+        VStack(spacing: 10) {
+            HStack(spacing: 10) {
+                Button(action: {
+                    withAnimation(.easeInOut(duration: 0.2)) {
+                        showAdvancedModes.toggle()
+                    }
+                }) {
+                    HStack(spacing: 8) {
+                        Text(showAdvancedModes ? "▾" : "▸")
+                            .font(.system(size: 12, weight: .bold))
+                            .foregroundColor(Color(hex: "#00F2FE"))
+                        Text("Advanced & Other Modes (\(ALL_MODES.count) Presets)")
+                            .font(.system(size: 12, weight: .bold))
+                            .foregroundColor(Color.white.opacity(0.85))
+                        Text("• Stage, OBS, Dual-Rig, Electron & Default Mode")
+                            .font(.system(size: 11))
+                            .foregroundColor(Color.white.opacity(0.45))
+                    }
+                }
+                .buttonStyle(.plain)
+
+                Spacer()
+
+                Toggle(isOn: Binding(
+                    get: { controller.config.autoLaunchDefaultOnOpen },
+                    set: { controller.toggleAutoLaunch($0) }
+                )) {
+                    Text("Auto-start on open")
+                        .font(.system(size: 11, weight: .medium))
+                        .foregroundColor(Color.white.opacity(0.65))
+                }
+                .toggleStyle(.checkbox)
+
+                Button(action: {
+                    controller.showLogs.toggle()
+                }) {
+                    Text(controller.showLogs ? "Hide Logs" : "Logs (\(controller.logLines.count))")
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundColor(.white)
+                        .padding(.horizontal, 9)
+                        .padding(.vertical, 4)
+                        .background(Color.white.opacity(0.08))
+                        .clipShape(RoundedRectangle(cornerRadius: 6))
+                }
+                .buttonStyle(.plain)
+            }
+            .padding(.horizontal, 12)
+            .padding(.vertical, 8)
+            .background(RoundedRectangle(cornerRadius: 9).fill(Color.white.opacity(0.04)))
+            .overlay(RoundedRectangle(cornerRadius: 9).stroke(Color.white.opacity(0.08), lineWidth: 1))
+
+            if showAdvancedModes {
+                ScrollView {
+                    LazyVGrid(columns: columns, spacing: 12) {
+                        ForEach(ALL_MODES) { mode in
+                            modeCard(mode)
+                        }
+                    }
+                    .padding(.vertical, 2)
+                }
+            }
+        }
+    }
+
     private var telemetryBar: some View {
-        HStack(spacing: 16) {
+        HStack(spacing: 14) {
             HStack(spacing: 6) {
                 Circle()
                     .fill(controller.viteOnline ? Color(hex: "#22C55E") : Color.gray.opacity(0.5))
                     .frame(width: 8, height: 8)
-                Text("Vite Visualizer (:5173):")
+                Text("Visuals (:5173):")
                     .foregroundColor(Color.white.opacity(0.65))
                 Text(controller.viteOnline ? "ONLINE" : "STOPPED")
                     .fontWeight(.bold)
@@ -1353,7 +1653,7 @@ struct LauncherRootView: View {
                 Circle()
                     .fill(controller.bridgeOnline ? Color(hex: "#22C55E") : Color.gray.opacity(0.5))
                     .frame(width: 8, height: 8)
-                Text("Hardware Bridge (:8080):")
+                Text("Decks Bridge (:8080):")
                     .foregroundColor(Color.white.opacity(0.65))
                 Text(controller.bridgeOnline ? "ONLINE" : "STOPPED")
                     .fontWeight(.bold)
@@ -1369,54 +1669,6 @@ struct LauncherRootView: View {
                 .lineLimit(1)
 
             Spacer()
-
-            Button(action: {
-                controller.showLogs.toggle()
-            }) {
-                Text(controller.showLogs ? "Hide Logs" : "Console Logs (\(controller.logLines.count))")
-                    .font(.system(size: 11, weight: .semibold))
-                    .foregroundColor(.white)
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 5)
-                    .background(Color.white.opacity(0.08))
-                    .clipShape(RoundedRectangle(cornerRadius: 6))
-            }
-            .buttonStyle(.plain)
-
-            Button(action: {
-                if !controller.bridgeOnline {
-                    controller.ensureBridgeStarted()
-                }
-                controller.triggerBridgeDeckScan()
-            }) {
-                HStack(spacing: 4) {
-                    Text("🔍 Scan for Decks")
-                        .font(.system(size: 11, weight: .bold))
-                }
-                .foregroundColor(Color(hex: "#00F2FE"))
-                .padding(.horizontal, 10)
-                .padding(.vertical, 5)
-                .background(Color(hex: "#00F2FE").opacity(0.18))
-                .clipShape(RoundedRectangle(cornerRadius: 6))
-                .overlay(
-                    RoundedRectangle(cornerRadius: 6)
-                        .stroke(Color(hex: "#00F2FE").opacity(0.5), lineWidth: 1)
-                )
-            }
-            .buttonStyle(.plain)
-
-            Button(action: {
-                controller.stopAllServices()
-            }) {
-                Text("⏹ Stop All Services")
-                    .font(.system(size: 11, weight: .bold))
-                    .foregroundColor(Color(hex: "#FCA5A5"))
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 5)
-                    .background(Color(hex: "#EF4444").opacity(0.18))
-                    .clipShape(RoundedRectangle(cornerRadius: 6))
-            }
-            .buttonStyle(.plain)
         }
         .font(.system(size: 12))
         .padding(.horizontal, 14)
@@ -1596,7 +1848,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
 
         let contentView = LauncherRootView(controller: controller)
         let win = NSWindow(
-            contentRect: NSRect(x: 0, y: 0, width: 960, height: 775),
+            contentRect: NSRect(x: 0, y: 0, width: 920, height: 540),
             styleMask: [.titled, .closable, .miniaturizable, .resizable],
             backing: .buffered,
             defer: false

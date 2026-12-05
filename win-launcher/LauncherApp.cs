@@ -34,6 +34,8 @@ namespace DJVFXLauncher
         public bool ShowInMenuBar = true;
         public bool KeepInMenuBarOnClose = true;
         public bool AutoLaunchDefaultOnOpen = false;
+        public string PreferredBrowser = "chrome"; // "chrome", "edge", "default"
+        public bool LaunchFullscreen = true;
         public string ProjectPath = "";
     }
 
@@ -71,9 +73,16 @@ namespace DJVFXLauncher
         private Label lblToNextHour;
         private Label lblSetTimer;
         private Button btnSetTimerToggle;
-        private Label lblDefaultHeroTitle;
+        private Button btnPrimaryLaunch;
         private Label lblDefaultHeroSub;
+        private Button btnBrowserChrome;
+        private Button btnBrowserEdge;
+        private Button btnBrowserDefault;
+        private CheckBox chkFullscreen;
         private CheckBox chkAutoLaunch;
+        private Button btnToggleAdvanced;
+        private Panel advancedModesPanel;
+        private bool showAdvancedModes = false;
         private Label lblStatusVite;
         private Label lblStatusBridge;
         private Label lblStatusBanner;
@@ -226,6 +235,12 @@ namespace DJVFXLauncher
 
                     var autoMatch = Regex.Match(raw, "\"autoLaunchDefaultOnOpen\"\\s*:\\s*(true|false)");
                     if (autoMatch.Success) config.AutoLaunchDefaultOnOpen = autoMatch.Groups[1].Value == "true";
+
+                    var browserMatch = Regex.Match(raw, "\"preferredBrowser\"\\s*:\\s*\"([^\"]+)\"");
+                    if (browserMatch.Success) config.PreferredBrowser = browserMatch.Groups[1].Value;
+
+                    var fsMatch = Regex.Match(raw, "\"launchFullscreen\"\\s*:\\s*(true|false)");
+                    if (fsMatch.Success) config.LaunchFullscreen = fsMatch.Groups[1].Value == "true";
                 }
             }
             catch { }
@@ -240,6 +255,8 @@ namespace DJVFXLauncher
                     "  \"autoLaunchDefaultOnOpen\": " + (config.AutoLaunchDefaultOnOpen ? "true" : "false") + ",\n" +
                     "  \"defaultMode\": \"" + config.DefaultMode + "\",\n" +
                     "  \"keepInMenuBarOnClose\": " + (config.KeepInMenuBarOnClose ? "true" : "false") + ",\n" +
+                    "  \"launchFullscreen\": " + (config.LaunchFullscreen ? "true" : "false") + ",\n" +
+                    "  \"preferredBrowser\": \"" + (config.PreferredBrowser ?? "chrome") + "\",\n" +
                     "  \"projectPath\": \"" + escapedPath + "\",\n" +
                     "  \"showInMenuBar\": " + (config.ShowInMenuBar ? "true" : "false") + ",\n" +
                     "  \"updatedAt\": \"" + DateTime.UtcNow.ToString("o") + "\"\n" +
@@ -271,9 +288,9 @@ namespace DJVFXLauncher
 
         private void BuildUI()
         {
-            Text = "DJ VFX Studio — Windows Startup & Mode Launcher";
-            Size = new Size(960, 825);
-            MinimumSize = new Size(900, 765);
+            Text = "DJ VFX Studio — Windows Launcher";
+            Size = new Size(960, 480);
+            MinimumSize = new Size(900, 470);
             StartPosition = FormStartPosition.CenterScreen;
             BackColor = Color.FromArgb(7, 9, 18);
             ForeColor = Color.White;
@@ -282,14 +299,14 @@ namespace DJVFXLauncher
 
             // Header
             Label lblTitle = new Label {
-                Text = "⚡ DJ VFX STUDIO — WINDOWS STARTUP LAUNCHER",
-                Font = new Font("Segoe UI", 14f, FontStyle.Bold),
+                Text = "⚡ DJ VFX STUDIO",
+                Font = new Font("Segoe UI", 15f, FontStyle.Bold),
                 ForeColor = Color.White,
-                Location = new Point(22, 14),
+                Location = new Point(22, 12),
                 AutoSize = true
             };
             Label lblSub = new Label {
-                Text = "Start in any display or service mode • Set any mode as Default • Manage Windows System Tray",
+                Text = "One-click launch in Chrome or Edge Full Screen • Time.is Atomic Clock",
                 Font = new Font("Segoe UI", 9f, FontStyle.Regular),
                 ForeColor = Color.FromArgb(160, 174, 192),
                 Location = new Point(24, 38),
@@ -448,138 +465,233 @@ namespace DJVFXLauncher
             timeIsPanel.Controls.Add(btnOpenTimeIs);
             Controls.Add(timeIsPanel);
 
-            // Default Mode Hero Panel
+            // Simplified One-Click Primary Launch Panel
             Panel heroPanel = new Panel {
                 Location = new Point(22, 120),
-                Size = new Size(900, 74),
+                Size = new Size(900, 184),
                 BackColor = Color.FromArgb(18, 24, 44),
                 Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right
             };
 
-            Label lblHeroBadge = new Label {
-                Text = "★ CURRENT DEFAULT STARTUP MODE",
-                Font = new Font("Segoe UI", 8f, FontStyle.Bold),
-                ForeColor = Color.FromArgb(0, 242, 254),
-                Location = new Point(14, 10),
-                AutoSize = true
+            btnPrimaryLaunch = new Button {
+                Text = "🚀  START DJ VFX STUDIO",
+                Size = new Size(868, 56),
+                Location = new Point(16, 14),
+                BackColor = Color.FromArgb(0, 242, 254),
+                ForeColor = Color.FromArgb(5, 8, 18),
+                FlatStyle = FlatStyle.Flat,
+                Font = new Font("Segoe UI", 14f, FontStyle.Bold),
+                Cursor = Cursors.Hand,
+                Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right
             };
-
-            chkAutoLaunch = new CheckBox {
-                Text = "Auto-launch Default when app opens",
-                Font = new Font("Segoe UI", 8.5f),
-                ForeColor = Color.FromArgb(200, 210, 225),
-                Location = new Point(250, 8),
-                AutoSize = true,
-                Checked = config.AutoLaunchDefaultOnOpen
-            };
-            chkAutoLaunch.CheckedChanged += (s, e) => {
-                config.AutoLaunchDefaultOnOpen = chkAutoLaunch.Checked;
-                SaveConfig();
-            };
-
-            lblDefaultHeroTitle = new Label {
-                Font = new Font("Segoe UI", 12f, FontStyle.Bold),
-                ForeColor = Color.White,
-                Location = new Point(14, 28),
-                AutoSize = true
-            };
+            btnPrimaryLaunch.FlatAppearance.BorderSize = 0;
+            btnPrimaryLaunch.Click += (s, e) => LaunchModeById(config.DefaultMode);
 
             lblDefaultHeroSub = new Label {
                 Font = new Font("Segoe UI", 8.5f),
-                ForeColor = Color.FromArgb(160, 174, 192),
-                Location = new Point(14, 50),
+                ForeColor = Color.FromArgb(165, 185, 210),
+                Location = new Point(18, 74),
+                Size = new Size(860, 18)
+            };
+
+            // Browser & Full Screen Strip
+            Label lblOpenIn = new Label {
+                Text = "OPEN IN:",
+                Font = new Font("Consolas", 8.5f, FontStyle.Bold),
+                ForeColor = Color.FromArgb(148, 163, 184),
+                Location = new Point(18, 102),
                 AutoSize = true
             };
 
+            btnBrowserChrome = new Button {
+                Text = "🌐 Google Chrome",
+                Size = new Size(138, 28),
+                Location = new Point(90, 96),
+                FlatStyle = FlatStyle.Flat,
+                Font = new Font("Segoe UI", 8.5f, FontStyle.Bold),
+                Cursor = Cursors.Hand
+            };
+            btnBrowserChrome.Click += (s, e) => SetPreferredBrowser("chrome");
+
+            btnBrowserEdge = new Button {
+                Text = "🔷 Microsoft Edge",
+                Size = new Size(138, 28),
+                Location = new Point(236, 96),
+                FlatStyle = FlatStyle.Flat,
+                Font = new Font("Segoe UI", 8.5f, FontStyle.Bold),
+                Cursor = Cursors.Hand
+            };
+            btnBrowserEdge.Click += (s, e) => SetPreferredBrowser("edge");
+
+            btnBrowserDefault = new Button {
+                Text = "🪟 System Default",
+                Size = new Size(134, 28),
+                Location = new Point(382, 96),
+                FlatStyle = FlatStyle.Flat,
+                Font = new Font("Segoe UI", 8.5f, FontStyle.Bold),
+                Cursor = Cursors.Hand
+            };
+            btnBrowserDefault.Click += (s, e) => SetPreferredBrowser("default");
+
+            chkFullscreen = new CheckBox {
+                Text = "⛶ Launch Full Screen",
+                Font = new Font("Segoe UI", 9.5f, FontStyle.Bold),
+                ForeColor = Color.FromArgb(0, 255, 204),
+                Location = new Point(718, 100),
+                AutoSize = true,
+                Checked = config.LaunchFullscreen,
+                Anchor = AnchorStyles.Top | AnchorStyles.Right
+            };
+            chkFullscreen.CheckedChanged += (s, e) => {
+                config.LaunchFullscreen = chkFullscreen.Checked;
+                SaveConfig();
+                RefreshUIState();
+            };
+
+            // Essential 4-Action Row
+            Button btnScanDecks = new Button {
+                Text = "🔍 Scan for Decks",
+                Size = new Size(208, 36),
+                Location = new Point(16, 136),
+                BackColor = Color.FromArgb(14, 40, 56),
+                ForeColor = Color.FromArgb(0, 242, 254),
+                FlatStyle = FlatStyle.Flat,
+                Font = new Font("Segoe UI", 9.5f, FontStyle.Bold),
+                Cursor = Cursors.Hand
+            };
+            btnScanDecks.FlatAppearance.BorderColor = Color.FromArgb(0, 242, 254);
+            btnScanDecks.Click += (s, e) => TriggerBridgeDeckScan();
+
+            Button btnCopyObs = new Button {
+                Text = "📡 Copy OBS URL",
+                Size = new Size(208, 36),
+                Location = new Point(236, 136),
+                BackColor = Color.FromArgb(38, 22, 58),
+                ForeColor = Color.FromArgb(192, 132, 252),
+                FlatStyle = FlatStyle.Flat,
+                Font = new Font("Segoe UI", 9.5f, FontStyle.Bold),
+                Cursor = Cursors.Hand
+            };
+            btnCopyObs.FlatAppearance.BorderColor = Color.FromArgb(168, 85, 247);
+            btnCopyObs.Click += (s, e) => CopyObsUrlAndPrepare();
+
             Button btnFlightDeck = new Button {
                 Text = "🌐 Flight Deck",
-                Size = new Size(130, 42),
-                Location = new Point(550, 16),
-                BackColor = Color.FromArgb(16, 26, 46),
+                Size = new Size(208, 36),
+                Location = new Point(456, 136),
+                BackColor = Color.FromArgb(16, 36, 46),
                 ForeColor = Color.FromArgb(0, 255, 204),
                 FlatStyle = FlatStyle.Flat,
                 Font = new Font("Segoe UI", 9.5f, FontStyle.Bold),
-                Cursor = Cursors.Hand,
-                Anchor = AnchorStyles.Top | AnchorStyles.Right
+                Cursor = Cursors.Hand
             };
             btnFlightDeck.FlatAppearance.BorderColor = Color.FromArgb(0, 255, 204);
             btnFlightDeck.Click += (s, e) => {
                 EnsureViteStarted();
-                try { Process.Start(new ProcessStartInfo("http://localhost:5173/flight-deck.html") { UseShellExecute = true }); } catch { }
+                OpenUrlInPreferredBrowser("http://localhost:5173/flight-deck.html", false);
             };
 
-            Button btnLaunchDefault = new Button {
-                Text = "🚀 Launch Default",
-                Size = new Size(185, 42),
-                Location = new Point(695, 16),
-                BackColor = Color.FromArgb(0, 242, 254),
-                ForeColor = Color.FromArgb(5, 8, 18),
+            Button btnStopAll = new Button {
+                Text = "⏹ Stop VFX",
+                Size = new Size(208, 36),
+                Location = new Point(676, 136),
+                BackColor = Color.FromArgb(62, 18, 26),
+                ForeColor = Color.FromArgb(252, 165, 165),
                 FlatStyle = FlatStyle.Flat,
-                Font = new Font("Segoe UI", 10f, FontStyle.Bold),
-                Cursor = Cursors.Hand,
-                Anchor = AnchorStyles.Top | AnchorStyles.Right
+                Font = new Font("Segoe UI", 9.5f, FontStyle.Bold),
+                Cursor = Cursors.Hand
             };
-            btnLaunchDefault.FlatAppearance.BorderSize = 0;
-            btnLaunchDefault.Click += (s, e) => LaunchModeById(config.DefaultMode);
+            btnStopAll.FlatAppearance.BorderColor = Color.FromArgb(239, 68, 68);
+            btnStopAll.Click += (s, e) => StopAllServices();
 
-            heroPanel.Controls.Add(lblHeroBadge);
-            heroPanel.Controls.Add(chkAutoLaunch);
-            heroPanel.Controls.Add(lblDefaultHeroTitle);
+            heroPanel.Controls.Add(btnPrimaryLaunch);
             heroPanel.Controls.Add(lblDefaultHeroSub);
+            heroPanel.Controls.Add(lblOpenIn);
+            heroPanel.Controls.Add(btnBrowserChrome);
+            heroPanel.Controls.Add(btnBrowserEdge);
+            heroPanel.Controls.Add(btnBrowserDefault);
+            heroPanel.Controls.Add(chkFullscreen);
+            heroPanel.Controls.Add(btnScanDecks);
+            heroPanel.Controls.Add(btnCopyObs);
             heroPanel.Controls.Add(btnFlightDeck);
-            heroPanel.Controls.Add(btnLaunchDefault);
+            heroPanel.Controls.Add(btnStopAll);
             Controls.Add(heroPanel);
 
-            // Telemetry Strip
+            // Compact Status Strip
             Panel statusStrip = new Panel {
-                Location = new Point(22, 202),
-                Size = new Size(900, 36),
+                Location = new Point(22, 312),
+                Size = new Size(900, 34),
                 BackColor = Color.FromArgb(12, 15, 28),
                 Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right
             };
 
             lblStatusVite = new Label {
-                Text = "● Vite Visualizer (:5173): STOPPED",
+                Text = "● Visuals (:5173): STOPPED",
                 Font = new Font("Segoe UI", 9f, FontStyle.Bold),
-                Location = new Point(12, 9),
+                Location = new Point(12, 8),
                 AutoSize = true
             };
             lblStatusBridge = new Label {
-                Text = "● Hardware Bridge (:8080): STOPPED",
+                Text = "● Decks Bridge (:8080): STOPPED",
                 Font = new Font("Segoe UI", 9f, FontStyle.Bold),
-                Location = new Point(240, 9),
+                Location = new Point(225, 8),
                 AutoSize = true
             };
             lblStatusBanner = new Label {
-                Text = "Ready — Select a mode below",
+                Text = "Ready — Click START DJ VFX STUDIO above",
                 Font = new Font("Segoe UI", 9f),
                 ForeColor = Color.FromArgb(0, 242, 254),
-                Location = new Point(475, 9),
-                Size = new Size(285, 20)
+                Location = new Point(455, 8),
+                Size = new Size(430, 20)
             };
-
-            Button btnStopAll = new Button {
-                Text = "⏹ Stop All Services",
-                Size = new Size(125, 26),
-                Location = new Point(765, 5),
-                BackColor = Color.FromArgb(70, 20, 28),
-                ForeColor = Color.FromArgb(252, 165, 165),
-                FlatStyle = FlatStyle.Flat,
-                Font = new Font("Segoe UI", 8.5f, FontStyle.Bold),
-                Cursor = Cursors.Hand,
-                Anchor = AnchorStyles.Top | AnchorStyles.Right
-            };
-            btnStopAll.FlatAppearance.BorderSize = 0;
-            btnStopAll.Click += (s, e) => StopAllServices();
 
             statusStrip.Controls.Add(lblStatusVite);
             statusStrip.Controls.Add(lblStatusBridge);
             statusStrip.Controls.Add(lblStatusBanner);
-            statusStrip.Controls.Add(btnStopAll);
             Controls.Add(statusStrip);
 
+            // Collapsible Advanced Modes Toggle Row
+            btnToggleAdvanced = new Button {
+                Text = "▸ Advanced & Other Modes (8 Presets, Default Mode & Logs)",
+                Location = new Point(22, 354),
+                Size = new Size(690, 30),
+                TextAlign = ContentAlignment.MiddleLeft,
+                BackColor = Color.FromArgb(14, 18, 32),
+                ForeColor = Color.FromArgb(200, 212, 228),
+                FlatStyle = FlatStyle.Flat,
+                Font = new Font("Segoe UI", 9f, FontStyle.Bold),
+                Cursor = Cursors.Hand,
+                Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right
+            };
+            btnToggleAdvanced.FlatAppearance.BorderColor = Color.FromArgb(38, 46, 70);
+            btnToggleAdvanced.Click += (s, e) => ToggleAdvancedModes();
+            Controls.Add(btnToggleAdvanced);
+
+            chkAutoLaunch = new CheckBox {
+                Text = "Auto-start on open",
+                Font = new Font("Segoe UI", 8.5f),
+                ForeColor = Color.FromArgb(180, 192, 210),
+                Location = new Point(730, 360),
+                AutoSize = true,
+                Checked = config.AutoLaunchDefaultOnOpen,
+                Anchor = AnchorStyles.Top | AnchorStyles.Right
+            };
+            chkAutoLaunch.CheckedChanged += (s, e) => {
+                config.AutoLaunchDefaultOnOpen = chkAutoLaunch.Checked;
+                SaveConfig();
+            };
+            Controls.Add(chkAutoLaunch);
+
+            // Collapsible Advanced Panel (Hidden by Default for Clean Simple Startup!)
+            advancedModesPanel = new Panel {
+                Location = new Point(22, 392),
+                Size = new Size(900, 496),
+                BackColor = Color.Transparent,
+                Visible = false,
+                Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right
+            };
+
             // 2-Column Grid of Mode Cards (8 cards: 4 rows x 2 cols)
-            int startY = 246;
             int cardW = 442;
             int cardH = 102;
             int gapX = 16;
@@ -590,8 +702,8 @@ namespace DJVFXLauncher
                 var mode = modes[i];
                 int col = i % 2;
                 int row = i / 2;
-                int x = 22 + col * (cardW + gapX);
-                int y = startY + row * (cardH + gapY);
+                int x = col * (cardW + gapX);
+                int y = row * (cardH + gapY);
 
                 Panel card = new Panel {
                     Location = new Point(x, y),
@@ -654,10 +766,10 @@ namespace DJVFXLauncher
                 card.Controls.Add(btnLaunch);
 
                 modeCards[mode.Id] = card;
-                Controls.Add(card);
+                advancedModesPanel.Controls.Add(card);
             }
 
-            // Console Log Output & Footer
+            // Console Log Output inside Advanced Panel
             txtLogs = new TextBox {
                 Multiline = true,
                 ReadOnly = true,
@@ -666,17 +778,18 @@ namespace DJVFXLauncher
                 ForeColor = Color.FromArgb(165, 243, 252),
                 Font = new Font("Consolas", 8.5f),
                 BorderStyle = BorderStyle.FixedSingle,
-                Location = new Point(22, 698),
-                Size = new Size(900, 44),
-                Anchor = AnchorStyles.Bottom | AnchorStyles.Left | AnchorStyles.Right
+                Location = new Point(0, 446),
+                Size = new Size(900, 46),
+                Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right
             };
-            Controls.Add(txtLogs);
+            advancedModesPanel.Controls.Add(txtLogs);
+            Controls.Add(advancedModesPanel);
 
             chkKeepInTray = new CheckBox {
                 Text = "Keep running in Windows System Tray when launcher window is closed",
                 Font = new Font("Segoe UI", 8.5f),
                 ForeColor = Color.FromArgb(165, 178, 198),
-                Location = new Point(22, 748),
+                Location = new Point(22, 404),
                 AutoSize = true,
                 Checked = config.KeepInMenuBarOnClose,
                 Anchor = AnchorStyles.Bottom | AnchorStyles.Left
@@ -686,6 +799,76 @@ namespace DJVFXLauncher
                 SaveConfig();
             };
             Controls.Add(chkKeepInTray);
+        }
+
+        private void ToggleAdvancedModes()
+        {
+            showAdvancedModes = !showAdvancedModes;
+            advancedModesPanel.Visible = showAdvancedModes;
+            btnToggleAdvanced.Text = showAdvancedModes
+                ? "▾ Hide Advanced & Other Modes (8 Presets)"
+                : "▸ Advanced & Other Modes (8 Presets, Default Mode & Logs)";
+            Size = new Size(Width, showAdvancedModes ? 965 : 480);
+        }
+
+        private void SetPreferredBrowser(string browser)
+        {
+            config.PreferredBrowser = browser;
+            SaveConfig();
+            RefreshUIState();
+        }
+
+        private void CopyObsUrlAndPrepare()
+        {
+            EnsureBridgeStarted();
+            EnsureViteStarted();
+            string obsUrl = "http://localhost:5173/?mode=obs";
+            try { Clipboard.SetText(obsUrl); } catch { }
+            AppendLog("[OBS] Copied OBS Browser Source URL: " + obsUrl);
+            lblStatusBanner.Text = "📡 Copied OBS URL & started services!";
+        }
+
+        private void TriggerBridgeDeckScan()
+        {
+            if (!bridgeOnline) EnsureBridgeStarted();
+            lblStatusBanner.Text = "🔍 Scanning network for DJ decks...";
+            AppendLog("[Scanner] Scanning local network for Denon/Pioneer decks...");
+            ThreadPool.QueueUserWorkItem(delegate {
+                for (int i = 0; i < 20; i++)
+                {
+                    if (IsPortOpen(8080)) break;
+                    Thread.Sleep(200);
+                }
+                string msg = "⚠️ Scan failed: bridge offline (:8080)";
+                try
+                {
+                    using (WebClient wc = new WebClient())
+                    {
+                        string resp = wc.DownloadString("http://127.0.0.1:8080/api/bridge/scan");
+                        if (resp.Contains("\"foundHardware\":true") || resp.Contains("\"hardwareConnected\":true"))
+                        {
+                            msg = "✅ DJ Hardware Detected! Bridge locked onto decks.";
+                        }
+                        else
+                        {
+                            msg = "⚠️ No decks responded yet. Check LAN/Wi-Fi connection.";
+                        }
+                    }
+                }
+                catch { }
+                try
+                {
+                    if (!IsDisposed && IsHandleCreated)
+                    {
+                        BeginInvoke((Action)(() => {
+                            CheckPorts();
+                            lblStatusBanner.Text = msg;
+                            AppendLog("[Scanner] " + msg);
+                        }));
+                    }
+                }
+                catch { }
+            });
         }
 
         private void InitTray()
@@ -774,11 +957,39 @@ namespace DJVFXLauncher
             trayMenu.Items.Add(quitItem);
         }
 
+        private void StyleBrowserButton(Button btn, bool selected)
+        {
+            if (btn == null) return;
+            if (selected)
+            {
+                btn.BackColor = Color.FromArgb(0, 242, 254);
+                btn.ForeColor = Color.FromArgb(5, 8, 18);
+                btn.FlatAppearance.BorderColor = Color.FromArgb(0, 242, 254);
+            }
+            else
+            {
+                btn.BackColor = Color.FromArgb(24, 30, 50);
+                btn.ForeColor = Color.FromArgb(200, 212, 228);
+                btn.FlatAppearance.BorderColor = Color.FromArgb(50, 62, 88);
+            }
+        }
+
         private void RefreshUIState()
         {
             var def = GetMode(config.DefaultMode);
-            lblDefaultHeroTitle.Text = def.ShortTitle + " — " + def.Badge;
-            lblDefaultHeroSub.Text = def.Subtitle;
+            string bName = config.PreferredBrowser == "chrome"
+                ? "Google Chrome"
+                : (config.PreferredBrowser == "edge" ? "Microsoft Edge" : "System Default Browser");
+            lblDefaultHeroSub.Text = string.Format(
+                "Starts Decks Bridge + 3D Visuals • Opens {0}{1} ({2})",
+                bName,
+                config.LaunchFullscreen ? " in Full Screen" : "",
+                def.Title
+            );
+
+            StyleBrowserButton(btnBrowserChrome, config.PreferredBrowser == "chrome");
+            StyleBrowserButton(btnBrowserEdge, config.PreferredBrowser == "edge");
+            StyleBrowserButton(btnBrowserDefault, config.PreferredBrowser == "default");
 
             if (config.ShowInMenuBar)
             {
@@ -875,10 +1086,10 @@ namespace DJVFXLauncher
             viteOnline = v;
             bridgeOnline = b;
 
-            lblStatusVite.Text = "● Vite Visualizer (:5173): " + (v ? "ONLINE" : "STOPPED");
+            lblStatusVite.Text = "● Visuals (:5173): " + (v ? "ONLINE" : "STOPPED");
             lblStatusVite.ForeColor = v ? Color.FromArgb(74, 222, 128) : Color.FromArgb(148, 163, 184);
 
-            lblStatusBridge.Text = "● Hardware Bridge (:8080): " + (b ? "ONLINE" : "STOPPED");
+            lblStatusBridge.Text = "● Decks Bridge (:8080): " + (b ? "ONLINE" : "STOPPED");
             lblStatusBridge.ForeColor = b ? Color.FromArgb(74, 222, 128) : Color.FromArgb(148, 163, 184);
 
             if (changed) RebuildTrayMenu();
@@ -925,14 +1136,26 @@ namespace DJVFXLauncher
             if (target.NeedsBridge) EnsureBridgeStarted(); else StopBridgeOnly();
             if (target.NeedsVite) EnsureViteStarted(); else StopViteOnly();
 
-            Timer delayTimer = new Timer { Interval = target.NeedsVite ? 900 : 200 };
-            delayTimer.Tick += (s, e) => {
-                delayTimer.Stop();
-                delayTimer.Dispose();
-                CheckPorts();
-                OpenDisplayForMode(target);
-            };
-            delayTimer.Start();
+            ThreadPool.QueueUserWorkItem(delegate {
+                for (int i = 0; i < 30; i++)
+                {
+                    bool vReady = !target.NeedsVite || IsPortOpen(5173);
+                    bool bReady = !target.NeedsBridge || IsPortOpen(8080);
+                    if (vReady && bReady) break;
+                    Thread.Sleep(200);
+                }
+                try
+                {
+                    if (!IsDisposed && IsHandleCreated)
+                    {
+                        BeginInvoke((Action)(() => {
+                            CheckPorts();
+                            OpenDisplayForMode(target);
+                        }));
+                    }
+                }
+                catch { }
+            });
         }
 
         private void EnsureBridgeStarted()
@@ -975,6 +1198,63 @@ namespace DJVFXLauncher
             }
         }
 
+        private static string FindWindowsBrowserExe(string browserId)
+        {
+            List<string> candidates = new List<string>();
+            string progFiles = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles);
+            string progFilesX86 = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86);
+            string localAppData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+
+            if (browserId == "chrome")
+            {
+                candidates.Add(Path.Combine(progFiles, "Google", "Chrome", "Application", "chrome.exe"));
+                candidates.Add(Path.Combine(progFilesX86, "Google", "Chrome", "Application", "chrome.exe"));
+                candidates.Add(Path.Combine(localAppData, "Google", "Chrome", "Application", "chrome.exe"));
+            }
+            else if (browserId == "edge")
+            {
+                candidates.Add(Path.Combine(progFilesX86, "Microsoft", "Edge", "Application", "msedge.exe"));
+                candidates.Add(Path.Combine(progFiles, "Microsoft", "Edge", "Application", "msedge.exe"));
+            }
+
+            for (int i = 0; i < candidates.Count; i++)
+            {
+                if (File.Exists(candidates[i])) return candidates[i];
+            }
+            return null;
+        }
+
+        private void OpenUrlInPreferredBrowser(string url, bool? fullscreenOverride)
+        {
+            bool useFs = fullscreenOverride.HasValue ? fullscreenOverride.Value : config.LaunchFullscreen;
+            string browser = config.PreferredBrowser ?? "chrome";
+
+            if (browser == "chrome" || browser == "edge")
+            {
+                string exe = FindWindowsBrowserExe(browser);
+                if (exe != null)
+                {
+                    string args = useFs
+                        ? string.Format("--new-window --start-fullscreen \"{0}\"", url)
+                        : string.Format("--new-window \"{0}\"", url);
+                    try
+                    {
+                        Process.Start(new ProcessStartInfo(exe, args) { UseShellExecute = false });
+                        AppendLog("[Browser] Opened " + browser + (useFs ? " (Full Screen)" : "") + ": " + url);
+                        return;
+                    }
+                    catch { }
+                }
+            }
+
+            try
+            {
+                Process.Start(new ProcessStartInfo(url) { UseShellExecute = true });
+                AppendLog("[Browser] Opened System Default browser: " + url);
+            }
+            catch { }
+        }
+
         private void OpenDisplayForMode(LaunchMode target)
         {
             if (target.IsElectron)
@@ -1006,8 +1286,8 @@ namespace DJVFXLauncher
 
             if (target.Id == "dual-rig")
             {
-                Process.Start(new ProcessStartInfo("http://localhost:5173/?mode=controller") { UseShellExecute = true });
-                Process.Start(new ProcessStartInfo("http://localhost:5173/?mode=stage&clean=true") { UseShellExecute = true });
+                OpenUrlInPreferredBrowser("http://localhost:5173/?mode=controller", false);
+                OpenUrlInPreferredBrowser("http://localhost:5173/?mode=stage&clean=true", config.LaunchFullscreen);
                 lblStatusBanner.Text = "🎚️ Opened Detached Controller + Clean Stage Rig";
                 return;
             }
@@ -1018,8 +1298,8 @@ namespace DJVFXLauncher
                 try { Clipboard.SetText(url); } catch { }
                 AppendLog("[OBS] Copied Browser Source URL to clipboard: " + url);
             }
-            Process.Start(new ProcessStartInfo(url) { UseShellExecute = true });
-            lblStatusBanner.Text = "✅ Active: " + target.ShortTitle;
+            OpenUrlInPreferredBrowser(url, null);
+            lblStatusBanner.Text = "✅ Live" + (config.LaunchFullscreen ? " (Full Screen)" : "") + ": " + target.ShortTitle;
         }
 
         private void StopViteOnly()
