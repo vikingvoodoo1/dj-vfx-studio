@@ -5198,7 +5198,8 @@ async function init() {
                     }
                     if (videoActivePreviewVid) {
                         if (effectivePoster) videoActivePreviewVid.poster = effectivePoster;
-                        if (!videoActivePreviewVid.src || videoActivePreviewVid.src !== activeVid.url) {
+                        if (videoActivePreviewVid.dataset.rawSrc !== activeVid.url) {
+                            videoActivePreviewVid.dataset.rawSrc = activeVid.url;
                             videoActivePreviewVid.src = activeVid.url;
                         }
                         videoActivePreviewVid.muted = true;
@@ -5580,7 +5581,8 @@ async function init() {
                 if (effectivePoster) {
                     videoActivePreviewVid.poster = effectivePoster;
                 }
-                if (videoActivePreviewVid.src !== targetVid.url) {
+                if (videoActivePreviewVid.dataset.rawSrc !== targetVid.url) {
+                    videoActivePreviewVid.dataset.rawSrc = targetVid.url;
                     videoActivePreviewVid.src = targetVid.url;
                 }
                 videoActivePreviewVid.muted = true;
@@ -10478,24 +10480,31 @@ async function init() {
                 updateConsoleHealthMiniStrip();
             }
         }
-        if (cdjMeterContainer) cdjMeterContainer.style.display = 'block';
-        if (cdj3000View) cdj3000View.style.display = 'block';
-        const audioMeterView = document.getElementById('audio-meter-view');
-        if (audioMeterView) audioMeterView.style.display = 'none';
-        if (phraseSyncSource) {
-            phraseSyncSource.style.display = 'inline-block';
-            phraseSyncSource.textContent = `SOURCE: ${lastHardwareSource} (LIVE HARDWARE)`;
-            phraseSyncSource.style.color = '#00ffcc';
-            phraseSyncSource.style.borderColor = 'rgba(0, 255, 204, 0.45)';
+        if (cdjMeterContainer && cdjMeterContainer.style.display !== 'block') cdjMeterContainer.style.display = 'block';
+        if (cdj3000View && cdj3000View.style.display !== 'block') cdj3000View.style.display = 'block';
+        if (!window._cachedAudioMeterView) window._cachedAudioMeterView = document.getElementById('audio-meter-view');
+        if (window._cachedAudioMeterView && window._cachedAudioMeterView.style.display !== 'none') {
+            window._cachedAudioMeterView.style.display = 'none';
         }
-        // Only update audio device badge if user explicitly selected deck-live as audio source
+        if (phraseSyncSource) {
+            const nextPhraseText = `SOURCE: ${lastHardwareSource} (LIVE HARDWARE)`;
+            if (phraseSyncSource._lastHwText !== nextPhraseText) {
+                phraseSyncSource._lastHwText = nextPhraseText;
+                phraseSyncSource.style.display = 'inline-block';
+                phraseSyncSource.textContent = nextPhraseText;
+                phraseSyncSource.style.color = '#00ffcc';
+                phraseSyncSource.style.borderColor = 'rgba(0, 255, 204, 0.45)';
+            }
+        }
+        // Only update audio device badge if user explicitly selected deck-live as audio source (diffed to prevent 60Hz innerHTML thrash)
         if (currentSelectedDeviceId === 'deck-live') {
-            if (audioDeviceBadge) {
+            if (audioDeviceBadge && audioDeviceBadge.textContent !== 'DECK LIVE') {
                 audioDeviceBadge.textContent = 'DECK LIVE';
                 audioDeviceBadge.style.color = '#00ff88';
                 audioDeviceBadge.style.borderColor = '#00ff88';
             }
-            if (audioStatus && !audioStatus.dataset.screenLink) {
+            if (audioStatus && !audioStatus.dataset.screenLink && audioStatus._lastDeckSrc !== source) {
+                audioStatus._lastDeckSrc = source;
                 audioStatus.innerHTML = `<span style="color:#00ff88">● DECK LIVE (${source})</span>`;
             }
         }
@@ -10953,28 +10962,39 @@ async function init() {
         onDecksOffline: handleDecksOffline,
         onBPM: (bpm, deck, packet = {}) => {
             if (bpm && bpm > 40 && bpm < 300) {
+                const nowBpm = performance.now();
+                const bpmNum = Number(bpm);
+                const bpmFixed = bpmNum.toFixed(1);
                 markPlaybackActivity();
                 if (packet.isHardware) {
                     isHardwareConnected = true;
                     notifyHardwareDeckPacket(packet.ecosystem ? packet.ecosystem.toUpperCase() : 'PRO DJ LINK');
                 }
-                bpmVal.textContent = Number(bpm).toFixed(1);
-                bpmVal.style.opacity = '1.0';
-                vfx.setBPM(bpm);
-                if (vfx.setDeckData) vfx.setDeckData({ deck: deck || 1, bpm: Number(bpm) });
-                broadcastSync({ type: 'set_bpm', bpm });
+                if (bpmVal && bpmVal.textContent !== bpmFixed) {
+                    bpmVal.textContent = bpmFixed;
+                    bpmVal.style.opacity = '1.0';
+                }
+                vfx.setBPM(bpmNum);
+                if (vfx.setDeckData) vfx.setDeckData({ deck: deck || 1, bpm: bpmNum });
 
-                const dIdx = (parseInt(deck, 10) || 1) - 1;
-                if (deckCards[dIdx] && deckCards[dIdx].bpm) {
-                    deckCards[dIdx].bpm.textContent = Number(bpm).toFixed(1);
+                const bpmChanged = !window._lastSyncedBpm || Math.abs(bpmNum - window._lastSyncedBpm) >= 0.05;
+                if (bpmChanged || !window._lastBpmBroadcastTime || (nowBpm - window._lastBpmBroadcastTime >= 1000)) {
+                    window._lastSyncedBpm = bpmNum;
+                    window._lastBpmBroadcastTime = nowBpm;
+                    broadcastSync({ type: 'set_bpm', bpm: bpmNum });
+
+                    if (typeof sceneTriggersService?.evaluateBpm === 'function') {
+                        sceneTriggersService.evaluateBpm(bpmNum, (vfx && typeof vfx.getCurrentFX === 'function') ? vfx.getCurrentFX() : 0, {
+                            selectFX,
+                            playVideoItem: window.playVideoByBankAndIndex,
+                            showToast
+                        });
+                    }
                 }
 
-                if (typeof sceneTriggersService?.evaluateBpm === 'function') {
-                    sceneTriggersService.evaluateBpm(bpm, (vfx && typeof vfx.getCurrentFX === 'function') ? vfx.getCurrentFX() : 0, {
-                        selectFX,
-                        playVideoItem: window.playVideoByBankAndIndex,
-                        showToast
-                    });
+                const dIdx = (parseInt(deck, 10) || 1) - 1;
+                if (deckCards[dIdx] && deckCards[dIdx].bpm && deckCards[dIdx].bpm.textContent !== bpmFixed) {
+                    deckCards[dIdx].bpm.textContent = bpmFixed;
                 }
             }
         },
@@ -12111,23 +12131,24 @@ async function init() {
         }
 
         if (!data) {
-            data = {
-                bass: 0,
-                smoothedBass: 0,
-                bassImpact: 0,
-                transientImpulse: 0,
-                mid: 0,
-                smoothedMid: 0,
-                treble: 0,
-                smoothedTreble: 0,
-                overall: 0,
-                isOnset: false,
-                dataArray: new Uint8Array(128)
-            };
+            if (!window._emptyAudioFallback) {
+                window._emptyAudioFallback = {
+                    bass: 0, smoothedBass: 0, bassImpact: 0, transientImpulse: 0,
+                    mid: 0, smoothedMid: 0, treble: 0, smoothedTreble: 0,
+                    overall: 0, isOnset: false, dataArray: new Uint8Array(128)
+                };
+            }
+            data = window._emptyAudioFallback;
         }
 
-        // Render Real-Time Multi-Band Particle Spectrum EQ across all frequency bands
-        if (!isCleanDisplay && particleEqCanvas && particleEqCtx) {
+        const isHudVisible = !isCleanDisplay && (!hud || (!hud.classList.contains('hidden') && !hud.classList.contains('collapsed') && hud.style.display !== 'none'));
+        const shouldDrawHudMeters = isHudVisible && (!window._lastHudMeterDrawTime || (now - window._lastHudMeterDrawTime >= 33));
+        if (shouldDrawHudMeters) {
+            window._lastHudMeterDrawTime = now;
+        }
+
+        // Render Real-Time Multi-Band Particle Spectrum EQ at 30 FPS only when HUD is visible
+        if (shouldDrawHudMeters && particleEqCanvas && particleEqCtx && particleEqCanvas.offsetParent !== null) {
             renderParticleSpectrumEQ(particleEqCtx, particleEqCanvas.width, particleEqCanvas.height, data);
         }
 
@@ -12167,8 +12188,8 @@ async function init() {
             }
         }
 
-        // High-Precision Line-In VU & Loudness Meter Updates
-        if (!isCleanDisplay && vuPeakFill) {
+        // High-Precision Line-In VU & Loudness Meter Updates (30 FPS, only when HUD visible)
+        if (shouldDrawHudMeters && vuPeakFill) {
             if (data.vuPercent !== undefined) {
                 vuPeakFill.style.width = `${data.vuPercent}%`;
             }
@@ -12241,17 +12262,21 @@ async function init() {
             }
         }
 
-        if (eqMonitorSourceBadge && data) {
-            if (data.sourceType === 'audio_interface') {
-                eqMonitorSourceBadge.textContent = 'LIVE AUDIO FFT';
-                eqMonitorSourceBadge.style.color = '#00ffcc';
-                eqMonitorSourceBadge.style.borderColor = 'rgba(0,255,204,0.45)';
-                eqMonitorSourceBadge.style.background = 'rgba(0,255,204,0.12)';
-            } else {
-                eqMonitorSourceBadge.textContent = 'DECK METRICS';
-                eqMonitorSourceBadge.style.color = '#ffaa00';
-                eqMonitorSourceBadge.style.borderColor = 'rgba(255,170,0,0.45)';
-                eqMonitorSourceBadge.style.background = 'rgba(255,170,0,0.12)';
+        if (isHudVisible && eqMonitorSourceBadge && data) {
+            const nextEqSource = data.sourceType === 'audio_interface' ? 'audio_interface' : 'deck_metrics';
+            if (eqMonitorSourceBadge._lastSource !== nextEqSource) {
+                eqMonitorSourceBadge._lastSource = nextEqSource;
+                if (nextEqSource === 'audio_interface') {
+                    eqMonitorSourceBadge.textContent = 'LIVE AUDIO FFT';
+                    eqMonitorSourceBadge.style.color = '#00ffcc';
+                    eqMonitorSourceBadge.style.borderColor = 'rgba(0,255,204,0.45)';
+                    eqMonitorSourceBadge.style.background = 'rgba(0,255,204,0.12)';
+                } else {
+                    eqMonitorSourceBadge.textContent = 'DECK METRICS';
+                    eqMonitorSourceBadge.style.color = '#ffaa00';
+                    eqMonitorSourceBadge.style.borderColor = 'rgba(255,170,0,0.45)';
+                    eqMonitorSourceBadge.style.background = 'rgba(255,170,0,0.12)';
+                }
             }
         }
 

@@ -266,14 +266,20 @@ function handleIncomingBPM(bpm, deckNum = 1, ecosystem = 'auto') {
         const thisDeckIsPlaying = currentDeck.play;
 
         if (thisDeckIsPlaying || !otherPlaying) {
+            const nowMs = Date.now();
+            const bpmDiff = Math.abs(bpm - (lastBpm || 0));
+            const lastBpmSentAt = currentDeck._lastBpmBroadcastMs || 0;
             lastBpm = bpm;
-            broadcast({
-                type: 'bpm',
-                deck: deckNum,
-                bpm,
-                isHardware: true,
-                ecosystem
-            });
+            if (bpmDiff >= 0.02 || (nowMs - lastBpmSentAt) >= 500) {
+                currentDeck._lastBpmBroadcastMs = nowMs;
+                broadcast({
+                    type: 'bpm',
+                    deck: deckNum,
+                    bpm,
+                    isHardware: true,
+                    ecosystem
+                });
+            }
         }
     }
 }

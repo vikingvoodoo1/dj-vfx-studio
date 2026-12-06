@@ -116,13 +116,31 @@ export function createVFXScene(container) {
 
     function getOptimalPixelRatio() {
         const dpr = window.devicePixelRatio || 1;
-        // On Scene 22 (Video loops in Ultra or Direct mode), unlock full native Retina / 4K resolution (up to 2.5x)
-        if (currentFXIndex === 22 && (videoRenderQuality === 'ultra' || videoRenderQuality === 'direct')) {
-            return Math.min(dpr, 2.5);
+        // Direct video mode renders <video> natively via hardware decoder; keep transparent WebGL overlay light (1.0x)
+        if (currentFXIndex === 22 && videoRenderQuality === 'direct') {
+            return 1.0;
+        }
+        // On Ultra WebGL video mode, cap at 1.5x (instead of 2.5x/5K) for crisp 60 FPS playback
+        if (currentFXIndex === 22 && videoRenderQuality === 'ultra') {
+            return Math.min(dpr, 1.5);
         }
         const maxDim = Math.max(window.innerWidth, window.innerHeight);
-        if (maxDim >= 2560) return Math.min(dpr, 1.25);
-        return Math.min(dpr, 1.5);
+        if (maxDim >= 1920) return 1.0;
+        return Math.min(dpr, 1.25);
+    }
+
+    function setMediaSrcIfChanged(mediaEl, url) {
+        if (!mediaEl) return false;
+        const raw = url || '';
+        if (mediaEl.dataset.rawSrc === raw) return false;
+        mediaEl.dataset.rawSrc = raw;
+        if (!raw) {
+            mediaEl.removeAttribute('src');
+            try { mediaEl.load(); } catch (e) {}
+            return true;
+        }
+        mediaEl.src = raw;
+        return true;
     }
 
     const renderer = new THREE.WebGLRenderer({
@@ -169,7 +187,7 @@ export function createVFXScene(container) {
     const renderScene = new RenderPass(scene, camera);
 
     const bloomPass = new UnrealBloomPass(
-        new THREE.Vector2(window.innerWidth, window.innerHeight),
+        new THREE.Vector2(Math.max(1, Math.floor(window.innerWidth * 0.5)), Math.max(1, Math.floor(window.innerHeight * 0.5))),
         0.32, // Controlled bloom strength (no whiteout)
         0.65, // Bloom radius
         0.65  // High threshold so only specular glints and beam cores bloom
@@ -6915,7 +6933,7 @@ export function createVFXScene(container) {
         renderer.setPixelRatio(pr);
         composer.setSize(w, h);
         composer.setPixelRatio(pr);
-        bloomPass.resolution.set(w, h);
+        bloomPass.setSize(Math.max(1, Math.floor(w * 0.5)), Math.max(1, Math.floor(h * 0.5)));
         if (proteanCloudMat && proteanCloudMat.uniforms.uResolution) {
             proteanCloudMat.uniforms.uResolution.value.set(w, h);
         }
@@ -7202,11 +7220,40 @@ export function createVFXScene(container) {
     const hauntedCamTargetPos = new THREE.Vector3(0.0, 0.0, 16.0);
     const hauntedCamTargetLookAt = new THREE.Vector3(0.0, 0.0, -10.2);
 
+    const EMPTY_AUDIO_DATA = {
+        bass: 0,
+        smoothedBass: 0,
+        bassImpact: 0,
+        transientImpulse: 0,
+        mid: 0,
+        smoothedMid: 0,
+        treble: 0,
+        smoothedTreble: 0,
+        overall: 0,
+        isOnset: false,
+        dataArray: new Uint8Array(128)
+    };
+    const CACHED_TIMEZONE = (() => {
+        try { return Intl.DateTimeFormat().resolvedOptions().timeZone || 'Local Time'; } catch (e) { return 'Local Time'; }
+    })();
+    let lastStudioEqDrawTime = 0;
+    let lastClockDrawTime = 0;
+    let lastHauntedWinDrawTime = 0;
+    let lastLogoVidTime = -1;
+    let lastStationLogoVidTime = -1;
+    let lastVidATime = -1;
+    let lastVidBTime = -1;
+    let _activeAudioFn = null;
+    function _rafLoop() {
+        animate(_activeAudioFn);
+    }
+
     // =========================================================================
     // MAIN RENDER LOOP (18 SCENES)
     // =========================================================================
     function animate(getAudioDataFn) {
-        requestAnimationFrame(() => animate(getAudioDataFn));
+        _activeAudioFn = getAudioDataFn;
+        requestAnimationFrame(_rafLoop);
 
         const rawDelta = Math.min(clock.getDelta(), 0.1);
         const realElapsedTime = clock.getElapsedTime();
@@ -7231,22 +7278,10 @@ export function createVFXScene(container) {
             }
         }
         if (!audio) {
-            audio = {
-                bass: 0,
-                smoothedBass: 0,
-                bassImpact: 0,
-                transientImpulse: 0,
-                mid: 0,
-                smoothedMid: 0,
-                treble: 0,
-                smoothedTreble: 0,
-                overall: 0,
-                isOnset: false,
-                dataArray: new Uint8Array(128)
-            };
+            audio = EMPTY_AUDIO_DATA;
         }
 
-        const dataArr = audio.dataArray || [];
+        const dataArr = audio.dataArray || EMPTY_AUDIO_DATA.dataArray;
         const bassPop = audio.bassImpact || audio.bass || 0;
         const transient = audio.transientImpulse || 0;
         const bps = currentBPM / 60.0;
@@ -7259,11 +7294,14 @@ export function createVFXScene(container) {
 
         // 1. Animate Logo Layer
         if (logoGroup.visible && logoMesh) {
-            if (logoVideoElement && logoVideoElement.paused) {
-                logoVideoElement.play().catch(() => {});
-            }
-            if (logoTexture) {
-                logoTexture.needsUpdate = true;
+            if (logoVideoElement) {
+                if (logoVideoElement.paused) {
+                    logoVideoElement.play().catch(() => {});
+                }
+                if (logoTexture && logoVideoElement.readyState >= 2 && logoVideoElement.currentTime !== lastLogoVidTime) {
+                    lastLogoVidTime = logoVideoElement.currentTime;
+                    logoTexture.needsUpdate = true;
+                }
             }
             const trans = computeTransitionTransforms(logoTransition);
             logoShaderMat.uniforms.uOpacity.value = logoBaseOpacity * trans.opacity;
@@ -7348,11 +7386,14 @@ export function createVFXScene(container) {
 
         // 1b. Animate Station Logo Layer
         if (stationLogoGroup.visible && stationLogoMesh) {
-            if (stationLogoVideoElement && stationLogoVideoElement.paused) {
-                stationLogoVideoElement.play().catch(() => {});
-            }
-            if (stationLogoTexture) {
-                stationLogoTexture.needsUpdate = true;
+            if (stationLogoVideoElement) {
+                if (stationLogoVideoElement.paused) {
+                    stationLogoVideoElement.play().catch(() => {});
+                }
+                if (stationLogoTexture && stationLogoVideoElement.readyState >= 2 && stationLogoVideoElement.currentTime !== lastStationLogoVidTime) {
+                    lastStationLogoVidTime = stationLogoVideoElement.currentTime;
+                    stationLogoTexture.needsUpdate = true;
+                }
             }
             const trans = computeTransitionTransforms(stationLogoTransition);
             stationLogoShaderMat.uniforms.uOpacity.value = stationLogoBaseOpacity * trans.opacity;
@@ -7499,6 +7540,9 @@ export function createVFXScene(container) {
         // ---------------------------------------------------------------------
         try {
                        if (currentFXIndex === 0) {
+                const nowEq = performance.now();
+                if (nowEq - lastStudioEqDrawTime >= 32) {
+                lastStudioEqDrawTime = nowEq;
                 const ctx = studioEqCtx;
                 const W = studioEqW;
                 const H = studioEqH;
@@ -7651,6 +7695,7 @@ export function createVFXScene(container) {
                 ctx.globalAlpha = 1.0;
 
                 studioEqTex.needsUpdate = true;
+                }
             }
         // ---------------------------------------------------------------------
         // FX 1: 🎯 Circular Spectrum Mandala
@@ -8043,8 +8088,8 @@ export function createVFXScene(container) {
             deck1Data.loopStart = deck1LoopStart;
             deck1Data.loopEnd = deck1LoopEnd;
 
-            // Update HUD Canvas texture at cinematic 30 FPS (every 33ms) to prevent Metal GPU texture queue bloat
-            if (nowTime - lastDjHudUpdateTime >= 33) {
+            // Update HUD Canvas texture at smooth 20 FPS (every 50ms) to prevent Metal GPU texture queue bloat
+            if (nowTime - lastDjHudUpdateTime >= 50) {
                 lastDjHudUpdateTime = nowTime;
                 renderDJDeckHUD(
                     djHudCtx, 2048, 1024, 
@@ -8443,25 +8488,24 @@ export function createVFXScene(container) {
         // FX 17: ⏱️ Time.is Live Precision DJ Clock & Spectrum [NEW]
         // ---------------------------------------------------------------------
         else if (currentFXIndex === 15) {
-            const now = new Date();
-            const hours = String(now.getHours()).padStart(2, '0');
-            const minutes = String(now.getMinutes()).padStart(2, '0');
-            const seconds = String(now.getSeconds()).padStart(2, '0');
-            const millis = now.getMilliseconds();
-            const tenths = Math.floor(millis / 100);
+            const nowClockMs = performance.now();
+            if (nowClockMs - lastClockDrawTime >= 80) {
+                lastClockDrawTime = nowClockMs;
+                const now = new Date();
+                const hours = String(now.getHours()).padStart(2, '0');
+                const minutes = String(now.getMinutes()).padStart(2, '0');
+                const seconds = String(now.getSeconds()).padStart(2, '0');
+                const millis = now.getMilliseconds();
+                const tenths = Math.floor(millis / 100);
 
-            const days = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
-            const months = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
-            const dayName = days[now.getDay()];
-            const monthName = months[now.getMonth()];
-            const dateNum = now.getDate();
-            const yearNum = now.getFullYear();
+                const days = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+                const months = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+                const dayName = days[now.getDay()];
+                const monthName = months[now.getMonth()];
+                const dateNum = now.getDate();
+                const yearNum = now.getFullYear();
 
-            // Timezone detection
-            let tzName = 'Local Time';
-            try {
-                tzName = Intl.DateTimeFormat().resolvedOptions().timeZone || 'Local Time';
-            } catch (e) {}
+                const tzName = CACHED_TIMEZONE;
 
             const cw = 2048;
             const ch = 1024;
@@ -8544,22 +8588,17 @@ export function createVFXScene(container) {
             clockCtx.fillText(`● TIME.IS EXACT TIME  •  ${tzName.toUpperCase()}`, cx, cy - 230);
             clockCtx.shadowBlur = 0;
 
-            // 5. Main Hero Time Readout (Time.is Signature Big Bold Typography)
+            // 5. Main Hero Time Readout (Time.is Signature Big Bold Typography — bloom handled by GPU pass)
             const timeStr = `${hours}:${minutes}:${seconds}`;
             clockCtx.font = '900 190px "Outfit", "JetBrains Mono", sans-serif';
             clockCtx.fillStyle = '#ffffff';
-            clockCtx.shadowColor = bassPop > 0.4 ? '#00f3ff' : 'rgba(0, 243, 255, 0.5)';
-            clockCtx.shadowBlur = 30 + bassPop * 40;
-            clockCtx.fillText(timeStr, cx, cy + 40);
             clockCtx.shadowBlur = 0;
+            clockCtx.fillText(timeStr, cx, cy + 40);
 
             // Sub-second precision badge
             clockCtx.font = '700 48px "JetBrains Mono", monospace';
             clockCtx.fillStyle = '#ff007f';
-            clockCtx.shadowColor = '#ff007f';
-            clockCtx.shadowBlur = 18;
             clockCtx.fillText(`.${tenths}`, cx + 430, cy + 30);
-            clockCtx.shadowBlur = 0;
 
             // 6. Full Date & Day Ribbon
             clockCtx.font = '600 42px "Outfit", sans-serif';
@@ -8572,6 +8611,7 @@ export function createVFXScene(container) {
             clockCtx.fillText(`LIVE DJ STAGE SYNC  •  ${Number(currentBPM).toFixed(1)} BPM  •  PRECISION ATOMIC CLOCK`, cx, cy + 200);
 
             clockTexture.needsUpdate = true;
+            }
 
             // Animate 3D Gyro Rings
             gyroRing1.rotation.x = elapsedTime * 0.4;
@@ -9768,9 +9808,13 @@ export function createVFXScene(container) {
                 bottomFactor: bottomFaultyFactor
             };
 
-            // Render Dynamic Windows Canvas: Blade Blood Rave, Scanning Lasers, Music-Animated Zombies, Independent Floor Flickers
-            renderHauntedManorWindows(hauntedWindowsCtx, elapsedTime, audio, faultyState);
-            hauntedWindowsTex.needsUpdate = true;
+            // Render Dynamic Windows Canvas at 15 FPS (66ms) to save 75% CPU/GPU texture upload bandwidth
+            const nowHauntedMs = performance.now();
+            if (nowHauntedMs - lastHauntedWinDrawTime >= 66) {
+                lastHauntedWinDrawTime = nowHauntedMs;
+                renderHauntedManorWindows(hauntedWindowsCtx, elapsedTime, audio, faultyState);
+                hauntedWindowsTex.needsUpdate = true;
+            }
 
             // Atmospheric Candle & Interior Lights
             const gentleSway = Math.sin(elapsedTime * 3.2) * 0.07 + Math.cos(elapsedTime * 4.8) * 0.04;
@@ -10437,12 +10481,14 @@ export function createVFXScene(container) {
                 }
             }
 
-            // 2. Uniforms & Audio Reactive Pulse (Only upload WebGL video textures when NOT in direct HW mode, and only for active playing channel)
+            // 2. Uniforms & Audio Reactive Pulse (Only upload WebGL video textures when NOT in direct HW mode, and only when video frame actually advanced)
             if (videoRenderQuality !== 'direct') {
-                if (videoChannelA && !videoChannelA.paused && videoChannelA.readyState >= 2) {
+                if (videoChannelA && !videoChannelA.paused && videoChannelA.readyState >= 2 && videoChannelA.currentTime !== lastVidATime) {
+                    lastVidATime = videoChannelA.currentTime;
                     videoTexA.needsUpdate = true;
                 }
-                if (videoChannelB && !videoChannelB.paused && videoChannelB.readyState >= 2) {
+                if (videoChannelB && !videoChannelB.paused && videoChannelB.readyState >= 2 && videoChannelB.currentTime !== lastVidBTime) {
+                    lastVidBTime = videoChannelB.currentTime;
                     videoTexB.needsUpdate = true;
                 }
             }
@@ -10516,16 +10562,22 @@ export function createVFXScene(container) {
             lightMagenta.intensity = Math.min(1.5, (0.7 + (audio.smoothedMid || 0) * 0.5) * (bloomMultiplier + 0.5));
         }
 
+        const shouldUseBloom = bloomPass.strength > 0.015;
+        const shouldUseNightclubPost = (
+            nightclubPass.uniforms.uAberration.value > 0.002 ||
+            nightclubPass.uniforms.uGlitch.value > 0.002 ||
+            nightclubPass.uniforms.uFlash.value > 0.002
+        );
+
         if (currentFXIndex === 22) {
             if (videoRenderQuality === 'direct') {
                 if (directVideoOverlay) {
                     if (directVideoOverlay.style.display !== 'block') {
                         directVideoOverlay.style.display = 'block';
                     }
-                    if (videoCurrentUrl && directVideoOverlay.src !== videoCurrentUrl) {
-                        directVideoOverlay.src = videoCurrentUrl;
+                    if (videoCurrentUrl && setMediaSrcIfChanged(directVideoOverlay, videoCurrentUrl)) {
                         directVideoOverlay.play().catch(() => {});
-                    } else if (directVideoOverlay.paused && directVideoOverlay.src) {
+                    } else if (directVideoOverlay.paused && videoCurrentUrl && directVideoOverlay.readyState >= 2) {
                         directVideoOverlay.play().catch(() => {});
                     }
                 }
@@ -10536,7 +10588,10 @@ export function createVFXScene(container) {
                 renderer.setClearColor(0x000000, 0.0);
                 renderer.render(scene, camera);
             } else if (videoRenderQuality === 'ultra') {
-                if (directVideoOverlay) directVideoOverlay.style.display = 'none';
+                if (directVideoOverlay && directVideoOverlay.style.display !== 'none') {
+                    directVideoOverlay.style.display = 'none';
+                    if (!directVideoOverlay.paused) directVideoOverlay.pause();
+                }
                 cinemaScreenMesh.visible = true;
                 cinemaScreenShaderMat.uniforms.uLinearOutput.value = 0.0;
                 renderer.setClearColor(0x000000, 1.0);
@@ -10544,42 +10599,49 @@ export function createVFXScene(container) {
                 renderer.render(scene, camera);
             } else {
                 // retro mode
-                if (directVideoOverlay) directVideoOverlay.style.display = 'none';
+                if (directVideoOverlay && directVideoOverlay.style.display !== 'none') {
+                    directVideoOverlay.style.display = 'none';
+                    if (!directVideoOverlay.paused) directVideoOverlay.pause();
+                }
                 cinemaScreenMesh.visible = true;
                 cinemaScreenShaderMat.uniforms.uLinearOutput.value = 1.0;
                 nightclubPass.uniforms.uVignette.value = 0.85;
                 nightclubPass.enabled = true;
-                bloomPass.enabled = true;
+                bloomPass.enabled = shouldUseBloom;
                 renderer.setClearColor(0x000000, 1.0);
                 renderer.toneMapping = THREE.ACESFilmicToneMapping;
                 composer.render();
             }
         } else if (currentFXIndex === 23) {
             retroVhsTextScene.update(delta, elapsedTime, audio, currentBPM);
-            if (directVideoOverlay) directVideoOverlay.style.display = 'none';
+            if (directVideoOverlay && directVideoOverlay.style.display !== 'none') directVideoOverlay.style.display = 'none';
             nightclubPass.uniforms.uVignette.value = 1.0;
             nightclubPass.enabled = true;
-            bloomPass.enabled = true;
+            bloomPass.enabled = shouldUseBloom;
             renderer.setClearColor(0x000000, 1.0);
             renderer.toneMapping = THREE.ACESFilmicToneMapping;
             composer.render();
         } else if (currentFXIndex === 24) {
             anotherChanceScene.update(delta, elapsedTime, audio, currentBPM);
-            if (directVideoOverlay) directVideoOverlay.style.display = 'none';
+            if (directVideoOverlay && directVideoOverlay.style.display !== 'none') directVideoOverlay.style.display = 'none';
             nightclubPass.uniforms.uVignette.value = 1.0;
             nightclubPass.enabled = true;
-            bloomPass.enabled = true;
+            bloomPass.enabled = shouldUseBloom;
             renderer.setClearColor(0x000000, 1.0);
             renderer.toneMapping = THREE.ACESFilmicToneMapping;
             composer.render();
         } else {
-            if (directVideoOverlay) directVideoOverlay.style.display = 'none';
-            nightclubPass.uniforms.uVignette.value = 1.0;
-            nightclubPass.enabled = true;
-            bloomPass.enabled = true;
+            if (directVideoOverlay && directVideoOverlay.style.display !== 'none') directVideoOverlay.style.display = 'none';
             renderer.setClearColor(0x000000, 1.0);
             renderer.toneMapping = THREE.ACESFilmicToneMapping;
-            composer.render();
+            if (!shouldUseBloom && !shouldUseNightclubPost) {
+                renderer.render(scene, camera);
+            } else {
+                nightclubPass.uniforms.uVignette.value = 1.0;
+                nightclubPass.enabled = shouldUseNightclubPost || currentFXIndex < 16;
+                bloomPass.enabled = shouldUseBloom;
+                composer.render();
+            }
         }
     }
 
@@ -11275,38 +11337,42 @@ export function createVFXScene(container) {
             videoCurrentUrl = url;
             videoCurrentTitle = title || url.split('/').pop().replace(/[-_]/g, ' ');
             const targetVid = (videoActiveChannel === 'A') ? videoChannelA : videoChannelB;
-            if (url.startsWith('blob:')) {
-                targetVid.removeAttribute('crossorigin');
-            } else if (url.startsWith('http://') || url.startsWith('https://')) {
-                targetVid.crossOrigin = 'anonymous';
-            } else {
-                targetVid.removeAttribute('crossorigin');
+
+            // Avoid decoding the same video twice: only load WebGL video channels when NOT in direct hardware mode
+            if (videoRenderQuality !== 'direct') {
+                if (url.startsWith('blob:')) {
+                    targetVid.removeAttribute('crossorigin');
+                } else if (url.startsWith('http://') || url.startsWith('https://')) {
+                    targetVid.crossOrigin = 'anonymous';
+                } else {
+                    targetVid.removeAttribute('crossorigin');
+                }
+                setMediaSrcIfChanged(targetVid, url);
+                targetVid.playbackRate = videoSpeedSetting;
+                targetVid.muted = videoMutedSetting;
+                if (currentFXIndex === 22) {
+                    targetVid.play().catch(err => {
+                        console.warn('[Cyber Cinema 3D] playVideoInScene notice:', err?.message || err);
+                    });
+                }
             }
-            targetVid.src = url;
-            targetVid.playbackRate = videoSpeedSetting;
-            targetVid.muted = videoMutedSetting;
-            targetVid.play().catch(err => {
-                console.warn('[Cyber Cinema 3D] playVideoInScene notice:', err?.message || err);
-            });
             cinemaScreenShaderMat.uniforms.uMix.value = (videoActiveChannel === 'A') ? 0.0 : 1.0;
             if (cinemaScreenShaderMat.uniforms.uHasVideo) {
                 cinemaScreenShaderMat.uniforms.uHasVideo.value = 1.0;
             }
             videoTransitionActive = false;
 
-            if (directVideoOverlay) {
+            if (directVideoOverlay && videoRenderQuality === 'direct') {
                 if (url.startsWith('blob:') || !url.startsWith('http')) {
                     directVideoOverlay.removeAttribute('crossorigin');
                 } else {
                     directVideoOverlay.crossOrigin = 'anonymous';
                 }
-                if (directVideoOverlay.src !== url) {
-                    directVideoOverlay.src = url;
-                }
+                setMediaSrcIfChanged(directVideoOverlay, url);
                 directVideoOverlay.playbackRate = videoSpeedSetting;
                 directVideoOverlay.muted = videoMutedSetting;
                 directVideoOverlay.loop = (videoLoopSetting === 'single');
-                if (currentFXIndex === 22 && videoRenderQuality === 'direct') {
+                if (currentFXIndex === 22) {
                     directVideoOverlay.style.display = 'block';
                     directVideoOverlay.play().catch(() => {});
                 }
@@ -11319,27 +11385,31 @@ export function createVFXScene(container) {
                 }
                 if (directVideoOverlay) {
                     directVideoOverlay.style.display = 'none';
-                    directVideoOverlay.src = '';
+                    setMediaSrcIfChanged(directVideoOverlay, '');
                 }
                 return;
             }
             const nextChannel = (videoActiveChannel === 'A') ? 'B' : 'A';
             const incomingVid = (nextChannel === 'B') ? videoChannelB : videoChannelA;
 
-            if (url.startsWith('blob:')) {
-                incomingVid.removeAttribute('crossorigin');
-            } else if (url.startsWith('http://') || url.startsWith('https://')) {
-                incomingVid.crossOrigin = 'anonymous';
-            } else {
-                incomingVid.removeAttribute('crossorigin');
+            if (videoRenderQuality !== 'direct') {
+                if (url.startsWith('blob:')) {
+                    incomingVid.removeAttribute('crossorigin');
+                } else if (url.startsWith('http://') || url.startsWith('https://')) {
+                    incomingVid.crossOrigin = 'anonymous';
+                } else {
+                    incomingVid.removeAttribute('crossorigin');
+                }
+                setMediaSrcIfChanged(incomingVid, url);
+                incomingVid.playbackRate = videoSpeedSetting;
+                incomingVid.muted = videoMutedSetting;
+                incomingVid.currentTime = 0;
+                if (currentFXIndex === 22) {
+                    incomingVid.play().catch(err => {
+                        console.warn('[Cyber Cinema 3D] transitionToVideo notice:', err?.message || err);
+                    });
+                }
             }
-            incomingVid.src = url;
-            incomingVid.playbackRate = videoSpeedSetting;
-            incomingVid.muted = videoMutedSetting;
-            incomingVid.currentTime = 0;
-            incomingVid.play().catch(err => {
-                console.warn('[Cyber Cinema 3D] transitionToVideo notice:', err?.message || err);
-            });
 
             videoActiveChannel = nextChannel;
             videoCurrentUrl = url;
@@ -11354,20 +11424,20 @@ export function createVFXScene(container) {
             }
             videoTransitionDuration = Math.max(0.1, Number(durSec) || 1.0);
             videoTransitionStartTime = virtualElapsedTime;
-            videoTransitionActive = true;
+            videoTransitionActive = (videoRenderQuality !== 'direct');
 
-            if (directVideoOverlay) {
+            if (directVideoOverlay && videoRenderQuality === 'direct') {
                 if (url.startsWith('blob:') || !url.startsWith('http')) {
                     directVideoOverlay.removeAttribute('crossorigin');
                 } else {
                     directVideoOverlay.crossOrigin = 'anonymous';
                 }
-                directVideoOverlay.src = url;
+                setMediaSrcIfChanged(directVideoOverlay, url);
                 directVideoOverlay.playbackRate = videoSpeedSetting;
                 directVideoOverlay.muted = videoMutedSetting;
                 directVideoOverlay.currentTime = 0;
                 directVideoOverlay.loop = (videoLoopSetting === 'single');
-                if (currentFXIndex === 22 && videoRenderQuality === 'direct') {
+                if (currentFXIndex === 22) {
                     directVideoOverlay.style.display = 'block';
                     directVideoOverlay.play().catch(() => {});
                 }
@@ -11462,25 +11532,27 @@ export function createVFXScene(container) {
             if (currentFXIndex === 22) {
                 if (videoRenderQuality === 'direct') {
                     if (directVideoOverlay) {
-                        if (videoCurrentUrl && directVideoOverlay.src !== videoCurrentUrl) {
-                            directVideoOverlay.src = videoCurrentUrl;
+                        if (videoCurrentUrl) {
+                            setMediaSrcIfChanged(directVideoOverlay, videoCurrentUrl);
                         }
                         directVideoOverlay.currentTime = curVid.currentTime || 0;
                         directVideoOverlay.playbackRate = videoSpeedSetting;
                         directVideoOverlay.muted = videoMutedSetting;
                         directVideoOverlay.loop = (videoLoopSetting === 'single');
-                        if (!curVid.paused) {
-                            directVideoOverlay.play().catch(() => {});
-                        }
+                        directVideoOverlay.play().catch(() => {});
                         directVideoOverlay.style.display = 'block';
                     }
+                    if (!videoChannelA.paused) videoChannelA.pause();
+                    if (!videoChannelB.paused) videoChannelB.pause();
                     cinemaScreenMesh.visible = false;
                 } else {
                     if (directVideoOverlay) {
                         directVideoOverlay.style.display = 'none';
+                        if (!directVideoOverlay.paused) directVideoOverlay.pause();
                     }
                     cinemaScreenMesh.visible = true;
-                    if (!curVid.paused) {
+                    if (videoCurrentUrl) {
+                        setMediaSrcIfChanged(curVid, videoCurrentUrl);
                         curVid.play().catch(() => {});
                     }
                 }

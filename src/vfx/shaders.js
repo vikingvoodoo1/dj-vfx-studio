@@ -1522,13 +1522,14 @@ export const ProteanCloudsShader = {
             float prm1 = smoothstep(-0.4, 0.4, sin(uTime * 0.22));
             float bassMod = uBass * 0.35;
 
-            // Fast adaptive raymarching volumetric clouds
+            // Fast adaptive raymarching volumetric clouds (optimized 16-step single-sample loop for 60 FPS)
             vec4 rez = vec4(0.0);
             float t = 1.5;
             float fogT = 0.0;
+            float prevDen = 0.0;
 
-            for(int i = 0; i < 28; i++) {
-                if(rez.a > 0.95) break;
+            for(int i = 0; i < 16; i++) {
+                if(rez.a > 0.94) break;
 
                 vec3 pos = ro + t * rd;
                 vec2 mpv = map(pos, time, prm1, bassMod);
@@ -1537,22 +1538,23 @@ export const ProteanCloudsShader = {
 
                 vec4 col = vec4(0.0);
                 if (mpv.x > 0.6) {
-                    col = vec4(sin(vec3(4.8, 5.0, 5.2) + mpv.y * 0.08 + sin(pos.z * 0.35) * 0.35 + 1.6) * 0.25 + 0.75, 0.08);
+                    col = vec4(sin(vec3(4.8, 5.0, 5.2) + mpv.y * 0.08 + sin(pos.z * 0.35) * 0.35 + 1.6) * 0.25 + 0.75, 0.12);
                     col *= den * den * den;
-                    col.rgb *= linstep(4.0, -2.5, mpv.x) * 1.8;
-                    float dif = clamp((den - map(pos + 0.45, time, prm1, bassMod).x) / 3.0, 0.001, 1.0);
+                    col.rgb *= linstep(4.0, -2.5, mpv.x) * 1.9;
+                    float dif = clamp((den - prevDen) * 0.45 + 0.32, 0.05, 1.0);
 
                     // Ethereal subtle platinum ambient and diffuse illumination
-                    vec3 ambLight = vec3(0.010, 0.012, 0.016) + vec3(uBass * 0.015);
-                    vec3 difLight = vec3(0.055, 0.062, 0.075) * dif * (1.0 + uBass * 0.25);
+                    vec3 ambLight = vec3(0.012, 0.014, 0.018) + vec3(uBass * 0.015);
+                    vec3 difLight = vec3(0.060, 0.068, 0.082) * dif * (1.0 + uBass * 0.25);
                     col.xyz *= den * (ambLight + 1.6 * difLight);
                 }
+                prevDen = den;
 
                 float fogC = exp(t * 0.2 - 2.2);
-                col.rgba += vec4(0.008, 0.010, 0.014, 0.03) * clamp(fogC - fogT, 0.0, 1.0) * (1.0 + uBass * 0.15);
+                col.rgba += vec4(0.009, 0.011, 0.016, 0.04) * clamp(fogC - fogT, 0.0, 1.0) * (1.0 + uBass * 0.15);
                 fogT = fogC;
                 rez = rez + col * (1.0 - rez.a);
-                t += clamp(0.60 - dn * dn * 0.05, 0.16, 0.48);
+                t += clamp(0.85 - dn * dn * 0.06, 0.24, 0.68);
             }
 
             vec3 col = clamp(rez.rgb, 0.0, 1.0);

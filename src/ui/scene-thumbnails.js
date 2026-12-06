@@ -2,40 +2,52 @@
 // Procedural Live Animated Thumbnails for Scene Selection Grid (22 Scenes)
 // =========================================================================
 export function initSceneCardThumbnails() {
+    const urlParams = new URLSearchParams(window.location.search);
+    const isCleanOrObs = urlParams.get('clean') === 'true' || urlParams.get('mode') === 'stage' || urlParams.get('mode') === 'obs';
+    if (isCleanOrObs) return;
+
     const thumbCanvases = document.querySelectorAll('.fx-card-thumb-canvas');
     if (!thumbCanvases.length) return;
 
+    const hudEl = document.getElementById('hud');
     const paneFx = document.getElementById('pane-fx');
+
+    // Pre-cache DOM & 2D contexts once instead of querying 600 times/sec
+    const cachedThumbs = Array.from(thumbCanvases).map((canvas) => ({
+        canvas,
+        ctx: canvas.getContext('2d'),
+        card: canvas.closest('.fx-pane-card'),
+        fxId: parseInt(canvas.getAttribute('data-fx-thumb'), 10),
+        w: canvas.width,
+        h: canvas.height
+    })).filter(item => item.ctx);
+
     let frameCount = 0;
     let lastThumbDrawTime = 0;
 
     function renderThumbnails(timestamp) {
         requestAnimationFrame(renderThumbnails);
 
-        // Only render when pane-fx is visible to consume 0% idle CPU
+        // Consume 0% CPU when tab is hidden, HUD is hidden/collapsed, or pane-fx is not active
+        if (document.hidden) return;
+        if (hudEl && (hudEl.classList.contains('hidden') || hudEl.classList.contains('collapsed') || hudEl.style.display === 'none')) {
+            return;
+        }
         if (paneFx && !paneFx.classList.contains('active')) {
             return;
         }
 
-        // Throttle to ~24 FPS for maximum efficiency and cinematic motion
-        if (timestamp - lastThumbDrawTime < 40) {
+        // Throttle to ~15 FPS for crisp motion with minimal CPU load
+        if (timestamp - lastThumbDrawTime < 66) {
             return;
         }
         lastThumbDrawTime = timestamp;
         frameCount++;
-        const t = frameCount * 0.05;
+        const t = frameCount * 0.08;
 
-        thumbCanvases.forEach((canvas) => {
-            // If parent card is hidden by search filter, skip drawing
-            const card = canvas.closest('.fx-pane-card');
-            if (card && card.style.display === 'none') return;
-
-            const ctx = canvas.getContext('2d');
-            if (!ctx) return;
-
-            const fxId = parseInt(canvas.getAttribute('data-fx-thumb'), 10);
-            const w = canvas.width;
-            const h = canvas.height;
+        for (let idx = 0; idx < cachedThumbs.length; idx++) {
+            const { ctx, card, fxId, w, h } = cachedThumbs[idx];
+            if (card && card.style.display === 'none') continue;
 
             // Clear background
             ctx.fillStyle = '#06080d';
@@ -633,7 +645,7 @@ export function initSceneCardThumbnails() {
                     break;
                 }
             }
-        });
+        }
     }
 
     requestAnimationFrame(renderThumbnails);

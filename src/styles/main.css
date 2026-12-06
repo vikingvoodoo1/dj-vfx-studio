@@ -1645,9 +1645,7 @@ button:not(.activity-tab):not(.card-delete-btn):active,
     top: 24px;
     right: 24px;
     z-index: 25;
-    background: rgba(6, 8, 20, 0.94);
-    backdrop-filter: blur(28px);
-    -webkit-backdrop-filter: blur(28px);
+    background: rgba(6, 8, 20, 0.96);
     border: 1.5px solid rgba(0, 255, 204, 0.4);
     padding: 12px 18px;
     border-radius: 16px;
@@ -2676,8 +2674,6 @@ html.obs-mode #hud-top-notch,
     border-top: none;
     border-radius: 0 0 14px 14px;
     box-shadow: 0 8px 24px rgba(0, 0, 0, 0.75), 0 0 12px rgba(0, 255, 204, 0.1);
-    backdrop-filter: blur(20px);
-    -webkit-backdrop-filter: blur(20px);
     cursor: pointer;
     transition: all 0.22s ease;
 }
@@ -2996,8 +2992,6 @@ html.obs-mode #hud-top-notch,
     border-top: none;
     border-radius: 0 0 16px 16px;
     box-shadow: 0 24px 70px rgba(0, 0, 0, 0.98), 0 0 40px rgba(0, 255, 204, 0.18);
-    backdrop-filter: blur(24px);
-    -webkit-backdrop-filter: blur(24px);
     padding: 14px 18px 16px 18px;
     display: flex;
     flex-direction: column;
@@ -5956,7 +5950,6 @@ body.obs-transparent-mode #canvas-container {
     padding: 24px 36px;
     text-align: center;
     box-shadow: 0 0 42px rgba(255, 80, 0, 0.55), inset 0 0 24px rgba(255, 110, 20, 0.22);
-    backdrop-filter: blur(10px);
     animation: hellfireOfflinePulse 2.2s ease-in-out infinite;
     max-width: 90vw;
 }
