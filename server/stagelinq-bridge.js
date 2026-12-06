@@ -1218,10 +1218,11 @@ async function scanForDecks() {
     const discovered = [];
 
     try {
-        // 1. Scan local ARP cache for Prime 4 / Denon / Pioneer hardware
+        // 1. Scan local ARP cache using numeric-only `arp -an` (~3ms, avoids 7s reverse-DNS stalls!)
         let arpLines = [];
         try {
-            const arpOut = execSync('arp -a 2>/dev/null || true').toString();
+            const arpCmd = process.platform === 'win32' ? 'arp -a' : 'arp -an 2>/dev/null || true';
+            const arpOut = execSync(arpCmd, { timeout: 1500 }).toString();
             arpLines = arpOut.split('\n').filter(Boolean);
         } catch (e) {}
 
@@ -1252,7 +1253,7 @@ async function scanForDecks() {
                 if (isPrimeOrDenon) {
                     targetIps.add(ip);
                     const hostMatch = line.match(/^([^\s?]+)/);
-                    const hostLabel = hostMatch ? hostMatch[1] : 'Denon Prime';
+                    const hostLabel = (hostMatch && hostMatch[1] && hostMatch[1] !== '?') ? hostMatch[1] : 'Denon Prime';
                     discovered.push({ name: `${hostLabel} (${ip})`, ip, type: 'denon_prime', line: line.trim() });
                     console.log(`[Universal Bridge] 🎯 Found Denon Prime in ARP table: ${ip} (${line.trim()})`);
                 }

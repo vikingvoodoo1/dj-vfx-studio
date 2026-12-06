@@ -563,7 +563,7 @@ final class VFXLauncherController: ObservableObject {
             }
             do {
                 var req = URLRequest(url: url)
-                req.timeoutInterval = 4.0
+                req.timeoutInterval = 10.0
                 let (data, resp) = try await URLSession.shared.data(for: req)
                 if let httpResp = resp as? HTTPURLResponse, httpResp.statusCode == 200 {
                     if let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any] {
@@ -583,10 +583,13 @@ final class VFXLauncherController: ObservableObject {
                     }
                 }
             } catch {
+                let isStillOpen = Self.isPortOpen(port: 8080)
                 await MainActor.run {
                     self.checkPorts()
                     self.appendLog("[Scanner Error] Scan request failed: \(error.localizedDescription)")
-                    self.statusBanner = "⚠️ Scanner error: bridge offline (:8080)"
+                    self.statusBanner = isStillOpen
+                        ? "⚠️ Scan timed out — bridge is online, try again"
+                        : "⚠️ Scanner error: bridge offline (:8080)"
                 }
             }
         }
