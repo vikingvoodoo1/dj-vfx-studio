@@ -465,82 +465,48 @@ namespace DJVFXLauncher
             timeIsPanel.Controls.Add(btnOpenTimeIs);
             Controls.Add(timeIsPanel);
 
-            // Simplified One-Click Primary Launch Panel
+            // Simplified One-Click Primary Launch Panel (Direct Chrome & Edge Full Screen Buttons)
             Panel heroPanel = new Panel {
                 Location = new Point(22, 120),
-                Size = new Size(900, 184),
+                Size = new Size(900, 174),
                 BackColor = Color.FromArgb(18, 24, 44),
                 Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right
             };
 
             btnPrimaryLaunch = new Button {
-                Text = "🚀  START DJ VFX STUDIO",
-                Size = new Size(868, 56),
+                Text = "🌐  START IN CHROME (FULL SCREEN)",
+                Size = new Size(428, 56),
                 Location = new Point(16, 14),
                 BackColor = Color.FromArgb(0, 242, 254),
                 ForeColor = Color.FromArgb(5, 8, 18),
                 FlatStyle = FlatStyle.Flat,
-                Font = new Font("Segoe UI", 14f, FontStyle.Bold),
-                Cursor = Cursors.Hand,
-                Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right
+                Font = new Font("Segoe UI", 12.5f, FontStyle.Bold),
+                Cursor = Cursors.Hand
             };
             btnPrimaryLaunch.FlatAppearance.BorderSize = 0;
-            btnPrimaryLaunch.Click += (s, e) => LaunchModeById(config.DefaultMode);
-
-            lblDefaultHeroSub = new Label {
-                Font = new Font("Segoe UI", 8.5f),
-                ForeColor = Color.FromArgb(165, 185, 210),
-                Location = new Point(18, 74),
-                Size = new Size(860, 18)
-            };
-
-            // Browser & Full Screen Strip
-            Label lblOpenIn = new Label {
-                Text = "OPEN IN:",
-                Font = new Font("Consolas", 8.5f, FontStyle.Bold),
-                ForeColor = Color.FromArgb(148, 163, 184),
-                Location = new Point(18, 102),
-                AutoSize = true
-            };
-
-            btnBrowserChrome = new Button {
-                Text = "🌐 Google Chrome",
-                Size = new Size(138, 28),
-                Location = new Point(90, 96),
-                FlatStyle = FlatStyle.Flat,
-                Font = new Font("Segoe UI", 8.5f, FontStyle.Bold),
-                Cursor = Cursors.Hand
-            };
-            btnBrowserChrome.Click += (s, e) => SetPreferredBrowser("chrome");
+            btnPrimaryLaunch.Click += (s, e) => LaunchInBrowser("chrome");
 
             btnBrowserEdge = new Button {
-                Text = "🔷 Microsoft Edge",
-                Size = new Size(138, 28),
-                Location = new Point(236, 96),
+                Text = "🔷  START IN EDGE (FULL SCREEN)",
+                Size = new Size(428, 56),
+                Location = new Point(456, 14),
+                BackColor = Color.FromArgb(24, 118, 232),
+                ForeColor = Color.White,
                 FlatStyle = FlatStyle.Flat,
-                Font = new Font("Segoe UI", 8.5f, FontStyle.Bold),
-                Cursor = Cursors.Hand
+                Font = new Font("Segoe UI", 12.5f, FontStyle.Bold),
+                Cursor = Cursors.Hand,
+                Anchor = AnchorStyles.Top | AnchorStyles.Right
             };
-            btnBrowserEdge.Click += (s, e) => SetPreferredBrowser("edge");
-
-            btnBrowserDefault = new Button {
-                Text = "🪟 System Default",
-                Size = new Size(134, 28),
-                Location = new Point(382, 96),
-                FlatStyle = FlatStyle.Flat,
-                Font = new Font("Segoe UI", 8.5f, FontStyle.Bold),
-                Cursor = Cursors.Hand
-            };
-            btnBrowserDefault.Click += (s, e) => SetPreferredBrowser("default");
+            btnBrowserEdge.FlatAppearance.BorderSize = 0;
+            btnBrowserEdge.Click += (s, e) => LaunchInBrowser("edge");
 
             chkFullscreen = new CheckBox {
                 Text = "⛶ Launch Full Screen",
                 Font = new Font("Segoe UI", 9.5f, FontStyle.Bold),
                 ForeColor = Color.FromArgb(0, 255, 204),
-                Location = new Point(718, 100),
+                Location = new Point(18, 84),
                 AutoSize = true,
-                Checked = config.LaunchFullscreen,
-                Anchor = AnchorStyles.Top | AnchorStyles.Right
+                Checked = config.LaunchFullscreen
             };
             chkFullscreen.CheckedChanged += (s, e) => {
                 config.LaunchFullscreen = chkFullscreen.Checked;
@@ -548,11 +514,32 @@ namespace DJVFXLauncher
                 RefreshUIState();
             };
 
+            lblDefaultHeroSub = new Label {
+                Font = new Font("Segoe UI", 8.5f),
+                ForeColor = Color.FromArgb(165, 185, 210),
+                Location = new Point(195, 86),
+                Size = new Size(510, 18)
+            };
+
+            btnBrowserDefault = new Button {
+                Text = "🪟 Default Browser",
+                Size = new Size(165, 26),
+                Location = new Point(719, 80),
+                BackColor = Color.FromArgb(24, 30, 50),
+                ForeColor = Color.FromArgb(200, 212, 228),
+                FlatStyle = FlatStyle.Flat,
+                Font = new Font("Segoe UI", 8.5f, FontStyle.Bold),
+                Cursor = Cursors.Hand,
+                Anchor = AnchorStyles.Top | AnchorStyles.Right
+            };
+            btnBrowserDefault.FlatAppearance.BorderColor = Color.FromArgb(50, 62, 88);
+            btnBrowserDefault.Click += (s, e) => LaunchInBrowser("default");
+
             // Essential 4-Action Row
             Button btnScanDecks = new Button {
                 Text = "🔍 Scan for Decks",
                 Size = new Size(208, 36),
-                Location = new Point(16, 136),
+                Location = new Point(16, 122),
                 BackColor = Color.FromArgb(14, 40, 56),
                 ForeColor = Color.FromArgb(0, 242, 254),
                 FlatStyle = FlatStyle.Flat,
@@ -565,7 +552,7 @@ namespace DJVFXLauncher
             Button btnCopyObs = new Button {
                 Text = "📡 Copy OBS URL",
                 Size = new Size(208, 36),
-                Location = new Point(236, 136),
+                Location = new Point(236, 122),
                 BackColor = Color.FromArgb(38, 22, 58),
                 ForeColor = Color.FromArgb(192, 132, 252),
                 FlatStyle = FlatStyle.Flat,
@@ -578,7 +565,7 @@ namespace DJVFXLauncher
             Button btnFlightDeck = new Button {
                 Text = "🌐 Flight Deck",
                 Size = new Size(208, 36),
-                Location = new Point(456, 136),
+                Location = new Point(456, 122),
                 BackColor = Color.FromArgb(16, 36, 46),
                 ForeColor = Color.FromArgb(0, 255, 204),
                 FlatStyle = FlatStyle.Flat,
@@ -594,7 +581,7 @@ namespace DJVFXLauncher
             Button btnStopAll = new Button {
                 Text = "⏹ Stop VFX",
                 Size = new Size(208, 36),
-                Location = new Point(676, 136),
+                Location = new Point(676, 122),
                 BackColor = Color.FromArgb(62, 18, 26),
                 ForeColor = Color.FromArgb(252, 165, 165),
                 FlatStyle = FlatStyle.Flat,
@@ -605,12 +592,10 @@ namespace DJVFXLauncher
             btnStopAll.Click += (s, e) => StopAllServices();
 
             heroPanel.Controls.Add(btnPrimaryLaunch);
-            heroPanel.Controls.Add(lblDefaultHeroSub);
-            heroPanel.Controls.Add(lblOpenIn);
-            heroPanel.Controls.Add(btnBrowserChrome);
             heroPanel.Controls.Add(btnBrowserEdge);
-            heroPanel.Controls.Add(btnBrowserDefault);
             heroPanel.Controls.Add(chkFullscreen);
+            heroPanel.Controls.Add(lblDefaultHeroSub);
+            heroPanel.Controls.Add(btnBrowserDefault);
             heroPanel.Controls.Add(btnScanDecks);
             heroPanel.Controls.Add(btnCopyObs);
             heroPanel.Controls.Add(btnFlightDeck);
@@ -811,11 +796,12 @@ namespace DJVFXLauncher
             Size = new Size(Width, showAdvancedModes ? 965 : 480);
         }
 
-        private void SetPreferredBrowser(string browser)
+        private void LaunchInBrowser(string browser)
         {
             config.PreferredBrowser = browser;
             SaveConfig();
             RefreshUIState();
+            LaunchModeById(config.DefaultMode);
         }
 
         private void CopyObsUrlAndPrepare()
@@ -977,19 +963,10 @@ namespace DJVFXLauncher
         private void RefreshUIState()
         {
             var def = GetMode(config.DefaultMode);
-            string bName = config.PreferredBrowser == "chrome"
-                ? "Google Chrome"
-                : (config.PreferredBrowser == "edge" ? "Microsoft Edge" : "System Default Browser");
-            lblDefaultHeroSub.Text = string.Format(
-                "Starts Decks Bridge + 3D Visuals • Opens {0}{1} ({2})",
-                bName,
-                config.LaunchFullscreen ? " in Full Screen" : "",
-                def.Title
-            );
-
-            StyleBrowserButton(btnBrowserChrome, config.PreferredBrowser == "chrome");
-            StyleBrowserButton(btnBrowserEdge, config.PreferredBrowser == "edge");
-            StyleBrowserButton(btnBrowserDefault, config.PreferredBrowser == "default");
+            string fsLabel = config.LaunchFullscreen ? "FULL SCREEN" : "WINDOW";
+            if (btnPrimaryLaunch != null) btnPrimaryLaunch.Text = "🌐  START IN CHROME (" + fsLabel + ")";
+            if (btnBrowserEdge != null) btnBrowserEdge.Text = "🔷  START IN EDGE (" + fsLabel + ")";
+            lblDefaultHeroSub.Text = "Starts Decks Bridge + 3D Visuals • Mode: " + def.Title;
 
             if (config.ShowInMenuBar)
             {

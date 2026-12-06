@@ -618,6 +618,12 @@ final class VFXLauncherController: ObservableObject {
         statusBanner = "📡 Copied OBS URL (\(obsUrl)) & started services!"
     }
 
+    func launchInBrowser(_ browser: String) {
+        config.preferredBrowser = browser
+        saveConfig()
+        launchMode(config.defaultMode)
+    }
+
     func openURLInPreferredBrowser(_ urlString: String, fullscreenOverride: Bool? = nil) {
         let useFullscreen = fullscreenOverride ?? config.launchFullscreen
         let browser = config.preferredBrowser
@@ -637,16 +643,24 @@ final class VFXLauncherController: ObservableObject {
                 try? proc.run()
                 appendLog("[Browser] Opened Google Chrome\(useFullscreen ? " (Full Screen)" : ""): \(urlString)")
 
+                // Always bring Google Chrome straight to the foreground via LaunchServices/NSRunningApplication
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) {
+                    NSRunningApplication
+                        .runningApplications(withBundleIdentifier: "com.google.Chrome")
+                        .first?
+                        .activate(options: [.activateAllWindows, .activateIgnoringOtherApps])
+                }
+
                 if useFullscreen {
                     let script = """
-                    delay 0.55
+                    delay 0.65
                     tell application "Google Chrome"
                         activate
                         try
                             set bounds of front window to {0, 0, \(screenW), \(screenH)}
                         end try
                     end tell
-                    delay 0.25
+                    delay 0.30
                     try
                         tell application "System Events"
                             tell process "Google Chrome"
@@ -660,20 +674,39 @@ final class VFXLauncherController: ObservableObject {
                     runAppleScriptAsync(script)
                 }
                 return
+            } else {
+                // Fallback via macOS `open -a "Google Chrome"`
+                let openProc = Process()
+                openProc.executableURL = URL(fileURLWithPath: "/usr/bin/open")
+                openProc.arguments = ["-a", "Google Chrome", urlString]
+                try? openProc.run()
+                appendLog("[Browser] Opened Google Chrome via open -a: \(urlString)")
+                return
             }
         } else if browser == "safari" {
-            let script: String
+            // Open directly via macOS `open -a Safari` (guaranteed even if Apple Events isn't approved yet)
+            let openProc = Process()
+            openProc.executableURL = URL(fileURLWithPath: "/usr/bin/open")
+            openProc.arguments = ["-a", "Safari", urlString]
+            try? openProc.run()
+
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) {
+                NSRunningApplication
+                    .runningApplications(withBundleIdentifier: "com.apple.Safari")
+                    .first?
+                    .activate(options: [.activateAllWindows, .activateIgnoringOtherApps])
+            }
+
             if useFullscreen {
-                script = """
+                let script = """
+                delay 0.65
                 tell application "Safari"
                     activate
-                    make new document with properties {URL:"\(escapedUrl)"}
-                    delay 0.35
                     try
                         set bounds of front window to {0, 0, \(screenW), \(screenH)}
                     end try
                 end tell
-                delay 0.25
+                delay 0.30
                 try
                     tell application "System Events"
                         tell process "Safari"
@@ -684,16 +717,9 @@ final class VFXLauncherController: ObservableObject {
                     end tell
                 end try
                 """
-            } else {
-                script = """
-                tell application "Safari"
-                    activate
-                    make new document with properties {URL:"\(escapedUrl)"}
-                end tell
-                """
+                runAppleScriptAsync(script)
             }
-            appendLog("[Browser] Opened Safari\(useFullscreen ? " (Full Screen)" : ""): \(urlString)")
-            runAppleScriptAsync(script)
+            appendLog("[Browser] Opened Safari\(useFullscreen ? " (Full Screen)" : ""): \(escapedUrl)")
             return
         }
 
@@ -1398,78 +1424,112 @@ struct LauncherRootView: View {
 
     private var simpleLaunchPanel: some View {
         let def = controller.defaultModeObj
-        let browserName = controller.config.preferredBrowser == "chrome"
-            ? "Google Chrome"
-            : (controller.config.preferredBrowser == "safari" ? "Safari" : "Default Browser")
+        let fsSuffix = controller.config.launchFullscreen ? "Full Screen" : "Window"
 
         return VStack(spacing: 14) {
-            // 1. Giant Unmistakable Primary Start Button
-            Button(action: {
-                controller.launchMode(controller.config.defaultMode)
-            }) {
-                HStack(spacing: 14) {
-                    Text(controller.isLaunching ? "⏳" : "🚀")
-                        .font(.system(size: 28))
-
-                    VStack(alignment: .leading, spacing: 3) {
-                        Text(controller.isLaunching ? "STARTING DJ VFX STUDIO..." : "START DJ VFX STUDIO")
-                            .font(.system(size: 20, weight: .black, design: .rounded))
-                            .foregroundColor(Color(hex: "#040814"))
-                        Text("Starts Decks Bridge + 3D Visuals • Opens \(browserName)\(controller.config.launchFullscreen ? " in Full Screen" : "") (\(def.title))")
-                            .font(.system(size: 12, weight: .semibold))
-                            .foregroundColor(Color(hex: "#061529").opacity(0.85))
-                            .lineLimit(1)
-                    }
-
-                    Spacer()
-
-                    Text("⌘↩")
-                        .font(.system(size: 13, weight: .heavy, design: .monospaced))
-                        .foregroundColor(Color(hex: "#040814").opacity(0.75))
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 6)
-                        .background(Color.black.opacity(0.12))
-                        .clipShape(RoundedRectangle(cornerRadius: 7))
-                }
-                .padding(.horizontal, 22)
-                .padding(.vertical, 18)
-                .background(
-                    LinearGradient(
-                        colors: [Color(hex: "#00F2FE"), Color(hex: "#00FFCC"), Color(hex: "#38BDF8")],
-                        startPoint: .leading,
-                        endPoint: .trailing
-                    )
-                )
-                .clipShape(RoundedRectangle(cornerRadius: 14))
-                .shadow(color: Color(hex: "#00F2FE").opacity(0.35), radius: 14, y: 4)
-            }
-            .buttonStyle(.plain)
-            .keyboardShortcut(.return, modifiers: [.command])
-
-            // 2. Simple Browser & Full Screen Selector Row
+            // 1. Two Direct One-Click Launch Buttons (Chrome & Safari — Zero Confusion!)
             HStack(spacing: 12) {
-                Text("OPEN IN:")
-                    .font(.system(size: 10.5, weight: .heavy, design: .monospaced))
-                    .foregroundColor(Color.white.opacity(0.55))
+                Button(action: {
+                    controller.launchInBrowser("chrome")
+                }) {
+                    HStack(spacing: 12) {
+                        Text(controller.isLaunching && controller.config.preferredBrowser == "chrome" ? "⏳" : "🌐")
+                            .font(.system(size: 26))
 
-                browserPill(browser: "chrome", label: "🌐 Google Chrome")
-                browserPill(browser: "safari", label: "🧭 Safari")
-                browserPill(browser: "default", label: "🪟 System Default")
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text("START IN CHROME")
+                                .font(.system(size: 17, weight: .black, design: .rounded))
+                                .foregroundColor(Color(hex: "#040814"))
+                            Text("\(fsSuffix) • Decks Bridge + 3D Visuals")
+                                .font(.system(size: 11.5, weight: .semibold))
+                                .foregroundColor(Color(hex: "#061529").opacity(0.85))
+                                .lineLimit(1)
+                        }
 
-                Spacer()
+                        Spacer()
+                    }
+                    .padding(.horizontal, 18)
+                    .padding(.vertical, 16)
+                    .background(
+                        LinearGradient(
+                            colors: [Color(hex: "#00F2FE"), Color(hex: "#00FFCC")],
+                            startPoint: .leading,
+                            endPoint: .trailing
+                        )
+                    )
+                    .clipShape(RoundedRectangle(cornerRadius: 13))
+                    .shadow(color: Color(hex: "#00F2FE").opacity(0.32), radius: 12, y: 3)
+                }
+                .buttonStyle(.plain)
+                .keyboardShortcut(.return, modifiers: [.command])
 
+                Button(action: {
+                    controller.launchInBrowser("safari")
+                }) {
+                    HStack(spacing: 12) {
+                        Text(controller.isLaunching && controller.config.preferredBrowser == "safari" ? "⏳" : "🧭")
+                            .font(.system(size: 26))
+
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text("START IN SAFARI")
+                                .font(.system(size: 17, weight: .black, design: .rounded))
+                                .foregroundColor(.white)
+                            Text("\(fsSuffix) • Decks Bridge + 3D Visuals")
+                                .font(.system(size: 11.5, weight: .semibold))
+                                .foregroundColor(Color.white.opacity(0.82))
+                                .lineLimit(1)
+                        }
+
+                        Spacer()
+                    }
+                    .padding(.horizontal, 18)
+                    .padding(.vertical, 16)
+                    .background(
+                        LinearGradient(
+                            colors: [Color(hex: "#2563EB"), Color(hex: "#0EA5E9")],
+                            startPoint: .leading,
+                            endPoint: .trailing
+                        )
+                    )
+                    .clipShape(RoundedRectangle(cornerRadius: 13))
+                    .shadow(color: Color(hex: "#0EA5E9").opacity(0.32), radius: 12, y: 3)
+                }
+                .buttonStyle(.plain)
+            }
+
+            // 2. Simple Full Screen Toggle & Default Info Strip
+            HStack(spacing: 12) {
                 Toggle(isOn: Binding(
                     get: { controller.config.launchFullscreen },
                     set: { controller.setLaunchFullscreen($0) }
                 )) {
                     Text("⛶ Launch Full Screen")
-                        .font(.system(size: 12, weight: .bold))
+                        .font(.system(size: 12.5, weight: .bold))
                         .foregroundColor(controller.config.launchFullscreen ? Color(hex: "#00FFCC") : Color.white.opacity(0.75))
                 }
                 .toggleStyle(.checkbox)
+
+                Spacer()
+
+                Text("Mode: \(def.title)")
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundColor(Color.white.opacity(0.55))
+
+                Button(action: {
+                    controller.launchInBrowser("default")
+                }) {
+                    Text("🪟 Open in Default Browser")
+                        .font(.system(size: 11, weight: .bold))
+                        .foregroundColor(Color.white.opacity(0.8))
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 5)
+                        .background(Color.white.opacity(0.08))
+                        .clipShape(RoundedRectangle(cornerRadius: 6))
+                }
+                .buttonStyle(.plain)
             }
             .padding(.horizontal, 14)
-            .padding(.vertical, 10)
+            .padding(.vertical, 9)
             .background(Color.black.opacity(0.32))
             .clipShape(RoundedRectangle(cornerRadius: 10))
             .overlay(

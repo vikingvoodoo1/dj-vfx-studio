@@ -38,6 +38,8 @@ cat > "${CONTENTS_DIR}/Info.plist" << 'EOF'
     <string>13.0</string>
     <key>NSHighResolutionCapable</key>
     <true/>
+    <key>NSAppleEventsUsageDescription</key>
+    <string>DJ VFX Launcher uses Apple Events to open and enter Full Screen mode in Google Chrome and Safari.</string>
     <key>NSAppTransportSecurity</key>
     <dict>
         <key>NSAllowsArbitraryLoads</key>
