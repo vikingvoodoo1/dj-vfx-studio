@@ -321,29 +321,55 @@ function apiHandlerPlugin() {
                         const ext = path.extname(filePath).toLowerCase();
                         const contentType = ext === '.webm' ? 'video/webm' : (ext === '.mov' ? 'video/quicktime' : 'video/mp4');
 
+                        const MAX_OPEN_RANGE_CHUNK = 4 * 1024 * 1024; // 4 MB max per open-ended range request to prevent 1GB+ browser buffering
+                        const attachStreamCleanup = (stream) => {
+                            const cleanup = () => {
+                                if (!stream.destroyed) stream.destroy();
+                            };
+                            req.on('close', cleanup);
+                            res.on('close', cleanup);
+                            res.on('error', cleanup);
+                            stream.on('error', () => {
+                                cleanup();
+                                if (!res.headersSent) {
+                                    res.statusCode = 500;
+                                }
+                                if (!res.writableEnded) {
+                                    res.end();
+                                }
+                            });
+                        };
+
                         if (range) {
                             const parts = range.replace(/bytes=/, "").split("-");
-                            const start = parseInt(parts[0], 10);
-                            const end = parts[1] ? parseInt(parts[1], 10) : fileSize - 1;
-                            const chunksize = (end - start) + 1;
+                            const start = Math.max(0, parseInt(parts[0], 10) || 0);
+                            const requestedEnd = parts[1] ? parseInt(parts[1], 10) : Math.min(start + MAX_OPEN_RANGE_CHUNK - 1, fileSize - 1);
+                            const end = Math.min(requestedEnd, fileSize - 1);
+                            const chunksize = Math.max(0, (end - start) + 1);
                             const fileStream = fs.createReadStream(filePath, { start, end });
+                            attachStreamCleanup(fileStream);
 
                             res.writeHead(206, {
                                 'Content-Range': `bytes ${start}-${end}/${fileSize}`,
                                 'Accept-Ranges': 'bytes',
                                 'Content-Length': chunksize,
                                 'Content-Type': contentType,
+                                'Cache-Control': 'no-store',
                                 'Access-Control-Allow-Origin': '*'
                             });
                             fileStream.pipe(res);
                         } else {
+                            // Even without a Range header, advertise Accept-Ranges and stream cleanly with abort cleanup
+                            const fileStream = fs.createReadStream(filePath);
+                            attachStreamCleanup(fileStream);
                             res.writeHead(200, {
+                                'Accept-Ranges': 'bytes',
                                 'Content-Length': fileSize,
                                 'Content-Type': contentType,
-                                'Accept-Ranges': 'bytes',
+                                'Cache-Control': 'no-store',
                                 'Access-Control-Allow-Origin': '*'
                             });
-                            fs.createReadStream(filePath).pipe(res);
+                            fileStream.pipe(res);
                         }
                     } catch (streamErr) {
                         res.setHeader('Access-Control-Allow-Origin', '*');

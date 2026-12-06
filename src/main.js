@@ -5016,12 +5016,41 @@ async function init() {
             return 'data:image/svg+xml;utf8,' + encodeURIComponent(svg);
         }
 
+        // Strictly serial (1-at-a-time) thumbnail capture queue to prevent decoding 30+ 1GB 4K videos simultaneously
+        const thumbCaptureQueue = [];
+        let thumbCaptureRunning = false;
+
+        function drainThumbCaptureQueue() {
+            if (thumbCaptureRunning || thumbCaptureQueue.length === 0) return;
+            const paneVidEl = document.getElementById('pane-video');
+            if (isCleanDisplay || (paneVidEl && !paneVidEl.classList.contains('active'))) {
+                return;
+            }
+            thumbCaptureRunning = true;
+            const job = thumbCaptureQueue.shift();
+            captureNonBlankVideoFrame(job.url).then((res) => {
+                try { if (job.onDone) job.onDone(res); } catch (e) {}
+            }).finally(() => {
+                thumbCaptureRunning = false;
+                if (thumbCaptureQueue.length > 0) {
+                    setTimeout(drainThumbCaptureQueue, 120);
+                }
+            });
+        }
+
+        function enqueueThumbCapture(url, onDone) {
+            if (!url || isCleanDisplay) return;
+            if (thumbCaptureQueue.some(j => j.url === url)) return;
+            thumbCaptureQueue.push({ url, onDone });
+            drainThumbCaptureQueue();
+        }
+
         function captureNonBlankVideoFrame(videoUrl) {
             return new Promise((resolve) => {
                 if (!videoUrl || videoUrl.startsWith('data:image/svg')) return resolve(null);
                 const cleanUrl = videoUrl.split('#')[0];
                 const v = document.createElement('video');
-                v.preload = 'auto';
+                v.preload = 'metadata';
                 v.muted = true;
                 v.playsInline = true;
                 if (!cleanUrl.startsWith('blob:') && !cleanUrl.startsWith('data:')) {
@@ -5211,6 +5240,16 @@ async function init() {
             }
 
             if (!videoGridContainer) return;
+
+            // Explicitly release any active hover <video> buffers before clearing the grid
+            videoGridContainer.querySelectorAll('video').forEach((oldVid) => {
+                try {
+                    oldVid.pause();
+                    oldVid.removeAttribute('src');
+                    oldVid.load();
+                } catch (e) {}
+            });
+            thumbCaptureQueue.length = 0;
             videoGridContainer.innerHTML = '';
 
             vids.forEach((vid, idx) => {
@@ -5225,12 +5264,11 @@ async function init() {
                 const durLabel = vCfg.playTimeSec > 0 ? `${vCfg.playTimeSec}s (${vCfg.loop ? 'LOOP' : 'ONCE'})` : `${naturalDurStr} (${vCfg.loop ? 'LOOP' : 'ONCE'})`;
                 const hasRealPoster = (vid.thumbnailUrl && vid.thumbnailUrl.startsWith('data:image/jpeg') && vid.thumbnailUrl.length > 1800);
                 const initialPoster = hasRealPoster ? vid.thumbnailUrl : '';
-                const previewSeekTime = vid.previewTime || 1.0;
-                const vidMediaSrc = vid.url.includes('#') ? vid.url : `${vid.url}#t=${previewSeekTime}`;
 
+                // Lazy-load video: preload="none" & NO src at rest (prevents buffering 10GB+ of 4K videos into RAM!)
                 card.innerHTML = `
                     <div class="video-thumb-preview-box" title="Click to Cue Video / Hover to Preview">
-                        <video class="video-card-video" src="${vidMediaSrc}" preload="auto" muted playsinline loop></video>
+                        <video class="video-card-video" preload="none" muted playsinline loop></video>
                         <img class="video-card-poster" src="${initialPoster}" alt="${vid.title}" style="${hasRealPoster ? 'display:block; opacity:1;' : 'display:none;'}">
                         <div class="video-thumb-preview-indicator">▶ LIVE PREVIEW</div>
                         <div class="video-thumb-overlay-hint">▶ HOVER TO PREVIEW</div>
@@ -5263,85 +5301,13 @@ async function init() {
                     thumbVid.playsInline = true;
                 }
 
-                // Frame capture directly from the active DOM video element
-                let frameCaptured = Boolean(vid.thumbnailUrl && vid.thumbnailUrl.startsWith('data:image/jpeg') && vid.thumbnailUrl.length > 1800);
-                const captureFromActiveVideo = () => {
-                    if (frameCaptured && vid.thumbnailUrl && vid.thumbnailUrl.startsWith('data:image/jpeg') && vid.thumbnailUrl.length > 1800) return;
-                    try {
-                        if (thumbVid && thumbVid.videoWidth > 0 && thumbVid.videoHeight > 0) {
-                            const canvas = document.createElement('canvas');
-                            canvas.width = 320;
-                            canvas.height = Math.round(320 * (thumbVid.videoHeight / thumbVid.videoWidth)) || 180;
-                            const ctx = canvas.getContext('2d', { willReadFrequently: true });
-                            ctx.drawImage(thumbVid, 0, 0, canvas.width, canvas.height);
-
-                            let isNotBlank = true;
-                            try {
-                                const imgData = ctx.getImageData(0, 0, canvas.width, canvas.height);
-                                const d = imgData.data;
-                                let totalLuma = 0;
-                                let brightCount = 0;
-                                for (let i = 0; i < d.length; i += 16) {
-                                    const luma = 0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2];
-                                    totalLuma += luma;
-                                    if (luma > 18) brightCount++;
-                                }
-                                const avgLuma = totalLuma / (d.length / 16);
-                                const brightPct = brightCount / (d.length / 16);
-                                isNotBlank = avgLuma > 8 || brightPct > 0.02;
-                            } catch (eCors) {}
-
-                            if (isNotBlank) {
-                                const dataUrl = canvas.toDataURL('image/jpeg', 0.85);
-                                if (dataUrl && dataUrl.length > 1500) {
-                                    frameCaptured = true;
-                                    vid.thumbnailUrl = dataUrl;
-                                    vid.previewTime = thumbVid.currentTime || 1.0;
-                                    if (posterImg) {
-                                        posterImg.src = dataUrl;
-                                        posterImg.style.display = 'block';
-                                        if (!card.classList.contains('is-hover-playing')) {
-                                            posterImg.style.opacity = '1';
-                                        }
-                                    }
-                                    thumbVid.poster = dataUrl;
-                                    saveBanks();
-                                }
-                            } else if (thumbVid.paused && thumbVid.currentTime < 3.5) {
-                                // Frame was black, advance 1.0s to find non-blank visual
-                                thumbVid.currentTime = (thumbVid.currentTime || 0) + 1.0;
-                            }
-                        }
-                    } catch (err) {}
-                };
-
-                // Read duration and seek video element to non-blank preview frame
-                const seekToFirstFrame = () => {
-                    if (thumbVid.duration && !isNaN(thumbVid.duration)) {
-                        vid.duration = thumbVid.duration;
-                        const durBadge = card.querySelector('.video-thumb-dur-badge');
-                        if (durBadge) {
-                            durBadge.textContent = `${Math.floor(vid.duration / 60)}:${Math.floor(vid.duration % 60).toString().padStart(2, '0')}`;
-                        }
-                    }
-                    const targetSeek = vid.previewTime || (vid.duration && vid.duration > 2.0 ? 1.0 : 0.2);
-                    if (thumbVid.paused && (thumbVid.currentTime < 0.1 || isNaN(thumbVid.currentTime))) {
-                        try { thumbVid.currentTime = targetSeek; } catch (e) {}
-                    }
-                    captureFromActiveVideo();
-                };
-                thumbVid.addEventListener('loadedmetadata', seekToFirstFrame);
-                thumbVid.addEventListener('loadeddata', seekToFirstFrame);
-                thumbVid.addEventListener('seeked', captureFromActiveVideo);
-
-                // If real thumbnail not yet captured or if it might be blank, capture it asynchronously
-                const needsCapture = !vid.thumbnailUrl || !vid.thumbnailUrl.startsWith('data:image/jpeg') || (vid.thumbnailUrl.length < 1800);
+                // Queue lightweight 1-at-a-time JPEG thumbnail capture only if poster is missing
+                const needsCapture = !hasRealPoster;
                 if (needsCapture) {
-                    captureNonBlankVideoFrame(vid.url).then((res) => {
+                    enqueueThumbCapture(vid.url, (res) => {
                         if (res && res.thumbnailUrl) {
                             vid.thumbnailUrl = res.thumbnailUrl;
                             vid.previewTime = res.previewTime;
-                            frameCaptured = true;
                             if (posterImg) {
                                 posterImg.src = res.thumbnailUrl;
                                 posterImg.style.display = 'block';
@@ -5349,18 +5315,12 @@ async function init() {
                                     posterImg.style.opacity = '1';
                                 }
                             }
-                            if (thumbVid) {
-                                thumbVid.poster = res.thumbnailUrl;
-                                if (thumbVid.paused) {
-                                    try { thumbVid.currentTime = res.previewTime; } catch (e) {}
-                                }
-                            }
                             saveBanks();
                         }
                     });
                 }
 
-                // Hover to preview: play the video inside the thumbnail area
+                // Hover to preview: attach src ONLY while hovered, and immediately unload on mouseleave to keep RAM near 0 MB
                 let isHovered = false;
                 let playPromise = null;
 
@@ -5374,6 +5334,10 @@ async function init() {
                         thumbVid.defaultMuted = true;
                         thumbVid.muted = true;
                         thumbVid.loop = true;
+                        if (thumbVid.dataset.rawSrc !== vid.url) {
+                            thumbVid.dataset.rawSrc = vid.url;
+                            thumbVid.src = vid.url;
+                        }
                         if (thumbVid.currentTime < 0.1 || isNaN(thumbVid.currentTime)) {
                             const targetSeek = vid.previewTime || 1.0;
                             try { thumbVid.currentTime = targetSeek; } catch (e) {}
@@ -5389,23 +5353,22 @@ async function init() {
                     isHovered = false;
                     card.classList.remove('is-hover-playing');
                     if (thumbVid) {
-                        const doPause = () => {
+                        const doUnload = () => {
                             try {
                                 thumbVid.pause();
-                                const resetTime = vid.previewTime || 1.0;
-                                thumbVid.currentTime = (thumbVid.duration && thumbVid.duration > 0.5)
-                                    ? Math.min(resetTime, thumbVid.duration * 0.5)
-                                    : 0.1;
+                                thumbVid.removeAttribute('src');
+                                delete thumbVid.dataset.rawSrc;
+                                thumbVid.load();
                             } catch (e) {}
                         };
                         if (playPromise !== undefined) {
                             playPromise.then(() => {
-                                if (!isHovered) doPause();
+                                if (!isHovered) doUnload();
                             }).catch(() => {
-                                if (!isHovered) doPause();
+                                if (!isHovered) doUnload();
                             });
                         } else {
-                            doPause();
+                            doUnload();
                         }
                     }
                     if (posterImg && posterImg.src && !posterImg.src.startsWith('data:image/svg')) {
@@ -5496,14 +5459,12 @@ async function init() {
                     const vid = vids[idx];
                     if (!vid) return;
 
-                    const thumbVid = card.querySelector('.video-card-video');
                     const posterImg = card.querySelector('.video-card-poster');
-
                     const hasRealPoster = (vid.thumbnailUrl && vid.thumbnailUrl.startsWith('data:image/jpeg') && vid.thumbnailUrl.length > 1800);
 
                     if (posterImg) {
                         if (hasRealPoster) {
-                            posterImg.src = vid.thumbnailUrl;
+                            if (posterImg.src !== vid.thumbnailUrl) posterImg.src = vid.thumbnailUrl;
                             posterImg.style.display = 'block';
                             if (!card.classList.contains('is-hover-playing')) {
                                 posterImg.style.opacity = '1';
@@ -5512,26 +5473,9 @@ async function init() {
                             posterImg.style.display = 'none';
                         }
                     }
-                    if (thumbVid) {
-                        if (hasRealPoster) {
-                            thumbVid.poster = vid.thumbnailUrl;
-                        }
-                        if (thumbVid.paused) {
-                            const targetSeek = (vid.duration && vid.duration > 0.5)
-                                ? Math.min(vid.previewTime || 1.0, vid.duration * 0.5)
-                                : 0.1;
-                            if (thumbVid.currentTime < 0.1 || isNaN(thumbVid.currentTime)) {
-                                try { thumbVid.currentTime = targetSeek; } catch (e) {}
-                            }
-                        }
-                    }
                 });
-
-                if (videoActivePreviewVid) {
-                    if (videoActivePreviewVid.paused && (videoActivePreviewVid.currentTime === 0 || isNaN(videoActivePreviewVid.currentTime))) {
-                        try { videoActivePreviewVid.currentTime = 0.5; } catch (e) {}
-                    }
-                }
+                // Resume serial 1-at-a-time thumbnail generation now that pane-video is visible
+                drainThumbCaptureQueue();
             });
         }
 
