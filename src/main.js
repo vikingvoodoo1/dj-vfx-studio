@@ -1279,6 +1279,7 @@ async function init() {
             try { stagelinqClient.sendSync(msg); } catch (e) {}
         }
     }
+    window.broadcastSync = broadcastSync;
 
     // Check URL Mode Parameters (Controller vs Clean Stage Display vs OBS Browser Source)
     const urlParams = new URLSearchParams(window.location.search);
@@ -2498,6 +2499,140 @@ async function init() {
         btnObsPaneOverlay.addEventListener('click', () => setOBSOverlayMode(!isOBSOverlayActive, true));
     }
 
+    // Complete Visual State Snapshot Broadcaster (keeps OBS & 2nd Screen 100% locked to Main Screen logos, spin, text & video)
+    function broadcastFullVisualState(fxOverride = null) {
+        if (isOBSMode || isCleanDisplay) return;
+        const activeFx = (fxOverride !== null && fxOverride !== undefined)
+            ? fxOverride
+            : ((vfx && typeof vfx.getCurrentFX === 'function') ? vfx.getCurrentFX() : 0);
+
+        broadcastSync({ type: 'set_fx', fx: activeFx });
+
+        if (typeof vfx?.getVideoState === 'function') {
+            const vState = vfx.getVideoState();
+            if (vState && vState.url) {
+                broadcastSync({
+                    type: 'set_cyber_video',
+                    url: vState.url,
+                    title: vState.title,
+                    useTransition: false,
+                    speed: vState.speed,
+                    muted: vState.muted,
+                    loop: vState.loopMode,
+                    quality: vState.renderQuality,
+                    isPaused: vState.paused
+                });
+            }
+        }
+
+        broadcastSync({ type: 'set_bpm', bpm: bpmVal ? parseFloat(bpmVal.textContent) || 126 : 126 });
+
+        // 1. DJ Logo Full State (including spin, speed, position, offsets, mode, blend, scale & shield)
+        broadcastSync({ type: 'set_logo_vis', vis: isLogoActive ? 'on' : 'off' });
+        broadcastSync({ type: 'set_dj_logo_url', url: currentDjLogoUrl, title: currentDjLogoTitle, isVideo: isCurrentDjVideo });
+        const activeSpin = document.querySelector('#logo-spin-pills .mode-pill.active')?.getAttribute('data-spin') || 'off';
+        broadcastSync({ type: 'set_logo_spin', spin: activeSpin });
+        const spinSpeed = sliderLogoSpinSpeed ? parseFloat(sliderLogoSpinSpeed.value) || 0.2 : 0.2;
+        broadcastSync({ type: 'set_logo_spin_speed', speed: spinSpeed });
+        const activeMode = document.querySelector('#dj-mode-pills .mode-pill.active')?.getAttribute('data-mode') || 'hologram';
+        broadcastSync({ type: 'set_logo_mode', mode: activeMode });
+        const activeBlend = document.querySelector('#dj-blend-pills .mode-pill.active')?.getAttribute('data-blend') || '0';
+        broadcastSync({ type: 'set_logo_blend', blend: activeBlend });
+        const activePos = document.querySelector('#logo-pos-pills .mode-pill.active')?.getAttribute('data-pos') || 'center';
+        broadcastSync({ type: 'set_logo_pos', pos: activePos });
+        if (sliderLogoScale) broadcastSync({ type: 'set_logo_scale', val: parseFloat(sliderLogoScale.value) || 1.0 });
+        if (sliderLogoEdgeMargin) broadcastSync({ type: 'set_logo_edge_margin', val: parseFloat(sliderLogoEdgeMargin.value) || 4 });
+        if (sliderLogoOffsetX) broadcastSync({ type: 'set_logo_offset_x', val: parseFloat(sliderLogoOffsetX.value) || 0 });
+        if (sliderLogoOffsetY) broadcastSync({ type: 'set_logo_offset_y', val: parseFloat(sliderLogoOffsetY.value) || 0 });
+        if (sliderLogoPulse) broadcastSync({ type: 'set_logo_pulse', val: parseFloat(sliderLogoPulse.value) || 50 });
+        if (sliderLogoContrast) broadcastSync({ type: 'set_logo_contrast', val: parseFloat(sliderLogoContrast.value) || 1.35 });
+        if (sliderLogoBright) broadcastSync({ type: 'set_logo_bright', val: parseFloat(sliderLogoBright.value) || 1.15 });
+        if (checkLogoShield) broadcastSync({ type: 'set_logo_shield', active: checkLogoShield.checked });
+        if (selectLogoTrans) broadcastSync({ type: 'set_layer_transition', layer: 'logo', effect: selectLogoTrans.value });
+
+        // 2. Station Logo Full State
+        broadcastSync({ type: 'set_station_logo_vis', vis: isStationLogoActive });
+        broadcastSync({ type: 'set_station_logo_url', url: currentStationLogoUrl, title: currentStationLogoTitle, isVideo: isCurrentStationVideo });
+        const activeStMode = document.querySelector('#station-mode-pills .mode-pill.active')?.getAttribute('data-st-mode') || 'overlay';
+        broadcastSync({ type: 'set_station_logo_mode', mode: activeStMode });
+        const activeStBlend = document.querySelector('#station-blend-pills .mode-pill.active')?.getAttribute('data-st-blend') || '0';
+        broadcastSync({ type: 'set_station_logo_blend', blend: activeStBlend });
+        const activeStPos = document.querySelector('#station-pos-pills .mode-pill.active')?.getAttribute('data-st-pos') || 'top-right';
+        broadcastSync({ type: 'set_station_logo_pos', pos: activeStPos });
+        const activeStSpin = document.querySelector('#station-spin-pills .mode-pill.active')?.getAttribute('data-st-spin') || 'off';
+        broadcastSync({ type: 'set_station_logo_spin', spin: activeStSpin });
+        if (sliderStationSpinSpeed) broadcastSync({ type: 'set_station_logo_spin_speed', speed: parseFloat(sliderStationSpinSpeed.value) || 0.2 });
+        if (sliderStationScale) broadcastSync({ type: 'set_station_logo_scale', val: parseFloat(sliderStationScale.value) || 0.85 });
+        if (sliderStationEdgeMargin) broadcastSync({ type: 'set_station_edge_margin', val: parseFloat(sliderStationEdgeMargin.value) || 4 });
+        if (sliderStationOffsetX) broadcastSync({ type: 'set_station_offset_x', val: parseFloat(sliderStationOffsetX.value) || 0 });
+        if (sliderStationOffsetY) broadcastSync({ type: 'set_station_offset_y', val: parseFloat(sliderStationOffsetY.value) || 0 });
+        if (sliderStationPulse) broadcastSync({ type: 'set_station_logo_pulse', val: parseFloat(sliderStationPulse.value) || 25 });
+        if (sliderStationContrast) broadcastSync({ type: 'set_station_logo_contrast', val: parseFloat(sliderStationContrast.value) || 1.25 });
+        if (sliderStationBright) broadcastSync({ type: 'set_station_logo_bright', val: parseFloat(sliderStationBright.value) || 1.05 });
+        if (checkStationShield) broadcastSync({ type: 'set_station_logo_shield', active: checkStationShield.checked });
+        if (selectStationTrans) broadcastSync({ type: 'set_layer_transition', layer: 'station', effect: selectStationTrans.value });
+
+        // 3. Event Flyer Full State
+        broadcastSync({ type: 'set_flyer_vis', vis: isFlyerActive });
+        broadcastSync({ type: 'set_flyer_url', url: currentFlyerUrl, title: currentFlyerTitle, isVideo: isCurrentFlyerVideo });
+        const activeFlMode = document.querySelector('#flyer-mode-pills .mode-pill.active')?.getAttribute('data-fl-mode') || 'overlay';
+        broadcastSync({ type: 'set_flyer_mode', mode: activeFlMode });
+        const activeFlBlend = document.querySelector('#flyer-blend-pills .mode-pill.active')?.getAttribute('data-fl-blend') || '0';
+        broadcastSync({ type: 'set_flyer_blend', blend: activeFlBlend });
+        const activeFlPos = document.querySelector('#flyer-pos-pills .mode-pill.active')?.getAttribute('data-fl-pos') || 'center';
+        broadcastSync({ type: 'set_flyer_pos', pos: activeFlPos });
+        const activeFlSpin = document.querySelector('#flyer-spin-pills .mode-pill.active')?.getAttribute('data-fl-spin') || 'off';
+        broadcastSync({ type: 'set_flyer_spin', spin: activeFlSpin });
+        if (sliderFlyerSpinSpeed) broadcastSync({ type: 'set_flyer_spin_speed', speed: parseFloat(sliderFlyerSpinSpeed.value) || 0.2 });
+        if (sliderFlyerScale) broadcastSync({ type: 'set_flyer_scale', val: parseFloat(sliderFlyerScale.value) || 1.0 });
+        if (sliderFlyerEdgeMargin) broadcastSync({ type: 'set_flyer_edge_margin', val: parseFloat(sliderFlyerEdgeMargin.value) || 4 });
+        if (sliderFlyerOffsetX) broadcastSync({ type: 'set_flyer_offset_x', val: parseFloat(sliderFlyerOffsetX.value) || 0 });
+        if (sliderFlyerOffsetY) broadcastSync({ type: 'set_flyer_offset_y', val: parseFloat(sliderFlyerOffsetY.value) || 0 });
+        if (sliderFlyerPulse) broadcastSync({ type: 'set_flyer_pulse', val: parseFloat(sliderFlyerPulse.value) || 20 });
+        if (sliderFlyerContrast) broadcastSync({ type: 'set_flyer_contrast', val: parseFloat(sliderFlyerContrast.value) || 1.15 });
+        if (sliderFlyerBright) broadcastSync({ type: 'set_flyer_bright', val: parseFloat(sliderFlyerBright.value) || 1.0 });
+        if (checkFlyerShield) broadcastSync({ type: 'set_flyer_shield', active: checkFlyerShield.checked });
+        if (selectFlyerTrans) broadcastSync({ type: 'set_layer_transition', layer: 'flyer', effect: selectFlyerTrans.value });
+
+        // 4. Scene Speed, Retro VHS Text & Macros
+        if (typeof SceneProfileManager !== 'undefined') {
+            const prof = SceneProfileManager.getProfile(activeFx);
+            if (prof?.fx?.speed !== undefined) {
+                broadcastSync({ type: 'set_scene_speed', sceneIndex: activeFx, speed: Number(prof.fx.speed) || 1.0 });
+            }
+            const vhsProf = SceneProfileManager.getProfile(23);
+            if (vhsProf?.retroVhsText) {
+                broadcastSync({ type: 'set_retro_vhs_config', config: vhsProf.retroVhsText });
+            }
+        }
+        if (sliderGain) broadcastSync({ type: 'set_gain', val: parseFloat(sliderGain.value) || 1.0 });
+        if (sliderSens) broadcastSync({ type: 'set_sens', val: parseFloat(sliderSens.value) || 1.0 });
+        if (sliderBloom) broadcastSync({ type: 'set_bloom', val: parseFloat(sliderBloom.value) || 0.35 });
+        broadcastSync({ type: 'set_obs_output', live: isOBSOutputLive });
+        broadcastSync({ type: 'set_obs_overlay', overlay: isOBSOverlayActive });
+        broadcastSync({ type: 'set_track_banner_enabled', enabled: isTrackBannerEnabled });
+        broadcastSync({ type: 'set_track_banner_scale', scale: trackBannerScale });
+        broadcastSync({ type: 'set_track_delay', delay: trackDelaySec });
+        broadcastSync({ type: 'set_track_duration', duration: trackDurationSec });
+        broadcastSync({ type: 'set_vu_markers_enabled', enabled: isVuMarkersEnabled });
+    }
+    window.broadcastFullVisualState = broadcastFullVisualState;
+
+    // When OBS switches to the VFX scene, automatically pull the latest full visual state from the Master Console
+    if (isOBSMode || isCleanDisplay) {
+        let lastObsStatePullTime = 0;
+        const requestLatestMasterState = () => {
+            const nowPull = performance.now();
+            if (nowPull - lastObsStatePullTime < 500) return;
+            lastObsStatePullTime = nowPull;
+            broadcastSync({ type: 'request_state' });
+        };
+        document.addEventListener('visibilitychange', () => {
+            if (!document.hidden) requestLatestMasterState();
+        });
+        window.addEventListener('focus', requestLatestMasterState);
+    }
+
     // Centralized Sync Message Handler (Consumes from BOTH BroadcastChannel AND WebSocket Bridge)
     function handleSyncMessage(msg) {
         if (!msg) return;
@@ -2768,96 +2903,18 @@ async function init() {
             if (msg.layer === 'logo') vfx.setLogoVisible(false);
             else if (msg.layer === 'station') vfx.setStationLogoVisible(false);
             else if (msg.layer === 'flyer') vfx.setFlyerVisible(false);
+        } else if (msg.type === 'set_scene_speed') {
+            if (vfx && typeof vfx.setSceneSpeed === 'function' && msg.sceneIndex !== undefined && msg.speed !== undefined) {
+                vfx.setSceneSpeed(msg.sceneIndex, msg.speed);
+            }
+        } else if (msg.type === 'set_retro_vhs_config') {
+            if (vfx && vfx.retroVhsTextScene && msg.config) {
+                vfx.retroVhsTextScene.updateConfig(msg.config);
+            }
         } else if (msg.type === 'request_state') {
-            // Broadcast full current state snapshot (from master controller or clean display)
-            if (!isOBSMode) {
-                broadcastSync({ type: 'set_fx', fx: vfx.getCurrentFX() });
-                if (typeof vfx?.getVideoState === 'function') {
-                    const vState = vfx.getVideoState();
-                    if (vState && vState.url) {
-                        broadcastSync({
-                            type: 'set_cyber_video',
-                            url: vState.url,
-                            title: vState.title,
-                            useTransition: false,
-                            speed: vState.speed,
-                            muted: vState.muted,
-                            loop: vState.loopMode,
-                            quality: vState.renderQuality,
-                            isPaused: vState.paused
-                        });
-                    }
-                }
-                broadcastSync({ type: 'set_bpm', bpm: bpmVal ? parseFloat(bpmVal.textContent) || 126 : 126 });
-                broadcastSync({ type: 'set_logo_vis', vis: isLogoActive ? 'on' : 'off' });
-                broadcastSync({ type: 'set_dj_logo_url', url: currentDjLogoUrl, title: currentDjLogoTitle, isVideo: isCurrentDjVideo });
-                const activeSpin = document.querySelector('#logo-spin-pills .mode-pill.active')?.getAttribute('data-spin') || 'off';
-                broadcastSync({ type: 'set_logo_spin', spin: activeSpin });
-                const spinSpeed = sliderLogoSpinSpeed ? parseFloat(sliderLogoSpinSpeed.value) || 0.2 : 0.2;
-                broadcastSync({ type: 'set_logo_spin_speed', speed: spinSpeed });
-                const activeMode = document.querySelector('.mode-pill[data-mode].active')?.getAttribute('data-mode') || 'hologram';
-                broadcastSync({ type: 'set_logo_mode', mode: activeMode });
-                const activeBlend = document.querySelector('.mode-pill[data-blend].active')?.getAttribute('data-blend') || '0';
-                broadcastSync({ type: 'set_logo_blend', blend: activeBlend });
-                const activePos = document.querySelector('#logo-pos-pills .mode-pill.active')?.getAttribute('data-pos') || 'center';
-                broadcastSync({ type: 'set_logo_pos', pos: activePos });
-                if (sliderLogoScale) broadcastSync({ type: 'set_logo_scale', val: parseFloat(sliderLogoScale.value) || 1.0 });
-                if (sliderLogoEdgeMargin) broadcastSync({ type: 'set_logo_edge_margin', val: parseFloat(sliderLogoEdgeMargin.value) || 4 });
-                if (sliderLogoPulse) broadcastSync({ type: 'set_logo_pulse', val: parseFloat(sliderLogoPulse.value) || 50 });
-                if (sliderLogoContrast) broadcastSync({ type: 'set_logo_contrast', val: parseFloat(sliderLogoContrast.value) || 1.35 });
-                if (sliderLogoBright) broadcastSync({ type: 'set_logo_bright', val: parseFloat(sliderLogoBright.value) || 1.15 });
-                if (checkLogoShield) broadcastSync({ type: 'set_logo_shield', active: checkLogoShield.checked });
-                if (selectLogoTrans) broadcastSync({ type: 'set_layer_transition', layer: 'logo', effect: selectLogoTrans.value });
-
-                // Station Logo Sync Snapshot
-                broadcastSync({ type: 'set_station_logo_vis', vis: isStationLogoActive });
-                broadcastSync({ type: 'set_station_logo_url', url: currentStationLogoUrl, title: currentStationLogoTitle, isVideo: isCurrentStationVideo });
-                const activeStMode = document.querySelector('#station-mode-pills .mode-pill.active')?.getAttribute('data-st-mode') || 'overlay';
-                broadcastSync({ type: 'set_station_logo_mode', mode: activeStMode });
-                const activeStBlend = document.querySelector('#station-blend-pills .mode-pill.active')?.getAttribute('data-st-blend') || '0';
-                broadcastSync({ type: 'set_station_logo_blend', blend: activeStBlend });
-                const activeStPos = document.querySelector('#station-pos-pills .mode-pill.active')?.getAttribute('data-st-pos') || 'top-right';
-                broadcastSync({ type: 'set_station_logo_pos', pos: activeStPos });
-                const activeStSpin = document.querySelector('#station-spin-pills .mode-pill.active')?.getAttribute('data-st-spin') || 'off';
-                broadcastSync({ type: 'set_station_logo_spin', spin: activeStSpin });
-                if (sliderStationSpinSpeed) broadcastSync({ type: 'set_station_logo_spin_speed', speed: parseFloat(sliderStationSpinSpeed.value) || 0.2 });
-                if (sliderStationScale) broadcastSync({ type: 'set_station_logo_scale', val: parseFloat(sliderStationScale.value) || 0.85 });
-                if (sliderStationEdgeMargin) broadcastSync({ type: 'set_station_edge_margin', val: parseFloat(sliderStationEdgeMargin.value) || 4 });
-                if (sliderStationPulse) broadcastSync({ type: 'set_station_logo_pulse', val: parseFloat(sliderStationPulse.value) || 25 });
-                if (sliderStationContrast) broadcastSync({ type: 'set_station_logo_contrast', val: parseFloat(sliderStationContrast.value) || 1.25 });
-                if (sliderStationBright) broadcastSync({ type: 'set_station_logo_bright', val: parseFloat(sliderStationBright.value) || 1.05 });
-                if (checkStationShield) broadcastSync({ type: 'set_station_logo_shield', active: checkStationShield.checked });
-                if (selectStationTrans) broadcastSync({ type: 'set_layer_transition', layer: 'station', effect: selectStationTrans.value });
-
-                // Event Flyer Sync Snapshot
-                broadcastSync({ type: 'set_flyer_vis', vis: isFlyerActive });
-                broadcastSync({ type: 'set_flyer_url', url: currentFlyerUrl, title: currentFlyerTitle, isVideo: isCurrentFlyerVideo });
-                const activeFlMode = document.querySelector('#flyer-mode-pills .mode-pill.active')?.getAttribute('data-fl-mode') || 'overlay';
-                broadcastSync({ type: 'set_flyer_mode', mode: activeFlMode });
-                const activeFlBlend = document.querySelector('#flyer-blend-pills .mode-pill.active')?.getAttribute('data-fl-blend') || '0';
-                broadcastSync({ type: 'set_flyer_blend', blend: activeFlBlend });
-                const activeFlPos = document.querySelector('#flyer-pos-pills .mode-pill.active')?.getAttribute('data-fl-pos') || 'center';
-                broadcastSync({ type: 'set_flyer_pos', pos: activeFlPos });
-                const activeFlSpin = document.querySelector('#flyer-spin-pills .mode-pill.active')?.getAttribute('data-fl-spin') || 'off';
-                broadcastSync({ type: 'set_flyer_spin', spin: activeFlSpin });
-                if (sliderFlyerSpinSpeed) broadcastSync({ type: 'set_flyer_spin_speed', speed: parseFloat(sliderFlyerSpinSpeed.value) || 0.2 });
-                if (sliderFlyerScale) broadcastSync({ type: 'set_flyer_scale', val: parseFloat(sliderFlyerScale.value) || 1.0 });
-                if (sliderFlyerEdgeMargin) broadcastSync({ type: 'set_flyer_edge_margin', val: parseFloat(sliderFlyerEdgeMargin.value) || 4 });
-                if (sliderFlyerPulse) broadcastSync({ type: 'set_flyer_pulse', val: parseFloat(sliderFlyerPulse.value) || 20 });
-                if (sliderFlyerContrast) broadcastSync({ type: 'set_flyer_contrast', val: parseFloat(sliderFlyerContrast.value) || 1.15 });
-                if (sliderFlyerBright) broadcastSync({ type: 'set_flyer_bright', val: parseFloat(sliderFlyerBright.value) || 1.0 });
-                if (checkFlyerShield) broadcastSync({ type: 'set_flyer_shield', active: checkFlyerShield.checked });
-                if (selectFlyerTrans) broadcastSync({ type: 'set_layer_transition', layer: 'flyer', effect: selectFlyerTrans.value });
-
-                if (sliderGain) broadcastSync({ type: 'set_gain', val: parseFloat(sliderGain.value) || 1.0 });
-                if (sliderSens) broadcastSync({ type: 'set_sens', val: parseFloat(sliderSens.value) || 1.0 });
-                if (sliderBloom) broadcastSync({ type: 'set_bloom', val: parseFloat(sliderBloom.value) || 0.35 });
-                broadcastSync({ type: 'set_obs_output', live: isOBSOutputLive });
-                broadcastSync({ type: 'set_obs_overlay', overlay: isOBSOverlayActive });
-                broadcastSync({ type: 'set_track_banner_scale', scale: trackBannerScale });
-                broadcastSync({ type: 'set_track_delay', delay: trackDelaySec });
-                broadcastSync({ type: 'set_track_duration', duration: trackDurationSec });
-                broadcastSync({ type: 'set_vu_markers_enabled', enabled: isVuMarkersEnabled });
+            // Broadcast full current state snapshot (from master controller only)
+            if (!isOBSMode && !isCleanDisplay) {
+                broadcastFullVisualState();
             }
         } else if (msg.type === 'set_hue_enabled') {
             isHueActive = !!msg.enabled;
@@ -6563,8 +6620,8 @@ async function init() {
             localStorage.setItem('dj_vfx_current_fx', String(targetIndex));
         } catch (e) {}
 
-        // Auto-recall scene profile parameters (Logos, Positioning, Spin, Macro Faders, Lighting)
-        if (typeof applySceneProfile === 'function') {
+        // Auto-recall local scene profile ONLY on Master Console (OBS/Stage slaves obey master broadcast!)
+        if (!isOBSMode && !isCleanDisplay && broadcast && typeof applySceneProfile === 'function') {
             applySceneProfile(targetIndex);
         }
 
@@ -6588,23 +6645,7 @@ async function init() {
         }
 
         if (broadcast) {
-            broadcastSync({ type: 'set_fx', fx: targetIndex });
-            if (targetIndex === 22 && typeof vfx?.getVideoState === 'function') {
-                const vState = vfx.getVideoState();
-                if (vState && vState.url) {
-                    broadcastSync({
-                        type: 'set_cyber_video',
-                        url: vState.url,
-                        title: vState.title,
-                        useTransition: false,
-                        speed: vState.speed,
-                        muted: vState.muted,
-                        loop: vState.loopMode,
-                        quality: vState.renderQuality,
-                        isPaused: vState.paused
-                    });
-                }
-            }
+            broadcastFullVisualState(targetIndex);
         }
 
         if (targetIndex === 3) {
@@ -8042,6 +8083,9 @@ async function init() {
             if (!snap) return;
             const currentFx = (vfx && typeof vfx.getCurrentFX === 'function') ? vfx.getCurrentFX() : 22;
             applySceneProfile(currentFx, snap);
+            if (!isOBSMode && !isCleanDisplay && typeof broadcastFullVisualState === 'function') {
+                broadcastFullVisualState(currentFx);
+            }
         },
         getActiveVideoId: () => currentActiveVideoId,
         renderVideoGrid: () => renderVideoGrid(),
@@ -11387,8 +11431,13 @@ async function init() {
         },
         onConnect: () => {
             if (!isOBSMode && !isCleanDisplay) {
-                const curFX = (vfx && typeof vfx.getCurrentFX === 'function') ? vfx.getCurrentFX() : 3;
-                broadcastSync({ type: 'set_fx', fx: curFX });
+                setTimeout(() => {
+                    if (typeof broadcastFullVisualState === 'function') {
+                        broadcastFullVisualState();
+                    }
+                }, 250);
+            } else {
+                broadcastSync({ type: 'request_state' });
             }
         },
         onStatusChange: (status) => {

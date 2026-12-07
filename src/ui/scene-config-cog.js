@@ -1415,6 +1415,9 @@ export function initSceneConfigCogController({
             if (vfx && vfx.retroVhsTextScene) {
                 vfx.retroVhsTextScene.updateConfig(prof.retroVhsText);
             }
+            if (typeof window.broadcastSync === 'function') {
+                window.broadcastSync({ type: 'set_retro_vhs_config', config: prof.retroVhsText });
+            }
             renderSnapshotSummary(23);
             refreshAllSceneCardBadges();
         }

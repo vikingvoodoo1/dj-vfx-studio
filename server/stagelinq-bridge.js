@@ -129,16 +129,36 @@ function markHardwareActivity(devName = 'Denon Prime') {
     }
 }
 
+function getSyncCacheKey(msg) {
+    if (!msg || !msg.type) return '';
+    if (msg.type === 'set_layer_transition' && msg.layer) {
+        return `${msg.type}:${msg.layer}`;
+    }
+    return msg.type;
+}
+
+function replayGlobalSyncState(ws) {
+    const priorityOrder = ['set_fx', 'set_cyber_video'];
+    for (const key of priorityOrder) {
+        if (globalSyncState.has(key)) {
+            try { ws.send(JSON.stringify(globalSyncState.get(key))); } catch (e) { }
+        }
+    }
+    globalSyncState.forEach((cachedMsg, key) => {
+        if (priorityOrder.includes(key)) return;
+        try { ws.send(JSON.stringify(cachedMsg)); } catch (e) { }
+    });
+}
+
 function handleAllDecksOffline() {
-    if (!isHardwareOnline && connectedDevices.size === 0 && !lastTrackData && lastDeckWaveforms.size === 0 && globalSyncState.size === 0) return;
-    console.log('[Universal Bridge] 🔴 Hardware Decks Offline — Resetting all waveforms, metadata and artwork.');
+    if (!isHardwareOnline && connectedDevices.size === 0 && !lastTrackData && lastDeckWaveforms.size === 0) return;
+    console.log('[Universal Bridge] 🔴 Hardware Decks Offline — Resetting deck waveforms, metadata and artwork.');
     isHardwareOnline = false;
     lastHardwarePacketTimestamp = 0;
     connectedDevices.clear();
     lastTrackData = null;
     lastDeckLoadedTracks.clear();
     lastDeckWaveforms.clear();
-    globalSyncState.clear();
 
     // Reset all 4 decks to clean empty standby states
     for (let d = 1; d <= 4; d++) {
@@ -1177,12 +1197,12 @@ wss.on('connection', (ws, req) => {
                         }));
                     } catch (e) { }
                 });
-                globalSyncState.forEach((cachedMsg) => {
-                    try { ws.send(JSON.stringify(cachedMsg)); } catch (e) { }
-                });
+                replayGlobalSyncState(ws);
+                // Also relay request_state to the active Master Console so OBS receives a 100% fresh visual snapshot
+                relayToOthers(ws, { type: 'request_state' });
             } else if (msg.type === 'sync_relay' && msg.payload) {
                 if (msg.payload.type?.startsWith('set_')) {
-                    globalSyncState.set(msg.payload.type, msg.payload);
+                    globalSyncState.set(getSyncCacheKey(msg.payload), msg.payload);
                 }
                 relayToOthers(ws, msg.payload);
             } else if (
@@ -1195,7 +1215,7 @@ wss.on('connection', (ws, req) => {
                 msg.type?.startsWith('trigger_')
             ) {
                 if (msg.type?.startsWith('set_')) {
-                    globalSyncState.set(msg.type, msg);
+                    globalSyncState.set(getSyncCacheKey(msg), msg);
                 }
                 relayToOthers(ws, msg);
             } else if (msg.type === 'scan_decks') {
