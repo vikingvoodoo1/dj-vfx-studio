@@ -123,6 +123,15 @@ const csHasTimeIs = winCs.includes('UpdateTimeIsBanner') && winCs.includes('http
 check('timeis-banner', 'macOS Launcher includes Time.is Atomic Clock banner', swiftHasTimeIs);
 check('timeis-banner', 'Windows Launcher includes Time.is Atomic Clock banner', csHasTimeIs);
 
+// 4c. 16-Pad Touch Deck Parity
+console.log('\n📱 4c. [pad-deck] Verifying 16-Pad Touch Deck Integration Across All Launchers...');
+const swiftHasPadDeck = macSwift.includes('padDeckView') && macSwift.includes(':8080/pad');
+const csHasPadDeck = winCs.includes('btnPadDeck') && winCs.includes(':8080/pad');
+const electronHasPadDeck = electronManager.includes('view-paddeck') && electronManager.includes(':8080/pad');
+check('pad-deck', 'macOS Launcher integrates Pad Deck tab, WebView & browser launch', swiftHasPadDeck);
+check('pad-deck', 'Windows Launcher integrates Touch Pad Deck action & tray menu', csHasPadDeck);
+check('pad-deck', 'Electron Launcher integrates Touch Pad Deck tab & iframe', electronHasPadDeck);
+
 // 5. Binary Build Freshness
 console.log('\n⏱️  5. [build-freshness] Checking Native Binary Build Timestamps...');
 if (fs.existsSync(macAppBinary)) {

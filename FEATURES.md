@@ -6,6 +6,19 @@ This document tracks all features, architectural components, lighting integratio
 
 ## 🚀 Complete Feature Catalog
 
+### 0. 📱 4-Bank × 16-Pad iPad Touch Deck & Stream Deck Remote Control *(NEW)*
+- [x] **Standalone Zero-WebGL iPad Touch Deck (`http://<lan-ip>:8080/pad`)**: Fast, battery-friendly dark-room 4×4 touch grid with Safari *Add to Home Screen* full-screen support, swipe left/right + 4 big bank tabs, live BPM/Track header, pinned emergency actions (`⚡ STROBE`, `⏭ NEXT`, `☀️ 70% WHT`), and real-time ON-AIR tally glow via WebSocket.
+- [x] **4 Customizable Banks (64 Pads Total, Persisted on Bridge `:8080`)**:
+  1. **Bank 1 — `✨ VFX SCENES`**: 16 favourite 3D VFX scenes, pin/unpin directly from any scene's ⚙️ Config Cog.
+  2. **Bank 2 — `🎬 VIDEO SCENES`**: 16 favourite Cyber Cinema video loops (auto-switches to Scene 23, loads remembered logo/spin/lighting config, syncs to OBS), pin/unpin from any video's ⚙️ Config Cog.
+  3. **Bank 3 — `🎧 DJ LOGO`**: Live DJ Logo ON/OFF, Pop/Dismiss, Spin modes (`Static`, `Center Spin`, `3D Orbit`, `Free Roam`), Position presets, Display modes, Size +/-, and Station/Flyer toggles.
+  4. **Bank 4 — `💡 LIGHTING`**: Philips Hue Sync/Power/70% Warm White, Hue reaction modes, Kick Strobe, Room Flash, VFX Strobe, Auto-VJ, and DMX Output/Blackout/Blinder.
+- [x] **Stream Deck & Universal HTTP REST API (`:8080/api/vfx/*`)**: Trigger any pad via `GET /api/vfx/pad/:bank/:slot`, active-bank `/api/vfx/pad/:slot`, `/api/vfx/bank/next|1..4`, `/api/vfx/scene/:id`, `/api/vfx/video`, `/api/vfx/action/:name`, and poll `/api/vfx/status` (works with Elgato Stream Deck API Ninja / Web Requests & Bitfocus Companion).
+- [x] **Integrated Launcher Tab & Studio Configurator**: Embedded **`📱 Pad Deck`** tab inside `DJ VFX Launcher.app` (macOS) & Electron Launcher + quick-launch in Windows Launcher (with Copy iPad URL & Open in Chrome/Safari/Browser), plus visual 4×4 editor & QR code in Console **Setup → `📱 PAD DECK`** (and Perform bar `📱 PADS` button).
+- [x] **Multi-Tab WebGL Performance Guard**: Deduplicated BroadcastChannel/WebSocket sync IDs, GPU `VideoTexture` disposal + URL change guard in `loadLogoMedia`/`loadStationLogoMedia`/`loadFlyerMedia`, background-tab WebGL sleep (`document.hidden` for non-OBS/Stage tabs), and single-active-master tab lease for Pad Deck triggers.
+
+---
+
 ### 1. 🖼️ 3-Layer 3D Branding & Event Promo Engine *(NEW & ENHANCED)*
 - [x] **3 Independent Hardware-Accelerated 3D Layers**:
   1. **🎧 DJ Logo & Animated Video Layer**: Supports MP4 video loops (e.g. jkmclaren Shock) and PNG/JPG images with IndexedDB persistence (`dj_logos` store).

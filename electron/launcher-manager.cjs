@@ -403,6 +403,7 @@ function buildLauncherHTML(config, activeState) {
         </div>
         <div class="launcher-tabs">
             <button class="launcher-tab-btn active" id="tab-btn-modes"><span>⚡</span> Studio Modes</button>
+            <button class="launcher-tab-btn" id="tab-btn-paddeck"><span>📱</span> Touch Pad Deck</button>
             <button class="launcher-tab-btn" id="tab-btn-flightdeck"><span>🌐</span> Website & Flight Deck</button>
         </div>
         <button id="btn-toggle-menubar" class="menubar-pill">
@@ -449,6 +450,21 @@ function buildLauncherHTML(config, activeState) {
             </div>
         </div>
         <iframe id="iframe-flightdeck" src="about:blank" style="flex:1; width:100%; min-height:560px; border:1px solid var(--border); border-radius:12px; background:#070913;"></iframe>
+    </div>
+
+    <div id="view-paddeck" class="tab-content hidden" style="flex:1; display:flex; flex-direction:column; gap:10px;">
+        <div class="hero-bar" style="padding:10px 16px;">
+            <div class="hero-info">
+                <div class="hero-label">📱 16-Pad Touch Deck &amp; Stream Deck</div>
+                <div id="lbl-paddeck-url" style="font-size:12px; color:#00ffcc; font-family:monospace;">http://localhost:8080/pad</div>
+            </div>
+            <div class="hero-actions">
+                <button id="btn-copy-paddeck-url" class="btn-secondary">📋 Copy iPad URL</button>
+                <button id="btn-reload-paddeck" class="btn-secondary">↻ Reload Pad Deck</button>
+                <button id="btn-open-browser-paddeck" class="btn-primary">↗ Open in External Browser</button>
+            </div>
+        </div>
+        <iframe id="iframe-paddeck" src="about:blank" style="flex:1; width:100%; min-height:560px; border:1px solid rgba(255,0,170,0.35); border-radius:12px; background:#07080d;"></iframe>
     </div>
 
 <script>
@@ -561,27 +577,65 @@ function buildLauncherHTML(config, activeState) {
         }
     });
 
-    // Launcher Tab Switcher & Flight Deck Controls
+    // Launcher Tab Switcher, Touch Pad Deck & Flight Deck Controls
     const tabBtnModes = document.getElementById('tab-btn-modes');
+    const tabBtnPaddeck = document.getElementById('tab-btn-paddeck');
     const tabBtnFlightdeck = document.getElementById('tab-btn-flightdeck');
     const viewModes = document.getElementById('view-modes');
+    const viewPaddeck = document.getElementById('view-paddeck');
     const viewFlightdeck = document.getElementById('view-flightdeck');
+    const iframePaddeck = document.getElementById('iframe-paddeck');
     const iframeFlightdeck = document.getElementById('iframe-flightdeck');
+    const lblPaddeckUrl = document.getElementById('lbl-paddeck-url');
+    let padDeckLanUrl = 'http://localhost:8080/pad';
 
-    tabBtnModes.addEventListener('click', () => {
-        tabBtnModes.classList.add('active');
-        tabBtnFlightdeck.classList.remove('active');
-        viewModes.classList.remove('hidden');
-        viewFlightdeck.classList.add('hidden');
+    function switchLauncherTab(target) {
+        tabBtnModes.classList.toggle('active', target === 'modes');
+        tabBtnPaddeck.classList.toggle('active', target === 'paddeck');
+        tabBtnFlightdeck.classList.toggle('active', target === 'flightdeck');
+        viewModes.classList.toggle('hidden', target !== 'modes');
+        viewPaddeck.classList.toggle('hidden', target !== 'paddeck');
+        viewFlightdeck.classList.toggle('hidden', target !== 'flightdeck');
+    }
+
+    tabBtnModes.addEventListener('click', () => switchLauncherTab('modes'));
+
+    tabBtnPaddeck.addEventListener('click', () => {
+        switchLauncherTab('paddeck');
+        if (!iframePaddeck.src || iframePaddeck.src === 'about:blank' || iframePaddeck.getAttribute('src') === 'about:blank') {
+            iframePaddeck.src = 'http://localhost:8080/pad';
+        }
+        fetch('http://localhost:8080/api/vfx/status')
+            .then(r => r.json())
+            .then(d => {
+                if (d && d.padUrl) {
+                    padDeckLanUrl = d.padUrl;
+                    if (lblPaddeckUrl) lblPaddeckUrl.textContent = d.padUrl;
+                }
+            })
+            .catch(() => {});
     });
 
     tabBtnFlightdeck.addEventListener('click', () => {
-        tabBtnFlightdeck.classList.add('active');
-        tabBtnModes.classList.remove('active');
-        viewFlightdeck.classList.remove('hidden');
-        viewModes.classList.add('hidden');
+        switchLauncherTab('flightdeck');
         if (!iframeFlightdeck.src || iframeFlightdeck.src === 'about:blank' || iframeFlightdeck.getAttribute('src') === 'about:blank') {
             iframeFlightdeck.src = 'http://localhost:5173/flight-deck.html';
+        }
+    });
+
+    document.getElementById('btn-copy-paddeck-url')?.addEventListener('click', () => {
+        if (navigator.clipboard) navigator.clipboard.writeText(padDeckLanUrl).catch(() => {});
+    });
+
+    document.getElementById('btn-reload-paddeck')?.addEventListener('click', () => {
+        iframePaddeck.src = 'http://localhost:8080/pad?t=' + Date.now();
+    });
+
+    document.getElementById('btn-open-browser-paddeck')?.addEventListener('click', () => {
+        if (window.electronAPI && window.electronAPI.openExternal) {
+            window.electronAPI.openExternal('http://localhost:8080/pad');
+        } else {
+            window.open('http://localhost:8080/pad', '_blank');
         }
     });
 

@@ -376,6 +376,17 @@ export function initVideoConfigCogController({
                             </div>
                         </div>
                     </div>
+
+                    <!-- SECTION 5: 📱 TOUCH PAD / STREAM DECK FAVOURITE (BANK 2 — VIDEO SCENES) -->
+                    <div class="scene-cog-card" id="video-cog-pad-fav-section">
+                        <div class="scene-cog-card-header">
+                            <div>
+                                <div class="scene-cog-card-title">📱 IPAD TOUCH DECK / STREAM DECK FAVOURITE (BANK 2)</div>
+                                <div class="scene-cog-card-desc">Pin this Cyber Cinema video loop to any Pad 01–16 on Bank 2 for instant touch/Stream Deck recall</div>
+                            </div>
+                        </div>
+                        <div id="video-cog-pad-fav-picker" style="margin-top:6px;"></div>
+                    </div>
                 </div>
 
                 <div class="scene-cog-footer">
@@ -1352,6 +1363,10 @@ export function initVideoConfigCogController({
         }
         try {
             renderVideoModalState();
+            const vPadPickerEl = document.getElementById('video-cog-pad-fav-picker');
+            if (vPadPickerEl && window.padDeckManager && typeof window.padDeckManager.renderVideoPadFavoritePicker === 'function') {
+                window.padDeckManager.renderVideoPadFavoritePicker(vPadPickerEl, activeVidObj, activeBankIdx, activeVidIdx);
+            }
         } catch (err) {
             console.error('Error rendering video config modal state:', err);
         }

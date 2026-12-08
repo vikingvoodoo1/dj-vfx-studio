@@ -40,6 +40,7 @@ By default, **Mode 1 (`Full Studio Mode`)** is pre-selected as the startup defau
 | **6a** | `bridge-only` | **Hardware Bridge Only (`:8080`)** | Headless Daemon (`:8080`) | Bridge Only (`:8080`) | Runs [`server/stagelinq-bridge.js`](file:///Users/jarikuhanen/agy/dj-vfx-studio/server/stagelinq-bridge.js) headless (Denon StageLinQ, Pioneer Pro DJ Link, Traktor, Hue, OBS, BUTT). |
 | **6b** | `vite-only` | **Visualizer Only (`:5173`)** | `http://localhost:5173/` | Vite Only (`:5173`) | Standalone 3D WebGL visualizer without the Hardware Bridge (pure Microphone / Line-In audio reactive mode). |
 | **7** | `flightdeck` | **JkMcLaren Flight Deck & Social Hub** | `http://localhost:5173/?tab=flightdeck` | Vite (`:5173`) + Bridge (`:8080`) | Opens Studio Console directly to the Web Data Sync, Cloudflare Deployment & Social Promotion Launchpad (`Alt+0`). |
+| **8** | `paddeck` *(Tab & Web)* | **16-Pad Touch Deck & Stream Deck Hub** | `http://localhost:8080/pad` *(LAN: `http://<mac-ip>:8080/pad`)* | Bridge (`:8080`) | Dedicated **`📱 Pad Deck`** tab in macOS & Electron launchers (and quick action/tray menu on Windows) with live embedded 4-bank × 16-pad controller, Copy iPad URL, and 1-click open in Chrome / Safari / External Browser. |
 
 ---
 

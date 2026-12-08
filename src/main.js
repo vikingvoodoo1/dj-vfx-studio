@@ -7,6 +7,7 @@ import { MediaDB } from './services/media-db.js';
 import { initSceneCardThumbnails } from './ui/scene-thumbnails.js';
 import { initSceneConfigCogController, exportFullStudioBackup, importFullStudioBackup } from './ui/scene-config-cog.js';
 import { initVideoConfigCogController, ensureVideoConfig, isVideoConfigured } from './ui/video-config-cog.js';
+import { initPadDeckManager } from './ui/pad-deck-manager.js';
 import { sessionTracker } from './services/session-tracker.js';
 import { sceneTriggersService } from './services/scene-triggers.js';
 import { getDjProfile, getDerivedDjName, saveDjProfile, resetDjProfile, onDjProfileChange } from './services/dj-profile.js';
@@ -1269,14 +1270,19 @@ async function init() {
     let stagelinqClient = null;
     const cachedDeckWaveforms = new Map();
 
+    let _syncSeq = 0;
+    const _syncTabId = Math.random().toString(36).slice(2, 8);
+    const _seenSyncIds = new Set();
+
     // Cross-Process Sync Broadcaster (Sends across BOTH Local BroadcastChannel AND Network WebSocket to OBS / 2nd Screen)
     function broadcastSync(msg) {
         if (!msg) return;
+        const stamped = msg._syncId ? msg : { ...msg, _syncId: `${_syncTabId}_${++_syncSeq}` };
         if (syncChannel) {
-            try { syncChannel.postMessage(msg); } catch (e) {}
+            try { syncChannel.postMessage(stamped); } catch (e) {}
         }
         if (stagelinqClient && stagelinqClient.sendSync) {
-            try { stagelinqClient.sendSync(msg); } catch (e) {}
+            try { stagelinqClient.sendSync(stamped); } catch (e) {}
         }
     }
     window.broadcastSync = broadcastSync;
@@ -2636,6 +2642,15 @@ async function init() {
     // Centralized Sync Message Handler (Consumes from BOTH BroadcastChannel AND WebSocket Bridge)
     function handleSyncMessage(msg) {
         if (!msg) return;
+        if (msg._syncId) {
+            if (_seenSyncIds.has(msg._syncId)) return;
+            _seenSyncIds.add(msg._syncId);
+            if (_seenSyncIds.size > 160) {
+                const oldest = _seenSyncIds.values().next().value;
+                _seenSyncIds.delete(oldest);
+            }
+        }
+        if (window.padDeckManager && window.padDeckManager.handleBridgeMessage(msg)) return;
 
         if (msg.type === 'audio_frame') {
             const rawAudio = msg.audio || {};
@@ -3421,8 +3436,11 @@ async function init() {
             if (djMediaPreviewImg) djMediaPreviewImg.style.display = 'none';
             if (djMediaPreviewVideo) {
                 djMediaPreviewVideo.style.display = 'block';
-                djMediaPreviewVideo.src = url;
-                djMediaPreviewVideo.play().catch(() => {});
+                if (djMediaPreviewVideo.dataset.rawSrc !== url) {
+                    djMediaPreviewVideo.dataset.rawSrc = url;
+                    djMediaPreviewVideo.src = url;
+                }
+                if (djMediaPreviewVideo.paused) djMediaPreviewVideo.play().catch(() => {});
             }
         } else {
             if (djMediaPreviewVideo) {
@@ -3781,8 +3799,11 @@ async function init() {
             if (stationMediaPreviewImg) stationMediaPreviewImg.style.display = 'none';
             if (stationMediaPreviewVideo) {
                 stationMediaPreviewVideo.style.display = 'block';
-                stationMediaPreviewVideo.src = url;
-                stationMediaPreviewVideo.play().catch(() => {});
+                if (stationMediaPreviewVideo.dataset.rawSrc !== url) {
+                    stationMediaPreviewVideo.dataset.rawSrc = url;
+                    stationMediaPreviewVideo.src = url;
+                }
+                if (stationMediaPreviewVideo.paused) stationMediaPreviewVideo.play().catch(() => {});
             }
         } else {
             if (stationMediaPreviewVideo) {
@@ -4124,8 +4145,11 @@ async function init() {
             if (flyerMediaPreviewImg) flyerMediaPreviewImg.style.display = 'none';
             if (flyerMediaPreviewVideo) {
                 flyerMediaPreviewVideo.style.display = 'block';
-                flyerMediaPreviewVideo.src = url;
-                flyerMediaPreviewVideo.play().catch(() => {});
+                if (flyerMediaPreviewVideo.dataset.rawSrc !== url) {
+                    flyerMediaPreviewVideo.dataset.rawSrc = url;
+                    flyerMediaPreviewVideo.src = url;
+                }
+                if (flyerMediaPreviewVideo.paused) flyerMediaPreviewVideo.play().catch(() => {});
             }
         } else {
             if (flyerMediaPreviewVideo) {
@@ -6259,7 +6283,8 @@ async function init() {
             nextClip: transitionToNextVideo,
             playVideoItem,
             ensureFirstFrames,
-            renderGrid: renderVideoGrid
+            renderGrid: renderVideoGrid,
+            getBanks: () => banks
         };
     }
 
@@ -8091,6 +8116,42 @@ async function init() {
         renderVideoGrid: () => renderVideoGrid(),
         showToast
     });
+
+    // Initialize 4-Bank x 16-Pad Touch Deck & Stream Deck Manager
+    window.padDeckManager = initPadDeckManager({
+        vfx,
+        sceneCatalog: SCENE_METADATA,
+        selectFX,
+        getVideoBanks: () => (window.videoPlaybackManager && typeof window.videoPlaybackManager.getBanks === 'function')
+            ? window.videoPlaybackManager.getBanks()
+            : [],
+        playVideoByBankAndIndex: (bIdx, vIdx) => {
+            if (typeof window.playVideoByBankAndIndex === 'function') {
+                window.playVideoByBankAndIndex(bIdx, vIdx);
+            }
+        },
+        sendBridgeMessage: (msg) => {
+            if (stagelinqClient && stagelinqClient.sendSync) {
+                stagelinqClient.sendSync(msg);
+            }
+        },
+        broadcastFullVisualState,
+        showToast,
+        isMaster: !isOBSMode && !isCleanDisplay
+    });
+    const btnOpenPadDeck = document.getElementById('btn-open-pad-deck');
+    if (btnOpenPadDeck) {
+        btnOpenPadDeck.addEventListener('click', (e) => {
+            e.stopPropagation();
+            if (window.padDeckManager) window.padDeckManager.openPadDeckConfigurator(1);
+        });
+    }
+    const subtabBtnPadDeck = document.getElementById('subtab-btn-paddeck');
+    if (subtabBtnPadDeck) {
+        subtabBtnPadDeck.addEventListener('click', () => {
+            if (window.padDeckManager) window.padDeckManager.renderConfigurator();
+        });
+    }
 
     // Check for start tab query parameter
     try {

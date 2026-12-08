@@ -360,12 +360,34 @@ import { execSync, exec } from 'child_process';
 import { recognizeAudio } from './shazam-service.js';
 import { searchAlbumArt } from './artwork-service.js';
 import { FlightDeckService } from './flight-deck-service.js';
+import { createPadDeckService } from './pad-deck-routes.js';
 
 const flightDeckService = new FlightDeckService();
+const padDeckService = createPadDeckService({
+    port: PORT,
+    broadcast,
+    relayToOthers,
+    getLiveBridgeMeta: () => ({
+        bpm: lastBpm || 0,
+        trackTitle: lastTrackData?.title || '',
+        trackArtist: lastTrackData?.artist || ''
+    })
+});
 
 // Setup HTTP + WebSocket Server
 const server = http.createServer(async (req, res) => {
     const reqUrl = new URL(req.url, `http://${req.headers.host || 'localhost'}`);
+
+    // Handle 16-Pad Touch Deck (/pad) & Stream Deck / Universal VFX Control REST API (/api/vfx/*)
+    if (
+        reqUrl.pathname === '/pad' ||
+        reqUrl.pathname === '/pad/' ||
+        reqUrl.pathname === '/touchpad' ||
+        reqUrl.pathname === '/touchpad/' ||
+        reqUrl.pathname.startsWith('/api/vfx')
+    ) {
+        if (await padDeckService.handleHttpRequest(req, res, reqUrl)) return;
+    }
 
     // Handle JkMcLaren Flight Deck & Website Sync Endpoints
     if (reqUrl.pathname.startsWith('/api/flightdeck')) {
@@ -948,6 +970,9 @@ wss.on('connection', (ws, req) => {
         ...buttService.getStatus()
     }));
 
+    // Send 16-Pad Touch Deck config & live status
+    padDeckService.handleWsConnect(ws);
+
     // Send active scene and global parameters to connecting client immediately (OBS Browser Source / 2nd screen / popout)
     if (lastActiveFX !== null && lastActiveFX !== undefined) {
         ws.send(JSON.stringify({
@@ -1010,6 +1035,9 @@ wss.on('connection', (ws, req) => {
     ws.on('message', async (raw) => {
         try {
             const msg = JSON.parse(raw);
+            if (padDeckService.handleWsMessage(ws, msg)) {
+                return;
+            }
             if ((msg.type?.includes('hue') && msg.type !== 'hue_beat') || msg.type === 'set_hue_enabled') {
                 console.log(`[Bridge WS Debug] Received Hue message: type="${msg.type}", payload=`, JSON.stringify(msg));
             }

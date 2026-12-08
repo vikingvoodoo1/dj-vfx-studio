@@ -1,0 +1,635 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="VFX Pad Deck">
+<meta name="mobile-web-app-capable" content="yes">
+<title>DJ VFX Studio — 16-Pad Touch Deck</title>
+<style>
+  :root {
+    --bg: #07080d;
+    --panel: #10121b;
+    --pad-bg: #141724;
+    --border: rgba(255,255,255,0.10);
+    --text: #f2f5ff;
+    --muted: #8c95ad;
+    --accent: #00ffcc;
+    --safe-top: env(safe-area-inset-top, 0px);
+    --safe-bottom: env(safe-area-inset-bottom, 0px);
+    --safe-left: env(safe-area-inset-left, 0px);
+    --safe-right: env(safe-area-inset-right, 0px);
+  }
+  * {
+    box-sizing: border-box;
+    -webkit-tap-highlight-color: transparent;
+    -webkit-user-select: none;
+    user-select: none;
+  }
+  html, body {
+    margin: 0;
+    padding: 0;
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+    background: var(--bg);
+    color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI", Roboto, sans-serif;
+    touch-action: manipulation;
+  }
+  .app {
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+    padding: calc(8px + var(--safe-top)) calc(10px + var(--safe-right)) calc(10px + var(--safe-bottom)) calc(10px + var(--safe-left));
+    gap: 8px;
+  }
+  /* TOP STATUS + EMERGENCY STRIP */
+  .topbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 8px 12px;
+    flex-shrink: 0;
+  }
+  .status-group {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-width: 0;
+    flex: 1;
+  }
+  .conn-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 4px 9px;
+    border-radius: 999px;
+    font-size: 11px;
+    font-weight: 800;
+    letter-spacing: 0.5px;
+    background: rgba(255, 85, 85, 0.16);
+    border: 1px solid rgba(255, 85, 85, 0.45);
+    color: #ff7788;
+    flex-shrink: 0;
+  }
+  .conn-pill.online {
+    background: rgba(0, 255, 136, 0.15);
+    border-color: rgba(0, 255, 136, 0.45);
+    color: #00ff99;
+  }
+  .conn-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: currentColor;
+    box-shadow: 0 0 8px currentColor;
+  }
+  .live-meta {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+  }
+  .live-scene {
+    font-size: 13px;
+    font-weight: 800;
+    color: #ffffff;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .live-track {
+    font-size: 11px;
+    color: var(--muted);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .bpm-chip {
+    background: #0a0c12;
+    border: 1px solid rgba(0, 255, 204, 0.35);
+    color: #00ffcc;
+    border-radius: 8px;
+    padding: 4px 10px;
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 14px;
+    font-weight: 900;
+    flex-shrink: 0;
+  }
+  .quick-bar {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-shrink: 0;
+  }
+  .quick-btn {
+    border: 1px solid rgba(255,255,255,0.18);
+    background: #181c2b;
+    color: #ffffff;
+    border-radius: 9px;
+    padding: 8px 11px;
+    font-size: 12px;
+    font-weight: 800;
+    letter-spacing: 0.3px;
+    cursor: pointer;
+    transition: transform 0.06s ease, background 0.1s ease;
+  }
+  .quick-btn:active, .quick-btn.pressed {
+    transform: scale(0.94);
+    background: #2b324d;
+  }
+  .quick-btn.strobe { border-color: rgba(255,0,127,0.6); color: #ff77bb; background: rgba(255,0,127,0.16); }
+  .quick-btn.next { border-color: rgba(0,255,204,0.5); color: #00ffcc; background: rgba(0,255,204,0.12); }
+  .quick-btn.white { border-color: rgba(255,215,120,0.55); color: #ffe599; background: rgba(255,215,120,0.14); }
+
+  /* BANK TABS */
+  .bank-tabs {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 8px;
+    flex-shrink: 0;
+  }
+  .bank-tab {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    padding: 11px 8px;
+    border-radius: 12px;
+    border: 1.5px solid rgba(255,255,255,0.12);
+    background: var(--panel);
+    color: var(--muted);
+    font-size: 13px;
+    font-weight: 800;
+    letter-spacing: 0.4px;
+    cursor: pointer;
+    transition: transform 0.08s ease, border-color 0.15s ease, background 0.15s ease;
+  }
+  .bank-tab:active { transform: scale(0.97); }
+  .bank-tab.active {
+    color: #ffffff;
+    border-color: var(--bank-color, #00ffcc);
+    background: linear-gradient(180deg, rgba(255,255,255,0.11), rgba(255,255,255,0.03));
+    box-shadow: 0 0 18px -4px var(--bank-color, #00ffcc), inset 0 0 14px -8px var(--bank-color, #00ffcc);
+  }
+  .bank-tab-num {
+    font-size: 10px;
+    font-weight: 900;
+    padding: 2px 5px;
+    border-radius: 5px;
+    background: rgba(255,255,255,0.08);
+    color: inherit;
+  }
+
+  /* 4x4 PAD GRID */
+  .pad-grid {
+    flex: 1;
+    min-height: 0;
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    grid-template-rows: repeat(4, 1fr);
+    gap: 10px;
+    touch-action: pan-y;
+  }
+  .pad {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 5px;
+    padding: 8px;
+    border-radius: 15px;
+    border: 2px solid rgba(255,255,255,0.11);
+    background: linear-gradient(180deg, #191d2e 0%, #101320 100%);
+    color: #ffffff;
+    text-align: center;
+    cursor: pointer;
+    overflow: hidden;
+    box-shadow: 0 6px 16px rgba(0,0,0,0.45), inset 0 1px 0 rgba(255,255,255,0.08);
+    transition: transform 0.06s ease, border-color 0.12s ease, box-shadow 0.12s ease;
+  }
+  .pad::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: radial-gradient(circle at 50% 0%, var(--pad-color, #00ffcc), transparent 75%);
+    opacity: 0.16;
+    pointer-events: none;
+  }
+  .pad:active, .pad.pressed {
+    transform: scale(0.95);
+    border-color: var(--pad-color, #00ffcc);
+    box-shadow: 0 0 24px -2px var(--pad-color, #00ffcc), inset 0 0 22px -6px var(--pad-color, #00ffcc);
+  }
+  .pad.on-air {
+    border-color: var(--pad-color, #00ffcc);
+    background: linear-gradient(180deg, rgba(255,255,255,0.14) 0%, #121726 100%);
+    box-shadow: 0 0 22px -3px var(--pad-color, #00ffcc), inset 0 0 18px -6px var(--pad-color, #00ffcc);
+  }
+  .pad.on-air::before { opacity: 0.34; }
+  .pad.empty {
+    opacity: 0.38;
+    border-style: dashed;
+  }
+  .pad-slot {
+    position: absolute;
+    top: 7px;
+    left: 9px;
+    font-size: 10px;
+    font-weight: 800;
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    color: rgba(255,255,255,0.42);
+  }
+  .pad-tally {
+    position: absolute;
+    top: 8px;
+    right: 9px;
+    width: 9px;
+    height: 9px;
+    border-radius: 50%;
+    background: rgba(255,255,255,0.12);
+  }
+  .pad.on-air .pad-tally {
+    background: var(--pad-color, #00ffcc);
+    box-shadow: 0 0 10px var(--pad-color, #00ffcc);
+  }
+  .pad-icon {
+    font-size: clamp(22px, 4.2vh, 36px);
+    line-height: 1;
+    position: relative;
+    z-index: 1;
+  }
+  .pad-label {
+    font-size: clamp(12px, 1.9vh, 16px);
+    font-weight: 800;
+    line-height: 1.15;
+    letter-spacing: 0.2px;
+    max-width: 100%;
+    overflow: hidden;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    position: relative;
+    z-index: 1;
+  }
+  .pad-sub {
+    font-size: 10px;
+    font-weight: 700;
+    color: rgba(255,255,255,0.55);
+    text-transform: uppercase;
+    letter-spacing: 0.4px;
+    position: relative;
+    z-index: 1;
+  }
+  .toast {
+    position: fixed;
+    left: 50%;
+    bottom: calc(18px + var(--safe-bottom));
+    transform: translateX(-50%) translateY(20px);
+    background: rgba(14, 18, 30, 0.94);
+    border: 1px solid rgba(0, 255, 204, 0.55);
+    color: #ffffff;
+    padding: 8px 16px;
+    border-radius: 999px;
+    font-size: 13px;
+    font-weight: 700;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.16s ease, transform 0.16s ease;
+    z-index: 99;
+    box-shadow: 0 8px 24px rgba(0,0,0,0.6);
+  }
+  .toast.show {
+    opacity: 1;
+    transform: translateX(-50%) translateY(0);
+  }
+  @media (max-width: 640px) {
+    .topbar { flex-wrap: wrap; padding: 6px 8px; }
+    .bank-tab { font-size: 11px; padding: 9px 4px; }
+    .bank-tab-num { display: none; }
+    .quick-btn { padding: 6px 8px; font-size: 11px; }
+    .pad-grid { gap: 7px; }
+    .pad { border-radius: 12px; }
+  }
+</style>
+</head>
+<body>
+<div class="app">
+  <div class="topbar">
+    <div class="status-group">
+      <div class="conn-pill" id="conn-pill"><span class="conn-dot"></span><span id="conn-text">CONNECTING</span></div>
+      <div class="live-meta">
+        <div class="live-scene" id="live-scene">DJ VFX Studio Touch Deck</div>
+        <div class="live-track" id="live-track">Swipe left/right or tap bank tabs</div>
+      </div>
+      <div class="bpm-chip" id="live-bpm">--- BPM</div>
+    </div>
+    <div class="quick-bar">
+      <button class="quick-btn strobe" data-quick="vfx_strobe">⚡ STROBE</button>
+      <button class="quick-btn next" data-quick="scene_next">⏭ NEXT</button>
+      <button class="quick-btn white" data-quick="hue_reset_white">☀️ 70% WHT</button>
+    </div>
+  </div>
+
+  <div class="bank-tabs" id="bank-tabs"></div>
+  <div class="pad-grid" id="pad-grid"></div>
+</div>
+<div class="toast" id="toast"></div>
+
+<script>
+(function () {
+  var config = null;
+  var activeBank = 1;
+  var liveState = {};
+  var ws = null;
+  var reconnectTimer = null;
+  var toastTimer = null;
+
+  var connPill = document.getElementById('conn-pill');
+  var connText = document.getElementById('conn-text');
+  var liveSceneEl = document.getElementById('live-scene');
+  var liveTrackEl = document.getElementById('live-track');
+  var liveBpmEl = document.getElementById('live-bpm');
+  var bankTabsEl = document.getElementById('bank-tabs');
+  var padGridEl = document.getElementById('pad-grid');
+  var toastEl = document.getElementById('toast');
+
+  try {
+    var savedBank = parseInt(localStorage.getItem('dj_vfx_ipad_bank'), 10);
+    if (savedBank >= 1 && savedBank <= 4) activeBank = savedBank;
+  } catch (e) {}
+
+  function showToast(msg) {
+    toastEl.textContent = msg;
+    toastEl.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(function () {
+      toastEl.classList.remove('show');
+    }, 1300);
+  }
+
+  function setOnline(online) {
+    connPill.classList.toggle('online', online);
+    connText.textContent = online ? 'LIVE' : 'OFFLINE';
+  }
+
+  function isPadOnAir(pad) {
+    if (!pad || !liveState) return false;
+    if (pad.type === 'scene') {
+      return Number(liveState.fx) === Number(pad.value);
+    }
+    if (pad.type === 'video') {
+      if (Number(liveState.fx) !== 22) return false;
+      if (pad.title && liveState.videoTitle && liveState.videoTitle === pad.title) return true;
+      return Number(liveState.videoBankIdx) === Number(pad.bankIdx || 0) &&
+             Number(liveState.videoIdx) === Number(pad.vidIdx || 0);
+    }
+    if (pad.type === 'action') {
+      switch (pad.action) {
+        case 'logo_toggle': return !!liveState.logoVisible;
+        case 'station_toggle': return !!liveState.stationVisible;
+        case 'flyer_toggle': return !!liveState.flyerVisible;
+        case 'logo_spin': return liveState.logoSpin === pad.value;
+        case 'logo_pos': return liveState.logoPos === pad.value;
+        case 'logo_mode': return liveState.logoMode === pad.value;
+        case 'hue_sync_toggle': return !!liveState.hueSync;
+        case 'hue_power_toggle': return !!liveState.huePower;
+        case 'hue_mode': return liveState.hueMode === pad.value;
+        case 'hue_kick_strobe_toggle': return !!liveState.hueKickStrobe;
+        case 'dmx_toggle': return !!liveState.dmxActive;
+        case 'dmx_blackout': return !!liveState.dmxBlackout;
+        case 'vfx_autovj_toggle': return !!liveState.autoVj;
+      }
+    }
+    return false;
+  }
+
+  function padSubtitle(pad) {
+    if (!pad || pad.type === 'empty') return 'UNASSIGNED';
+    if (pad.type === 'scene') return 'SCENE ' + String(Number(pad.value) + 1).padStart(2, '0');
+    if (pad.type === 'video') return 'BANK ' + (Number(pad.bankIdx || 0) + 1) + ' • #' + (Number(pad.vidIdx || 0) + 1);
+    return pad.action ? pad.action.replace(/_/g, ' ').slice(0, 14) : 'ACTION';
+  }
+
+  function updateHeader() {
+    var fxNum = liveState.fx !== undefined ? ('SCENE ' + String(Number(liveState.fx) + 1).padStart(2, '0') + ': ') : '';
+    var title = liveState.fx === 22 && liveState.videoTitle
+      ? '🎬 ' + liveState.videoTitle
+      : (fxNum + (liveState.fxName || 'DJ VFX Studio'));
+    liveSceneEl.textContent = title;
+
+    if (liveState.trackTitle) {
+      liveTrackEl.textContent = liveState.trackArtist
+        ? (liveState.trackTitle + ' — ' + liveState.trackArtist)
+        : liveState.trackTitle;
+    } else {
+      liveTrackEl.textContent = 'Swipe left/right to switch banks';
+    }
+
+    var bpmNum = Number(liveState.bpm);
+    liveBpmEl.textContent = (bpmNum && bpmNum > 40) ? (bpmNum.toFixed(1) + ' BPM') : '--- BPM';
+  }
+
+  function renderBankTabs() {
+    if (!config || !config.banks) return;
+    bankTabsEl.innerHTML = '';
+    config.banks.forEach(function (bank) {
+      var btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'bank-tab' + (bank.id === activeBank ? ' active' : '');
+      btn.style.setProperty('--bank-color', bank.color || '#00ffcc');
+      btn.innerHTML = '<span class="bank-tab-num">' + bank.id + '</span><span>' + (bank.icon || '') + ' ' + bank.name + '</span>';
+      btn.addEventListener('click', function () {
+        setActiveBank(bank.id);
+      });
+      bankTabsEl.appendChild(btn);
+    });
+  }
+
+  function renderPads() {
+    if (!config || !config.banks) return;
+    var bank = config.banks[activeBank - 1] || config.banks[0];
+    if (!bank) return;
+    padGridEl.innerHTML = '';
+    bank.pads.forEach(function (pad, idx) {
+      var btn = document.createElement('button');
+      btn.type = 'button';
+      var onAir = isPadOnAir(pad);
+      btn.className = 'pad' + (onAir ? ' on-air' : '') + (pad.type === 'empty' ? ' empty' : '');
+      btn.style.setProperty('--pad-color', pad.color || bank.color || '#00ffcc');
+      btn.dataset.slot = String(idx + 1);
+      btn.innerHTML =
+        '<span class="pad-slot">' + String(idx + 1).padStart(2, '0') + '</span>' +
+        '<span class="pad-tally"></span>' +
+        '<span class="pad-icon">' + (pad.icon || '🎛️') + '</span>' +
+        '<span class="pad-label">' + (pad.label || ('Pad ' + (idx + 1))) + '</span>' +
+        '<span class="pad-sub">' + padSubtitle(pad) + '</span>';
+
+      var fired = false;
+      function trigger(e) {
+        if (e && e.type === 'touchstart') {
+          fired = true;
+        } else if (e && e.type === 'click' && fired) {
+          fired = false;
+          return;
+        }
+        if (pad.type === 'empty') return;
+        btn.classList.add('pressed');
+        setTimeout(function () { btn.classList.remove('pressed'); }, 140);
+        firePad(bank.id, idx + 1, pad);
+      }
+      btn.addEventListener('touchstart', trigger, { passive: true });
+      btn.addEventListener('click', trigger);
+      padGridEl.appendChild(btn);
+    });
+  }
+
+  function updatePadTalliesOnly() {
+    if (!config || !config.banks) return;
+    var bank = config.banks[activeBank - 1];
+    if (!bank) return;
+    var nodes = padGridEl.querySelectorAll('.pad');
+    nodes.forEach(function (node, idx) {
+      var pad = bank.pads[idx];
+      node.classList.toggle('on-air', isPadOnAir(pad));
+    });
+  }
+
+  function setActiveBank(num) {
+    var next = Math.max(1, Math.min(4, num));
+    if (next === activeBank && bankTabsEl.children.length > 0) return;
+    activeBank = next;
+    try { localStorage.setItem('dj_vfx_ipad_bank', String(activeBank)); } catch (e) {}
+    renderBankTabs();
+    renderPads();
+  }
+
+  function firePad(bankId, slotNum, pad) {
+    showToast((pad.icon || '⚡') + ' ' + (pad.label || ('Pad ' + slotNum)));
+    if (ws && ws.readyState === 1) {
+      ws.send(JSON.stringify({ type: 'pad_deck_trigger', bank: bankId, slot: slotNum, pad: pad }));
+    } else {
+      fetch('/api/vfx/pad/' + bankId + '/' + slotNum).catch(function () {});
+    }
+  }
+
+  function fireQuickAction(actionName, label) {
+    showToast(label);
+    var payload = { type: 'action', action: actionName, label: label };
+    if (ws && ws.readyState === 1) {
+      ws.send(JSON.stringify({ type: 'pad_deck_trigger', bank: activeBank, slot: 0, pad: payload }));
+    } else {
+      fetch('/api/vfx/action/' + encodeURIComponent(actionName)).catch(function () {});
+    }
+  }
+
+  document.querySelectorAll('[data-quick]').forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      fireQuickAction(btn.getAttribute('data-quick'), btn.textContent.trim());
+    });
+  });
+
+  // Swipe left / right anywhere on the pad grid to switch banks
+  var touchStartX = 0;
+  var touchStartY = 0;
+  padGridEl.addEventListener('touchstart', function (e) {
+    if (e.touches && e.touches.length === 1) {
+      touchStartX = e.touches[0].clientX;
+      touchStartY = e.touches[0].clientY;
+    }
+  }, { passive: true });
+  padGridEl.addEventListener('touchend', function (e) {
+    if (!e.changedTouches || e.changedTouches.length !== 1) return;
+    var dx = e.changedTouches[0].clientX - touchStartX;
+    var dy = e.changedTouches[0].clientY - touchStartY;
+    if (Math.abs(dx) > 70 && Math.abs(dx) > Math.abs(dy) * 1.5) {
+      if (dx < 0) setActiveBank((activeBank % 4) + 1);
+      else setActiveBank(((activeBank - 2 + 4) % 4) + 1);
+      var b = config && config.banks[activeBank - 1];
+      if (b) showToast((b.icon || '') + ' Bank ' + b.id + ': ' + b.name);
+    }
+  }, { passive: true });
+
+  function fetchInitialHttp() {
+    fetch('/api/vfx/pads')
+      .then(function (r) { return r.json(); })
+      .then(function (data) {
+        if (data && data.config) {
+          config = data.config;
+          if (data.liveState) liveState = Object.assign({}, liveState, data.liveState);
+          renderBankTabs();
+          renderPads();
+          updateHeader();
+        }
+      })
+      .catch(function () {});
+  }
+
+  function connectWS() {
+    clearTimeout(reconnectTimer);
+    var proto = location.protocol === 'https:' ? 'wss://' : 'ws://';
+    var url = proto + location.host;
+    try {
+      ws = new WebSocket(url);
+    } catch (e) {
+      setOnline(false);
+      reconnectTimer = setTimeout(connectWS, 2000);
+      return;
+    }
+    ws.onopen = function () {
+      setOnline(true);
+      ws.send(JSON.stringify({ type: 'pad_deck_get' }));
+    };
+    ws.onmessage = function (ev) {
+      try {
+        var msg = JSON.parse(ev.data);
+        if (msg.type === 'pad_deck_init') {
+          if (msg.config) config = msg.config;
+          if (msg.liveState) liveState = Object.assign({}, liveState, msg.liveState);
+          renderBankTabs();
+          renderPads();
+          updateHeader();
+        } else if (msg.type === 'pad_deck_config' && msg.config) {
+          config = msg.config;
+          renderBankTabs();
+          renderPads();
+        } else if (msg.type === 'pad_live_state' && msg.state) {
+          liveState = Object.assign({}, liveState, msg.state);
+          updateHeader();
+          updatePadTalliesOnly();
+        } else if (msg.type === 'set_fx' && msg.fx !== undefined) {
+          liveState.fx = Number(msg.fx);
+          updateHeader();
+          updatePadTalliesOnly();
+        } else if (msg.type === 'bpm' && msg.bpm) {
+          liveState.bpm = Number(msg.bpm);
+          updateHeader();
+        } else if (msg.type === 'track' && msg.title) {
+          liveState.trackTitle = msg.title;
+          liveState.trackArtist = msg.artist || '';
+          updateHeader();
+        }
+      } catch (e) {}
+    };
+    ws.onclose = function () {
+      setOnline(false);
+      reconnectTimer = setTimeout(connectWS, 2000);
+    };
+    ws.onerror = function () {
+      setOnline(false);
+    };
+  }
+
+  fetchInitialHttp();
+  connectWS();
+})();
+</script>
+</body>
+</html>

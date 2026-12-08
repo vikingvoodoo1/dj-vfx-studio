@@ -535,41 +535,57 @@ namespace DJVFXLauncher
             btnBrowserDefault.FlatAppearance.BorderColor = Color.FromArgb(50, 62, 88);
             btnBrowserDefault.Click += (s, e) => LaunchInBrowser("default");
 
-            // Essential 4-Action Row
+            // Essential 5-Action Row
             Button btnScanDecks = new Button {
-                Text = "🔍 Scan for Decks",
-                Size = new Size(208, 36),
+                Text = "🔍 Scan Decks",
+                Size = new Size(168, 36),
                 Location = new Point(16, 122),
                 BackColor = Color.FromArgb(14, 40, 56),
                 ForeColor = Color.FromArgb(0, 242, 254),
                 FlatStyle = FlatStyle.Flat,
-                Font = new Font("Segoe UI", 9.5f, FontStyle.Bold),
+                Font = new Font("Segoe UI", 9.0f, FontStyle.Bold),
                 Cursor = Cursors.Hand
             };
             btnScanDecks.FlatAppearance.BorderColor = Color.FromArgb(0, 242, 254);
             btnScanDecks.Click += (s, e) => TriggerBridgeDeckScan();
 
             Button btnCopyObs = new Button {
-                Text = "📡 Copy OBS URL",
-                Size = new Size(208, 36),
-                Location = new Point(236, 122),
+                Text = "📡 Copy OBS",
+                Size = new Size(168, 36),
+                Location = new Point(195, 122),
                 BackColor = Color.FromArgb(38, 22, 58),
                 ForeColor = Color.FromArgb(192, 132, 252),
                 FlatStyle = FlatStyle.Flat,
-                Font = new Font("Segoe UI", 9.5f, FontStyle.Bold),
+                Font = new Font("Segoe UI", 9.0f, FontStyle.Bold),
                 Cursor = Cursors.Hand
             };
             btnCopyObs.FlatAppearance.BorderColor = Color.FromArgb(168, 85, 247);
             btnCopyObs.Click += (s, e) => CopyObsUrlAndPrepare();
 
+            Button btnPadDeck = new Button {
+                Text = "📱 Touch Pad Deck",
+                Size = new Size(168, 36),
+                Location = new Point(374, 122),
+                BackColor = Color.FromArgb(48, 16, 44),
+                ForeColor = Color.FromArgb(255, 102, 204),
+                FlatStyle = FlatStyle.Flat,
+                Font = new Font("Segoe UI", 9.0f, FontStyle.Bold),
+                Cursor = Cursors.Hand
+            };
+            btnPadDeck.FlatAppearance.BorderColor = Color.FromArgb(255, 0, 170);
+            btnPadDeck.Click += (s, e) => {
+                EnsureBridgeStarted();
+                OpenUrlInPreferredBrowser("http://localhost:8080/pad", false);
+            };
+
             Button btnFlightDeck = new Button {
                 Text = "🌐 Flight Deck",
-                Size = new Size(208, 36),
-                Location = new Point(456, 122),
+                Size = new Size(168, 36),
+                Location = new Point(553, 122),
                 BackColor = Color.FromArgb(16, 36, 46),
                 ForeColor = Color.FromArgb(0, 255, 204),
                 FlatStyle = FlatStyle.Flat,
-                Font = new Font("Segoe UI", 9.5f, FontStyle.Bold),
+                Font = new Font("Segoe UI", 9.0f, FontStyle.Bold),
                 Cursor = Cursors.Hand
             };
             btnFlightDeck.FlatAppearance.BorderColor = Color.FromArgb(0, 255, 204);
@@ -580,12 +596,12 @@ namespace DJVFXLauncher
 
             Button btnStopAll = new Button {
                 Text = "⏹ Stop VFX",
-                Size = new Size(208, 36),
-                Location = new Point(676, 122),
+                Size = new Size(168, 36),
+                Location = new Point(732, 122),
                 BackColor = Color.FromArgb(62, 18, 26),
                 ForeColor = Color.FromArgb(252, 165, 165),
                 FlatStyle = FlatStyle.Flat,
-                Font = new Font("Segoe UI", 9.5f, FontStyle.Bold),
+                Font = new Font("Segoe UI", 9.0f, FontStyle.Bold),
                 Cursor = Cursors.Hand
             };
             btnStopAll.FlatAppearance.BorderColor = Color.FromArgb(239, 68, 68);
@@ -598,6 +614,7 @@ namespace DJVFXLauncher
             heroPanel.Controls.Add(btnBrowserDefault);
             heroPanel.Controls.Add(btnScanDecks);
             heroPanel.Controls.Add(btnCopyObs);
+            heroPanel.Controls.Add(btnPadDeck);
             heroPanel.Controls.Add(btnFlightDeck);
             heroPanel.Controls.Add(btnStopAll);
             Controls.Add(heroPanel);
@@ -900,6 +917,13 @@ namespace DJVFXLauncher
                 try { Process.Start(new ProcessStartInfo("http://localhost:5173/flight-deck.html") { UseShellExecute = true }); } catch { }
             };
             trayMenu.Items.Add(flightDeckItem);
+
+            var padDeckItem = new ToolStripMenuItem("📱 16-Pad Touch Deck (iPad / Web)...");
+            padDeckItem.Click += (s, e) => {
+                EnsureBridgeStarted();
+                try { Process.Start(new ProcessStartInfo("http://localhost:8080/pad") { UseShellExecute = true }); } catch { }
+            };
+            trayMenu.Items.Add(padDeckItem);
 
             trayMenu.Items.Add(new ToolStripSeparator());
 

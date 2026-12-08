@@ -399,6 +399,7 @@
                         </div>
                     </div>
                     <div class="active-scene-banner-actions">
+                        <button class="btn-micro" id="btn-open-pad-deck" style="padding:2px 6px; font-size:7.5px; font-weight:800; background:rgba(0,255,204,0.14); border:1px solid rgba(0,255,204,0.42); color:#00ffcc; border-radius:3px; cursor:pointer;" title="Open 16-Pad Touch Deck &amp; Stream Deck Configurator">📱 PADS</button>
                         <button class="btn-micro" id="btn-open-video-manager" style="display:none; padding:2px 6px; font-size:7.5px; font-weight:700; background:rgba(0,229,255,0.15); border:1px solid rgba(0,229,255,0.35); color:#00e5ff; border-radius:3px; cursor:pointer;" title="Open 10-Bank Video Loops &amp; Library Console">📁 VIDEOS</button>
                         <button class="btn-micro" id="btn-active-scene-fxbank" style="padding:2px 6px; font-size:7.5px; font-weight:700; background:rgba(255,255,255,0.06); border:1px solid rgba(255,255,255,0.18); color:#d8dbe4; border-radius:3px; cursor:pointer;" title="Open Visual FX Bank to browse all 23 scenes [Alt+2]">✨ FX</button>
                         <button class="active-scene-cog-btn" id="btn-active-scene-cog" type="button" onclick="event.stopPropagation(); if(window.openSceneConfigModal) window.openSceneConfigModal();" title="Configure Active Scene Settings (Speed, Branding Memory, Macro &amp; Lighting)">⚙️</button>
@@ -2635,6 +2636,10 @@
                         <span class="tab-led"></span>
                         <span>🎧 DJ PROFILE</span>
                     </button>
+                    <button class="setup-nav-tab" id="subtab-btn-paddeck" data-setuptab="paddeck" title="iPad 16-Pad Touch Deck &amp; Stream Deck Remote Control">
+                        <span class="tab-led"></span>
+                        <span>📱 PAD DECK</span>
+                    </button>
                 </div>
 
                 <!-- SUB-DRAWER 0A: MASTER CONTROLLER CONSOLE -->
@@ -2964,6 +2969,11 @@
                             </div>
                         </div>
                     </div>
+                </div>
+
+                <!-- SUB-DRAWER 0I: IPAD 16-PAD TOUCH DECK & STREAM DECK REMOTE -->
+                <div id="setup-content-paddeck" class="setup-subcontent" style="display:none;">
+                    <div id="pad-deck-configurator-root"></div>
                 </div>
 
                 <!-- ===================================================================== -->

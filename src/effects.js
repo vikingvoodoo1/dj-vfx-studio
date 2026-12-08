@@ -434,8 +434,22 @@ export function createVFXScene(container) {
         applyLogoPlacement();
     }
 
+    let loadedLogoSrc = '';
+    let loadedLogoIsVideo = null;
+
     function loadLogoMedia(sourceUrl, isVideo = true) {
         try {
+            if (!sourceUrl) return;
+            if (sourceUrl === loadedLogoSrc && Boolean(isVideo) === loadedLogoIsVideo && logoTexture) {
+                return;
+            }
+            loadedLogoSrc = sourceUrl;
+            loadedLogoIsVideo = Boolean(isVideo);
+
+            if (logoTexture && typeof logoTexture.dispose === 'function') {
+                try { logoTexture.dispose(); } catch (_) {}
+                logoTexture = null;
+            }
             if (logoVideoElement) {
                 logoVideoElement.pause();
                 logoVideoElement.removeAttribute('src');
@@ -716,8 +730,22 @@ export function createVFXScene(container) {
 
     applyStationLogoPlacement();
 
+    let loadedStationLogoSrc = '';
+    let loadedStationLogoIsVideo = null;
+
     function loadStationLogoMedia(sourceUrl, isVideo = false) {
         try {
+            if (!sourceUrl) return;
+            if (sourceUrl === loadedStationLogoSrc && Boolean(isVideo) === loadedStationLogoIsVideo && stationLogoTexture) {
+                return;
+            }
+            loadedStationLogoSrc = sourceUrl;
+            loadedStationLogoIsVideo = Boolean(isVideo);
+
+            if (stationLogoTexture && typeof stationLogoTexture.dispose === 'function') {
+                try { stationLogoTexture.dispose(); } catch (_) {}
+                stationLogoTexture = null;
+            }
             if (stationLogoVideoElement) {
                 stationLogoVideoElement.pause();
                 stationLogoVideoElement.removeAttribute('src');
@@ -1055,8 +1083,22 @@ export function createVFXScene(container) {
 
     applyFlyerPlacement();
 
+    let loadedFlyerSrc = '';
+    let loadedFlyerIsVideo = null;
+
     function loadFlyerMedia(sourceUrl, isVideo = false) {
         try {
+            if (!sourceUrl) return;
+            if (sourceUrl === loadedFlyerSrc && Boolean(isVideo) === loadedFlyerIsVideo && flyerTexture) {
+                return;
+            }
+            loadedFlyerSrc = sourceUrl;
+            loadedFlyerIsVideo = Boolean(isVideo);
+
+            if (flyerTexture && typeof flyerTexture.dispose === 'function') {
+                try { flyerTexture.dispose(); } catch (_) {}
+                flyerTexture = null;
+            }
             if (flyerVideoElement) {
                 flyerVideoElement.pause();
                 flyerVideoElement.removeAttribute('src');
@@ -7248,12 +7290,21 @@ export function createVFXScene(container) {
         animate(_activeAudioFn);
     }
 
+    const _vfxUrlParams = new URLSearchParams(window.location.search);
+    const _isObsOrCleanStage = _vfxUrlParams.get('mode') === 'obs' || _vfxUrlParams.get('mode') === 'stage' || _vfxUrlParams.get('clean') === 'true';
+
     // =========================================================================
     // MAIN RENDER LOOP (18 SCENES)
     // =========================================================================
     function animate(getAudioDataFn) {
         _activeAudioFn = getAudioDataFn;
         requestAnimationFrame(_rafLoop);
+
+        // Save 100% GPU/CPU when a duplicate or background console tab is hidden (never throttle OBS/Stage)
+        if (document.hidden && !_isObsOrCleanStage) {
+            clock.getDelta();
+            return;
+        }
 
         const rawDelta = Math.min(clock.getDelta(), 0.1);
         const realElapsedTime = clock.getElapsedTime();

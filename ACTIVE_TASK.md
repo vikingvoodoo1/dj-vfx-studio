@@ -1,3 +1,27 @@
+# Completed Milestone: 4-Bank × 16-Pad Touch Deck, Stream Deck API, Launcher Tab & Chrome Performance Fix
+
+## 1. Completed Goal & Delivered Features
+- **4-Bank × 16-Pad Touch Deck & Stream Deck Control System**:
+  - **Bridge Service & iPad UI** ([server/pad-deck-routes.js](server/pad-deck-routes.js), [server/pad-deck-ui.html](server/pad-deck-ui.html), wired into [server/stagelinq-bridge.js](server/stagelinq-bridge.js)):
+    - Standalone zero-WebGL iPad Touch Deck served at `GET /pad` (4 banks: **Bank 1 VFX Scenes**, **Bank 2 Video Scenes**, **Bank 3 DJ Logo**, **Bank 4 Lighting**, swipe left/right + top bank tabs, live BPM/Track header, pinned emergency actions, live ON-AIR tally borders).
+    - Stream Deck & Universal REST API on `:8080`: `/api/vfx/pads`, `/api/vfx/pad/:bank/:slot`, `/api/vfx/pad/:slot`, `/api/vfx/bank/:num|next|prev`, `/api/vfx/scene/:id`, `/api/vfx/video`, `/api/vfx/action/:action`, `/api/vfx/status`.
+    - Persists user configuration to `server/pad-deck-config.json` (gitignored) and broadcasts live updates via WebSocket.
+  - **Console Configurator & Per-Scene / Per-Video Favourite Pickers** ([src/ui/pad-deck-manager.js](src/ui/pad-deck-manager.js), [src/ui/scene-config-cog.js](src/ui/scene-config-cog.js), [src/ui/video-config-cog.js](src/ui/video-config-cog.js), [index.html](index.html), [src/main.js](src/main.js)):
+    - Added **`📱 PADS`** quick button on Perform Console + **Setup → `📱 PAD DECK`** sub-tab with QR code, LAN iPad URL, visual 4×4 pad editor, **▶ TEST PAD**, and 1-click Copy Stream Deck URL per pad.
+    - Embedded **Section 5: iPad Touch Deck / Stream Deck Favourite** selector inside every Scene ⚙️ Config Cog (Bank 1) and every Video ⚙️ Config Cog (Bank 2).
+  - **Native Launcher Pad Deck Tab & Browser Launch** ([mac-launcher/LauncherApp.swift](mac-launcher/LauncherApp.swift), [win-launcher/LauncherApp.cs](win-launcher/LauncherApp.cs), [electron/launcher-manager.cjs](electron/launcher-manager.cjs), [scripts/verify-native-sync.mjs](scripts/verify-native-sync.mjs)):
+    - Added dedicated **`📱 Pad Deck`** tab in macOS `DJ VFX Launcher.app` (WKWebView + Copy iPad URL + Open in Chrome / Safari + Reload) & Electron Launcher, plus **`📱 Touch Pad Deck`** button & tray menu item in Windows Launcher.
+    - Recompiled `DJ VFX Launcher.app` cleanly via `scripts/build-mac-launcher.sh`.
+- **Chrome 7.7 GB RAM / 177% CPU Slowdown Root Cause & Fix**:
+  - **Root Cause**: Having two `http://localhost:5173/` tabs open while testing caused duplicate BroadcastChannel + WebSocket delivery of `set_dj_logo_url` / `set_station_logo_url` / `set_flyer_url` on every scene/pad change. `loadLogoMedia`, `loadStationLogoMedia`, and `loadFlyerMedia` in `src/effects.js` recreated `<video>` + `THREE.VideoTexture` without checking if the URL was unchanged or calling `.dispose()` on the previous GPU texture, leaking multi-GB GPU/decoder memory, while both tabs ran full WebGL simultaneously and double-fired `pad_deck_trigger`.
+  - **Fixes**:
+    1. Added same-URL short-circuit guard + explicit `.dispose()` on previous `THREE.Texture`/`VideoTexture` in `loadLogoMedia`, `loadStationLogoMedia`, and `loadFlyerMedia` ([src/effects.js](src/effects.js)).
+    2. Added `document.hidden` WebGL render pause for hidden non-OBS/non-Stage tabs ([src/effects.js](src/effects.js)).
+    3. Added `_syncId` deduplication in `broadcastSync` / `handleSyncMessage` and guarded preview `<video>.src` updates ([src/main.js](src/main.js)).
+    4. Added active Master tab lease (`dj_vfx_pad_master_lease`) in [src/ui/pad-deck-manager.js](src/ui/pad-deck-manager.js) so only one tab executes `pad_deck_trigger` even if duplicate tabs are open.
+
+---
+
 # Completed Milestone: Hardware Deck Connection Resiliency & Network Deck Scanner
 
 ## 1. Goal & Root Causes Resolved

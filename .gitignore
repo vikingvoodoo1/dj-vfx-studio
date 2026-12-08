@@ -38,3 +38,4 @@ scratch/
 # Local hardware state & configuration
 server/hue-config.json
 server/bridge-state.json
+server/pad-deck-config.json

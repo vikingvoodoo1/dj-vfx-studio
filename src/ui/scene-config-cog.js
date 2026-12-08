@@ -753,6 +753,17 @@ export function initSceneConfigCogController({
                             </div>
                         </div>
                     </div>
+
+                    <!-- SECTION 5: 📱 TOUCH PAD / STREAM DECK FAVOURITE (BANK 1 — VFX SCENES) -->
+                    <div class="scene-cog-card" id="scene-cog-pad-fav-section">
+                        <div class="scene-cog-card-header">
+                            <div>
+                                <div class="scene-cog-card-title">📱 IPAD TOUCH DECK / STREAM DECK FAVOURITE (BANK 1)</div>
+                                <div class="scene-cog-card-desc">Pin this VFX scene to any Pad 01–16 on Bank 1 for one-tap control next to your decks</div>
+                            </div>
+                        </div>
+                        <div id="scene-cog-pad-fav-picker" style="margin-top:6px;"></div>
+                    </div>
                 </div>
 
                 <div class="scene-cog-footer">
@@ -2114,6 +2125,10 @@ export function initSceneConfigCogController({
 
         renderSnapshotSummary(activeConfigSceneId);
         renderTriggerState(activeConfigSceneId);
+        const padPickerEl = document.getElementById('scene-cog-pad-fav-picker');
+        if (padPickerEl && window.padDeckManager && typeof window.padDeckManager.renderScenePadFavoritePicker === 'function') {
+            window.padDeckManager.renderScenePadFavoritePicker(padPickerEl, activeConfigSceneId, meta.name, meta.icon);
+        }
     }
 
     function openSceneConfigModal(sceneId) {

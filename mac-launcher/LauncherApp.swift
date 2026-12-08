@@ -165,6 +165,7 @@ final class VFXLauncherController: ObservableObject {
     @Published var statusBanner: String = "Ready — Select a startup mode or launch your Default Mode."
     @Published var logLines: [String] = []
     @Published var showLogs: Bool = false
+    @Published var padDeckLanUrl: String = "http://localhost:8080/pad"
 
     private var viteProcess: Process?
     private var bridgeProcess: Process?
@@ -622,6 +623,54 @@ final class VFXLauncherController: ObservableObject {
         config.preferredBrowser = browser
         saveConfig()
         launchMode(config.defaultMode)
+    }
+
+    func refreshPadDeckLanUrl() {
+        Task.detached {
+            guard let url = URL(string: "http://localhost:8080/api/vfx/status") else { return }
+            var req = URLRequest(url: url)
+            req.timeoutInterval = 2.0
+            if let (data, _) = try? await URLSession.shared.data(for: req),
+               let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+               let resolved = json["padUrl"] as? String,
+               !resolved.isEmpty {
+                await MainActor.run {
+                    self.padDeckLanUrl = resolved
+                }
+            }
+        }
+    }
+
+    func copyPadDeckLanUrl() {
+        ensureBridgeStarted()
+        refreshPadDeckLanUrl()
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(padDeckLanUrl, forType: .string)
+        appendLog("[PadDeck] Copied iPad Touch Deck URL to clipboard: \(padDeckLanUrl)")
+        statusBanner = "📱 Copied iPad Touch Deck URL (\(padDeckLanUrl))!"
+    }
+
+    func openPadDeckInBrowser(_ browser: String) {
+        ensureBridgeStarted()
+        let targetUrl = "http://localhost:8080/pad"
+        let prevBrowser = config.preferredBrowser
+        config.preferredBrowser = browser
+        let openAction = {
+            self.openURLInPreferredBrowser(targetUrl, fullscreenOverride: false)
+            self.config.preferredBrowser = prevBrowser
+            let label = browser == "chrome" ? "Google Chrome" : (browser == "safari" ? "Safari" : "Browser")
+            self.statusBanner = "📱 Opened 16-Pad Touch Deck in \(label) (\(targetUrl))"
+        }
+        if bridgeOnline {
+            openAction()
+        } else {
+            statusBanner = "⚡ Starting Hardware Bridge (:8080) for Touch Pad Deck..."
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) {
+                self.checkPorts()
+                self.refreshPadDeckLanUrl()
+                openAction()
+            }
+        }
     }
 
     func openURLInPreferredBrowser(_ urlString: String, fullscreenOverride: Bool? = nil) {
@@ -1203,8 +1252,9 @@ struct TimeIsBannerView: View {
 
 struct LauncherRootView: View {
     @ObservedObject var controller = VFXLauncherController.shared
-    @State private var selectedLauncherTab: Int = 0 // 0: Launch Studio, 1: Website & Flight Deck
+    @State private var selectedLauncherTab: Int = 0 // 0: Launch Studio, 1: Website & Flight Deck, 2: Touch Pad Deck
     @State private var showAdvancedModes: Bool = false
+    @State private var padDeckReloadNonce: Int = 0
 
     private let columns = [
         GridItem(.flexible(), spacing: 14),
@@ -1235,13 +1285,15 @@ struct LauncherRootView: View {
 
                     Spacer(minLength: 0)
                     footerBar
-                } else {
+                } else if selectedLauncherTab == 1 {
                     flightDeckView
+                } else {
+                    padDeckView
                 }
             }
             .padding(20)
         }
-        .frame(minWidth: 860, minHeight: showAdvancedModes || selectedLauncherTab == 1 ? 720 : 480)
+        .frame(minWidth: 860, minHeight: showAdvancedModes || selectedLauncherTab != 0 ? 720 : 480)
     }
 
     private var headerBar: some View {
@@ -1292,6 +1344,38 @@ struct LauncherRootView: View {
                             .stroke(selectedLauncherTab == 0 ? Color(hex: "#00F2FE") : Color.clear, lineWidth: 1)
                     )
                     .foregroundColor(selectedLauncherTab == 0 ? Color(hex: "#00F2FE") : Color.white.opacity(0.65))
+                }
+                .buttonStyle(.plain)
+
+                Button(action: {
+                    selectedLauncherTab = 2
+                    if !controller.bridgeOnline {
+                        controller.ensureBridgeStarted()
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 1.1) {
+                            controller.checkPorts()
+                            controller.refreshPadDeckLanUrl()
+                            padDeckReloadNonce += 1
+                        }
+                    } else {
+                        controller.refreshPadDeckLanUrl()
+                    }
+                }) {
+                    HStack(spacing: 6) {
+                        Text("📱")
+                        Text("Pad Deck")
+                            .font(.system(size: 12, weight: .bold))
+                    }
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 7)
+                    .background(
+                        RoundedRectangle(cornerRadius: 8)
+                            .fill(selectedLauncherTab == 2 ? Color(hex: "#FF00AA").opacity(0.22) : Color.clear)
+                    )
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 8)
+                            .stroke(selectedLauncherTab == 2 ? Color(hex: "#FF00AA") : Color.clear, lineWidth: 1)
+                    )
+                    .foregroundColor(selectedLauncherTab == 2 ? Color(hex: "#FF66CC") : Color.white.opacity(0.65))
                 }
                 .buttonStyle(.plain)
 
@@ -1418,6 +1502,105 @@ struct LauncherRootView: View {
             FlightDeckWebView(url: URL(string: "http://localhost:5173/flight-deck.html")!)
                 .clipShape(RoundedRectangle(cornerRadius: 12))
                 .overlay(RoundedRectangle(cornerRadius: 12).stroke(Color.white.opacity(0.12), lineWidth: 1))
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+    }
+
+    private var padDeckView: some View {
+        VStack(spacing: 10) {
+            HStack(spacing: 10) {
+                HStack(spacing: 7) {
+                    Circle()
+                        .fill(controller.bridgeOnline ? Color(hex: "#00FFCC") : Color(hex: "#F59E0B"))
+                        .frame(width: 8, height: 8)
+                    Text("16-Pad Touch Deck")
+                        .font(.system(size: 13, weight: .bold))
+                        .foregroundColor(.white)
+                    Text("•")
+                        .foregroundColor(.gray)
+                    Text(controller.padDeckLanUrl)
+                        .font(.system(size: 11, design: .monospaced))
+                        .foregroundColor(Color(hex: "#00FFCC").opacity(0.9))
+                        .lineLimit(1)
+                }
+
+                Spacer()
+
+                if !controller.bridgeOnline {
+                    Button(action: {
+                        controller.ensureBridgeStarted()
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) {
+                            controller.checkPorts()
+                            controller.refreshPadDeckLanUrl()
+                            padDeckReloadNonce += 1
+                        }
+                    }) {
+                        Text("⚡ Start Bridge (:8080)")
+                            .font(.system(size: 11, weight: .bold))
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 5)
+                            .background(Color(hex: "#F59E0B").opacity(0.2))
+                            .overlay(RoundedRectangle(cornerRadius: 6).stroke(Color(hex: "#F59E0B"), lineWidth: 1))
+                            .foregroundColor(Color(hex: "#F59E0B"))
+                    }
+                    .buttonStyle(.plain)
+                }
+
+                Button(action: { controller.copyPadDeckLanUrl() }) {
+                    Text("📋 Copy iPad URL")
+                        .font(.system(size: 11, weight: .bold))
+                        .padding(.horizontal, 9)
+                        .padding(.vertical, 5)
+                        .background(Color(hex: "#00FFCC").opacity(0.15))
+                        .overlay(RoundedRectangle(cornerRadius: 6).stroke(Color(hex: "#00FFCC").opacity(0.6), lineWidth: 1))
+                        .foregroundColor(Color(hex: "#00FFCC"))
+                }
+                .buttonStyle(.plain)
+
+                Button(action: { controller.openPadDeckInBrowser("chrome") }) {
+                    Text("🌐 Chrome")
+                        .font(.system(size: 11, weight: .bold))
+                        .padding(.horizontal, 9)
+                        .padding(.vertical, 5)
+                        .background(Color(hex: "#00F2FE").opacity(0.15))
+                        .overlay(RoundedRectangle(cornerRadius: 6).stroke(Color(hex: "#00F2FE").opacity(0.55), lineWidth: 1))
+                        .foregroundColor(Color(hex: "#00F2FE"))
+                }
+                .buttonStyle(.plain)
+
+                Button(action: { controller.openPadDeckInBrowser("safari") }) {
+                    Text("🧭 Safari")
+                        .font(.system(size: 11, weight: .bold))
+                        .padding(.horizontal, 9)
+                        .padding(.vertical, 5)
+                        .background(Color.white.opacity(0.08))
+                        .overlay(RoundedRectangle(cornerRadius: 6).stroke(Color.white.opacity(0.22), lineWidth: 1))
+                        .foregroundColor(.white)
+                }
+                .buttonStyle(.plain)
+
+                Button(action: {
+                    controller.refreshPadDeckLanUrl()
+                    padDeckReloadNonce += 1
+                }) {
+                    Text("↻")
+                        .font(.system(size: 12, weight: .bold))
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 5)
+                        .background(Color.white.opacity(0.08))
+                        .overlay(RoundedRectangle(cornerRadius: 6).stroke(Color.white.opacity(0.2), lineWidth: 1))
+                        .foregroundColor(.white)
+                }
+                .buttonStyle(.plain)
+            }
+            .padding(.horizontal, 14)
+            .padding(.vertical, 8)
+            .background(RoundedRectangle(cornerRadius: 10).fill(Color(hex: "#101426").opacity(0.75)))
+            .overlay(RoundedRectangle(cornerRadius: 10).stroke(Color.white.opacity(0.08), lineWidth: 1))
+
+            FlightDeckWebView(url: URL(string: "http://localhost:8080/pad?r=\(padDeckReloadNonce)")!)
+                .clipShape(RoundedRectangle(cornerRadius: 12))
+                .overlay(RoundedRectangle(cornerRadius: 12).stroke(Color(hex: "#FF00AA").opacity(0.32), lineWidth: 1))
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
     }
