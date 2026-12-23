@@ -436,6 +436,50 @@ const padDeckService = createPadDeckService({
 const server = http.createServer(async (req, res) => {
     const reqUrl = new URL(req.url, `http://${req.headers.host || 'localhost'}`);
 
+    // Handle Live On-Air Deck Telemetry REST API (/api/decks/live) for Native Launchers
+    if (reqUrl.pathname === '/api/decks/live') {
+        res.setHeader('Access-Control-Allow-Origin', '*');
+        const allDecks = Array.from(deckStatuses.values());
+        const hwOnline = Boolean(connectedDevices.size > 0 || isHardwareOnline || allDecks.some(d => d.isHardware && (d.play || d.title)));
+        const playingOnAir = allDecks.filter(d => d.play && isDeckOnAirServer(d));
+        const faderUp = allDecks.filter(d => d.fader !== undefined && d.fader > 0.05 && (d.title || d.bpm > 40));
+        const playingAny = allDecks.filter(d => d.play);
+        const withTrack = allDecks.filter(d => d.title && d.title !== '—' && d.title !== 'No Track Loaded');
+
+        let primary = null;
+        if (playingOnAir.length > 0) {
+            playingOnAir.sort((a, b) => (b.fader ?? 0.5) - (a.fader ?? 0.5));
+            primary = playingOnAir[0];
+        } else if (faderUp.length > 0) {
+            faderUp.sort((a, b) => (b.fader ?? 0) - (a.fader ?? 0));
+            primary = faderUp[0];
+        } else if (playingAny.length > 0) {
+            primary = playingAny[0];
+        } else if (withTrack.length > 0) {
+            primary = withTrack[0];
+        } else if (allDecks.length > 0) {
+            primary = allDecks[0];
+        }
+
+        const primaryBpm = (primary && (primary.liveBpm || primary.bpm)) || masterHardwareTempo || lastBpm || 0;
+        const firstDevice = connectedDevices.size > 0 ? Array.from(connectedDevices.values())[0] : '';
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({
+            ok: true,
+            hardwareOnline: hwOnline,
+            deviceCount: connectedDevices.size,
+            deviceName: firstDevice || (hwOnline ? 'Denon Prime (StageLinQ)' : ''),
+            deck: primary ? primary.deck : 1,
+            title: (primary && primary.title) ? primary.title : '',
+            artist: (primary && primary.artist) ? primary.artist : '',
+            bpm: (primaryBpm > 40 && primaryBpm < 300) ? Number(primaryBpm) : 0,
+            key: (primary && primary.key) ? primary.key : '',
+            play: Boolean(primary && primary.play),
+            fader: (primary && primary.fader !== undefined) ? primary.fader : null
+        }));
+        return;
+    }
+
     // Handle Master Lighting REST API (/api/lighting/status|on|off|toggle) for Launcher, Pad Deck & Stream Deck
     if (reqUrl.pathname.startsWith('/api/lighting')) {
         res.setHeader('Access-Control-Allow-Origin', '*');

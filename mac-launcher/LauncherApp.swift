@@ -128,6 +128,33 @@ let ALL_MODES: [LaunchMode] = [
     )
 ]
 
+struct QuickSceneOption: Identifiable, Hashable {
+    let id: Int // -1 = Last Used, >= 0 = 0-based FX index
+    let label: String
+    let shortLabel: String
+}
+
+let QUICK_START_SCENES: [QuickSceneOption] = [
+    QuickSceneOption(id: -1, label: "✨ Last Used Scene (Auto)", shortLabel: "Last Used"),
+    QuickSceneOption(id: 3,  label: "🔥 04: Hellfire Waveforms", shortLabel: "Hellfire Waveforms"),
+    QuickSceneOption(id: 28, label: "🎿 29: Christmas Ski Village", shortLabel: "Ski Village"),
+    QuickSceneOption(id: 38, label: "🎄 39: Christmas Wave", shortLabel: "Christmas Wave"),
+    QuickSceneOption(id: 24, label: "❤️ 25: Another Chance", shortLabel: "Another Chance"),
+    QuickSceneOption(id: 19, label: "📼 20: VHS Dreamlover", shortLabel: "VHS Dreamlover"),
+    QuickSceneOption(id: 37, label: "🪩 38: Laser Mirrorball", shortLabel: "Laser Mirrorball"),
+    QuickSceneOption(id: 32, label: "🎆 33: London NYE Big Ben", shortLabel: "London NYE"),
+    QuickSceneOption(id: 4,  label: "🪩 05: Spinning Disco Ball", shortLabel: "Disco Ball")
+]
+
+struct PreGigCheckItem: Identifiable {
+    let key: String
+    var id: String { key }
+    let label: String
+    let detail: String
+    let ok: Bool
+    let warn: Bool
+}
+
 struct LauncherConfig: Codable {
     var defaultMode: String = "studio"
     var showInMenuBar: Bool = true
@@ -135,6 +162,7 @@ struct LauncherConfig: Codable {
     var autoLaunchDefaultOnOpen: Bool = false
     var preferredBrowser: String = "chrome" // "chrome", "safari", "default"
     var launchFullscreen: Bool = true
+    var startSceneIndex: Int = -1 // -1 = Last Used, >= 0 = explicit 0-based FX index
     var projectPath: String = "/Users/jarikuhanen/agy/dj-vfx-studio"
     var updatedAt: String? = nil
 
@@ -148,6 +176,7 @@ struct LauncherConfig: Codable {
         autoLaunchDefaultOnOpen = try c.decodeIfPresent(Bool.self, forKey: .autoLaunchDefaultOnOpen) ?? false
         preferredBrowser = try c.decodeIfPresent(String.self, forKey: .preferredBrowser) ?? "chrome"
         launchFullscreen = try c.decodeIfPresent(Bool.self, forKey: .launchFullscreen) ?? true
+        startSceneIndex = try c.decodeIfPresent(Int.self, forKey: .startSceneIndex) ?? -1
         projectPath = try c.decodeIfPresent(String.self, forKey: .projectPath) ?? "/Users/jarikuhanen/agy/dj-vfx-studio"
         updatedAt = try c.decodeIfPresent(String.self, forKey: .updatedAt)
     }
@@ -166,6 +195,18 @@ final class VFXLauncherController: ObservableObject {
     @Published var preferredAudioName: String = "UMC404HD"
     @Published var preferredAudioFullName: String = "Behringer UMC404HD"
     @Published var lightingEnabled: Bool = false
+    @Published var decksHardwareOnline: Bool = false
+    @Published var decksDeviceName: String = ""
+    @Published var liveTrackTitle: String = ""
+    @Published var liveTrackArtist: String = ""
+    @Published var liveTrackBpm: Double = 0
+    @Published var liveTrackDeck: Int = 1
+    @Published var liveTrackKey: String = ""
+    @Published var liveTrackPlaying: Bool = false
+    @Published var isRunningPreGigCheck: Bool = false
+    @Published var showPreGigPanel: Bool = false
+    @Published var preGigResults: [PreGigCheckItem] = []
+    @Published var preGigSummary: String = ""
     @Published var activeModeId: String = "studio"
     @Published var isLaunching: Bool = false
     @Published var statusBanner: String = "Ready — Select a startup mode or launch your Default Mode."
@@ -461,16 +502,50 @@ final class VFXLauncherController: ObservableObject {
             let bOnline = Self.isPortOpen(port: 8080)
             let audioProbe = Self.detectPreferredAudioInterface()
             var lightOn = false
-            if bOnline, let url = URL(string: "http://127.0.0.1:8080/api/lighting/status") {
-                var req = URLRequest(url: url)
-                req.timeoutInterval = 1.0
-                if let (data, _) = try? await URLSession.shared.data(for: req),
-                   let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-                   let enabled = obj["enabled"] as? Bool {
-                    lightOn = enabled
+            var hwOnline = false
+            var devName = ""
+            var trTitle = ""
+            var trArtist = ""
+            var trBpm: Double = 0
+            var trDeck = 1
+            var trKey = ""
+            var trPlaying = false
+
+            if bOnline {
+                if let url = URL(string: "http://127.0.0.1:8080/api/lighting/status") {
+                    var req = URLRequest(url: url)
+                    req.timeoutInterval = 0.9
+                    if let (data, _) = try? await URLSession.shared.data(for: req),
+                       let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+                       let enabled = obj["enabled"] as? Bool {
+                        lightOn = enabled
+                    }
+                }
+                if let liveUrl = URL(string: "http://127.0.0.1:8080/api/decks/live") {
+                    var req = URLRequest(url: liveUrl)
+                    req.timeoutInterval = 0.9
+                    if let (data, _) = try? await URLSession.shared.data(for: req),
+                       let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any] {
+                        hwOnline = (obj["hardwareOnline"] as? Bool) ?? false
+                        devName = (obj["deviceName"] as? String) ?? ""
+                        trTitle = (obj["title"] as? String) ?? ""
+                        trArtist = (obj["artist"] as? String) ?? ""
+                        trBpm = (obj["bpm"] as? Double) ?? Double((obj["bpm"] as? Int) ?? 0)
+                        trDeck = (obj["deck"] as? Int) ?? 1
+                        trKey = (obj["key"] as? String) ?? ""
+                        trPlaying = (obj["play"] as? Bool) ?? false
+                    }
                 }
             }
             let finalLightOn = lightOn
+            let finalHwOnline = hwOnline
+            let finalDevName = devName
+            let finalTitle = trTitle
+            let finalArtist = trArtist
+            let finalBpm = trBpm
+            let finalDeck = trDeck
+            let finalKey = trKey
+            let finalPlaying = trPlaying
             await MainActor.run {
                 let changed = (self.viteOnline != vOnline)
                     || (self.bridgeOnline != bOnline)
@@ -483,11 +558,135 @@ final class VFXLauncherController: ObservableObject {
                 self.preferredAudioName = audioProbe.shortName
                 self.preferredAudioFullName = audioProbe.fullName
                 self.lightingEnabled = finalLightOn
+                self.decksHardwareOnline = finalHwOnline
+                self.decksDeviceName = finalDevName
+                self.liveTrackTitle = finalTitle
+                self.liveTrackArtist = finalArtist
+                self.liveTrackBpm = finalBpm
+                self.liveTrackDeck = finalDeck
+                self.liveTrackKey = finalKey
+                self.liveTrackPlaying = finalPlaying
                 if changed {
                     self.onMenuBarPreferenceChanged?()
                 }
             }
             _ = projectDir
+        }
+    }
+
+    func setStartSceneIndex(_ idx: Int) {
+        config.startSceneIndex = idx
+        saveConfig()
+        let chosen = QUICK_START_SCENES.first(where: { $0.id == idx })?.shortLabel ?? "Last Used"
+        statusBanner = "🎬 Starting Scene set to: \(chosen)"
+    }
+
+    func runPreGigCheck() {
+        if isRunningPreGigCheck { return }
+        isRunningPreGigCheck = true
+        showPreGigPanel = true
+        preGigSummary = "Running 5-point studio pre-gig check..."
+        statusBanner = "🧪 Running 5-point Pre-Gig System Check..."
+
+        Task.detached {
+            let audio = Self.detectPreferredAudioInterface()
+            let vOnline = Self.isPortOpen(port: 5173)
+            let bOnline = Self.isPortOpen(port: 8080)
+
+            var decksConnected = false
+            var decksDetail = bOnline ? "Bridge online (no decks yet)" : "Bridge stopped"
+            if bOnline, let url = URL(string: "http://127.0.0.1:8080/api/decks/live") {
+                var req = URLRequest(url: url)
+                req.timeoutInterval = 1.5
+                if let (data, _) = try? await URLSession.shared.data(for: req),
+                   let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any] {
+                    decksConnected = (obj["hardwareOnline"] as? Bool) ?? false
+                    let dev = (obj["deviceName"] as? String) ?? ""
+                    let bpm = (obj["bpm"] as? Double) ?? 0
+                    if decksConnected {
+                        decksDetail = bpm > 40 ? "\(dev.isEmpty ? "Decks" : dev) • \(String(format: "%.1f", bpm)) BPM" : "\(dev.isEmpty ? "Decks Connected" : dev)"
+                    }
+                }
+            }
+
+            var internetOk = false
+            var prodOk = false
+            var prodDetail = "Unreachable"
+            if let prodUrl = URL(string: "https://jkmclaren.com/build.json?t=\(Int(Date().timeIntervalSince1970))") {
+                var req = URLRequest(url: prodUrl)
+                req.timeoutInterval = 4.0
+                req.cachePolicy = .reloadIgnoringLocalCacheData
+                if let (data, resp) = try? await URLSession.shared.data(for: req),
+                   let http = resp as? HTTPURLResponse, http.statusCode == 200 {
+                    internetOk = true
+                    prodOk = true
+                    if let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+                       let ver = obj["version"] as? String {
+                        prodDetail = "Live \(ver)"
+                    } else {
+                        prodDetail = "HTTP 200 Live"
+                    }
+                }
+            }
+            if !internetOk, let fallbackUrl = URL(string: "https://1.1.1.1") {
+                var req = URLRequest(url: fallbackUrl)
+                req.timeoutInterval = 3.0
+                if let (_, resp) = try? await URLSession.shared.data(for: req),
+                   let http = resp as? HTTPURLResponse, http.statusCode > 0 {
+                    internetOk = true
+                }
+            }
+
+            let items: [PreGigCheckItem] = [
+                PreGigCheckItem(
+                    key: "audio",
+                    label: "Audio (\(audio.shortName))",
+                    detail: audio.connected ? audio.fullName : "Plug in USB interface",
+                    ok: audio.connected,
+                    warn: !audio.connected
+                ),
+                PreGigCheckItem(
+                    key: "visuals",
+                    label: "Visuals (:5173)",
+                    detail: vOnline ? "WebGL server online" : "Will start on Launch",
+                    ok: vOnline,
+                    warn: !vOnline
+                ),
+                PreGigCheckItem(
+                    key: "bridge",
+                    label: "Decks Bridge (:8080)",
+                    detail: decksDetail,
+                    ok: bOnline && decksConnected,
+                    warn: bOnline && !decksConnected
+                ),
+                PreGigCheckItem(
+                    key: "internet",
+                    label: "Internet",
+                    detail: internetOk ? "Online & reachable" : "Offline",
+                    ok: internetOk,
+                    warn: false
+                ),
+                PreGigCheckItem(
+                    key: "cloudflare",
+                    label: "jkmclaren.com",
+                    detail: prodDetail,
+                    ok: prodOk,
+                    warn: !prodOk
+                )
+            ]
+
+            let passCount = items.filter { $0.ok }.count
+            let summary = passCount == items.count
+                ? "✅ ALL 5/5 SYSTEMS GO — READY FOR GIG"
+                : "⚠️ \(passCount)/\(items.count) READY — Check highlighted items below"
+
+            await MainActor.run {
+                self.preGigResults = items
+                self.preGigSummary = summary
+                self.isRunningPreGigCheck = false
+                self.statusBanner = summary
+                self.appendLog("[Pre-Gig Check] \(summary)")
+            }
         }
     }
 
@@ -1516,6 +1715,12 @@ final class VFXLauncherController: ObservableObject {
         }
     }
 
+    private func appendStartSceneParam(to urlString: String) -> String {
+        guard config.startSceneIndex >= 0 else { return urlString }
+        let sep = urlString.contains("?") ? "&" : "?"
+        return "\(urlString)\(sep)fx=\(config.startSceneIndex)"
+    }
+
     private func openDisplayForMode(_ target: LaunchMode) {
         if target.isElectron {
             let electronBin = config.projectPath + "/node_modules/.bin/electron"
@@ -1542,15 +1747,15 @@ final class VFXLauncherController: ObservableObject {
         }
 
         if target.id == "dual-rig" {
-            openURLInPreferredBrowser("http://localhost:5173/?mode=controller", fullscreenOverride: false)
+            openURLInPreferredBrowser(appendStartSceneParam(to: "http://localhost:5173/?mode=controller"), fullscreenOverride: false)
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) {
-                self.openURLInPreferredBrowser("http://localhost:5173/?mode=stage&clean=true", fullscreenOverride: self.config.launchFullscreen)
+                self.openURLInPreferredBrowser(self.appendStartSceneParam(to: "http://localhost:5173/?mode=stage&clean=true"), fullscreenOverride: self.config.launchFullscreen)
             }
             statusBanner = "🎚️ Opened Detached Master Controller + Clean Stage Rig"
             return
         }
 
-        let fullUrlString = "http://localhost:5173/\(query)"
+        let fullUrlString = appendStartSceneParam(to: "http://localhost:5173/\(query)")
         if target.id == "obs" || target.id == "obs-overlay" {
             NSPasteboard.general.clearContents()
             NSPasteboard.general.setString(fullUrlString, forType: .string)
@@ -2119,6 +2324,8 @@ struct LauncherRootView: View {
     @State private var showAdvancedModes: Bool = false
     @State private var padDeckReloadNonce: Int = 0
     @State private var consoleReloadNonce: Int = 0
+    @State private var hoverChromeCard: Bool = false
+    @State private var hoverSafariCard: Bool = false
 
     private let columns = [
         GridItem(.flexible(), spacing: 14),
@@ -2128,9 +2335,26 @@ struct LauncherRootView: View {
     var body: some View {
         ZStack {
             LinearGradient(
-                colors: [Color(hex: "#060811"), Color(hex: "#0C1022"), Color(hex: "#070913")],
+                colors: [Color(hex: "#05070F"), Color(hex: "#0B1024"), Color(hex: "#070914")],
                 startPoint: .topLeading,
                 endPoint: .bottomTrailing
+            )
+            .ignoresSafeArea()
+
+            // Subtle Ambient Club Stage Glows (pure GPU gradients, zero frame cost)
+            RadialGradient(
+                colors: [Color(hex: "#00F2FE").opacity(0.11), Color.clear],
+                center: .topLeading,
+                startRadius: 20,
+                endRadius: 520
+            )
+            .ignoresSafeArea()
+
+            RadialGradient(
+                colors: [Color(hex: "#A855F7").opacity(0.10), Color(hex: "#FF007F").opacity(0.05), Color.clear],
+                center: .bottomTrailing,
+                startRadius: 10,
+                endRadius: 540
             )
             .ignoresSafeArea()
 
@@ -2141,8 +2365,8 @@ struct LauncherRootView: View {
                 }
 
                 if selectedLauncherTab == 0 {
-                    simpleLaunchPanel
                     telemetryBar
+                    simpleLaunchPanel
                     advancedModesSection
 
                     if controller.showLogs {
@@ -2870,122 +3094,382 @@ struct LauncherRootView: View {
         }
     }
 
+    private var chromeVectorBadge: some View {
+        ZStack {
+            Circle()
+                .fill(
+                    AngularGradient(
+                        colors: [
+                            Color(hex: "#EA4335"),
+                            Color(hex: "#EA4335"),
+                            Color(hex: "#FBBC05"),
+                            Color(hex: "#FBBC05"),
+                            Color(hex: "#34A853"),
+                            Color(hex: "#34A853"),
+                            Color(hex: "#EA4335")
+                        ],
+                        center: .center
+                    )
+                )
+                .frame(width: 44, height: 44)
+            Circle()
+                .fill(Color.white)
+                .frame(width: 21, height: 21)
+            Circle()
+                .fill(
+                    LinearGradient(
+                        colors: [Color(hex: "#4285F4"), Color(hex: "#1A73E8")],
+                        startPoint: .topLeading,
+                        endPoint: .bottomTrailing
+                    )
+                )
+                .frame(width: 16, height: 16)
+        }
+        .shadow(color: Color(hex: "#00F2FE").opacity(0.42), radius: 8, y: 2)
+    }
+
+    private var safariVectorBadge: some View {
+        ZStack {
+            Circle()
+                .fill(
+                    LinearGradient(
+                        colors: [Color(hex: "#38BDF8"), Color(hex: "#2563EB")],
+                        startPoint: .top,
+                        endPoint: .bottom
+                    )
+                )
+                .frame(width: 44, height: 44)
+                .overlay(
+                    Circle()
+                        .stroke(Color.white.opacity(0.55), lineWidth: 1.5)
+                )
+            // Compass Needle (Red North + White South)
+            VStack(spacing: 0) {
+                TriangleNeedle()
+                    .fill(Color(hex: "#FF3B30"))
+                    .frame(width: 8, height: 14)
+                TriangleNeedle()
+                    .fill(Color.white)
+                    .rotationEffect(.degrees(180))
+                    .frame(width: 8, height: 14)
+            }
+            .rotationEffect(.degrees(42))
+            Circle()
+                .fill(Color.white)
+                .frame(width: 4.5, height: 4.5)
+        }
+        .shadow(color: Color(hex: "#38BDF8").opacity(0.42), radius: 8, y: 2)
+    }
+
     private var simpleLaunchPanel: some View {
         let def = controller.defaultModeObj
-        let fsSuffix = controller.config.launchFullscreen ? "Full Screen" : "Window"
+        let fsSuffix = controller.config.launchFullscreen ? "Full Screen" : "Windowed"
+        let chromeLaunching = controller.isLaunching && controller.config.preferredBrowser == "chrome"
+        let safariLaunching = controller.isLaunching && controller.config.preferredBrowser == "safari"
 
         return VStack(spacing: 14) {
-            // 1. Two Direct One-Click Launch Buttons (Chrome & Safari — Zero Confusion!)
-            HStack(spacing: 12) {
+            // 1. Flagship Dual Browser Launch Cards (Chrome & Safari)
+            HStack(spacing: 14) {
+                // CHROME LAUNCH CARD
                 Button(action: {
                     controller.launchInBrowser("chrome")
                 }) {
-                    HStack(spacing: 12) {
-                        Text(controller.isLaunching && controller.config.preferredBrowser == "chrome" ? "⏳" : "🌐")
-                            .font(.system(size: 26))
+                    VStack(alignment: .leading, spacing: 12) {
+                        HStack(alignment: .top, spacing: 12) {
+                            if chromeLaunching {
+                                ProgressView()
+                                    .controlSize(.regular)
+                                    .frame(width: 44, height: 44)
+                            } else {
+                                chromeVectorBadge
+                            }
 
-                        VStack(alignment: .leading, spacing: 3) {
-                            Text("START IN CHROME")
-                                .font(.system(size: 17, weight: .black, design: .rounded))
-                                .foregroundColor(Color(hex: "#040814"))
-                            Text("\(fsSuffix) • Decks Bridge + 3D Visuals")
-                                .font(.system(size: 11.5, weight: .semibold))
-                                .foregroundColor(Color(hex: "#061529").opacity(0.85))
-                                .lineLimit(1)
+                            VStack(alignment: .leading, spacing: 3) {
+                                HStack(spacing: 6) {
+                                    Text("RECOMMENDED")
+                                        .font(.system(size: 9, weight: .black, design: .monospaced))
+                                        .tracking(0.6)
+                                        .foregroundColor(Color(hex: "#04131A"))
+                                        .padding(.horizontal, 6)
+                                        .padding(.vertical, 2)
+                                        .background(Color(hex: "#00FFCC"))
+                                        .clipShape(Capsule())
+
+                                    Text("⌘⏎")
+                                        .font(.system(size: 9.5, weight: .bold, design: .monospaced))
+                                        .foregroundColor(Color(hex: "#00F2FE").opacity(0.85))
+                                        .padding(.horizontal, 5)
+                                        .padding(.vertical, 2)
+                                        .background(Color(hex: "#00F2FE").opacity(0.14))
+                                        .clipShape(RoundedRectangle(cornerRadius: 4))
+                                }
+
+                                Text("START IN CHROME")
+                                    .font(.system(size: 18, weight: .black, design: .rounded))
+                                    .foregroundColor(.white)
+                                Text("\(fsSuffix) • 60 FPS Metal WebGL + Live Decks")
+                                    .font(.system(size: 11, weight: .medium))
+                                    .foregroundColor(Color.white.opacity(0.68))
+                                    .lineLimit(1)
+                            }
+
+                            Spacer(minLength: 0)
                         }
 
-                        Spacer()
+                        HStack {
+                            Text(chromeLaunching ? "Starting Visuals & Decks Bridge..." : "One-click stage visualizer & studio rig")
+                                .font(.system(size: 10.5, weight: .medium))
+                                .foregroundColor(Color(hex: "#94A3B8"))
+                                .lineLimit(1)
+                            Spacer()
+                            HStack(spacing: 5) {
+                                Text(chromeLaunching ? "LAUNCHING" : "LAUNCH")
+                                    .font(.system(size: 11, weight: .black, design: .rounded))
+                                    .tracking(0.5)
+                                Image(systemName: "arrow.right")
+                                    .font(.system(size: 10.5, weight: .black))
+                            }
+                            .foregroundColor(Color(hex: "#031018"))
+                            .padding(.horizontal, 12)
+                            .padding(.vertical, 6)
+                            .background(
+                                LinearGradient(
+                                    colors: [Color(hex: "#00F2FE"), Color(hex: "#00FFCC")],
+                                    startPoint: .leading,
+                                    endPoint: .trailing
+                                )
+                            )
+                            .clipShape(Capsule())
+                            .shadow(color: Color(hex: "#00FFCC").opacity(hoverChromeCard ? 0.55 : 0.30), radius: hoverChromeCard ? 10 : 6, y: 2)
+                        }
                     }
-                    .padding(.horizontal, 18)
-                    .padding(.vertical, 16)
+                    .padding(16)
                     .background(
                         LinearGradient(
-                            colors: [Color(hex: "#00F2FE"), Color(hex: "#00FFCC")],
-                            startPoint: .leading,
-                            endPoint: .trailing
+                            colors: [
+                                Color(hex: "#0D1F33").opacity(hoverChromeCard ? 0.98 : 0.92),
+                                Color(hex: "#0A1324").opacity(0.96)
+                            ],
+                            startPoint: .topLeading,
+                            endPoint: .bottomTrailing
                         )
                     )
-                    .clipShape(RoundedRectangle(cornerRadius: 13))
-                    .shadow(color: Color(hex: "#00F2FE").opacity(0.32), radius: 12, y: 3)
+                    .clipShape(RoundedRectangle(cornerRadius: 15))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 15)
+                            .stroke(
+                                LinearGradient(
+                                    colors: [
+                                        Color(hex: "#00FFCC").opacity(hoverChromeCard ? 0.95 : 0.65),
+                                        Color(hex: "#00F2FE").opacity(hoverChromeCard ? 0.55 : 0.25)
+                                    ],
+                                    startPoint: .topLeading,
+                                    endPoint: .bottomTrailing
+                                ),
+                                lineWidth: hoverChromeCard ? 1.8 : 1.2
+                            )
+                    )
+                    .shadow(color: Color(hex: "#00F2FE").opacity(hoverChromeCard ? 0.28 : 0.14), radius: hoverChromeCard ? 18 : 10, y: 4)
+                    .scaleEffect(hoverChromeCard ? 1.012 : 1.0)
+                    .animation(.easeOut(duration: 0.15), value: hoverChromeCard)
                 }
                 .buttonStyle(.plain)
+                .onHover { hoverChromeCard = $0 }
                 .keyboardShortcut(.return, modifiers: [.command])
 
+                // SAFARI LAUNCH CARD
                 Button(action: {
                     controller.launchInBrowser("safari")
                 }) {
-                    HStack(spacing: 12) {
-                        Text(controller.isLaunching && controller.config.preferredBrowser == "safari" ? "⏳" : "🧭")
-                            .font(.system(size: 26))
+                    VStack(alignment: .leading, spacing: 12) {
+                        HStack(alignment: .top, spacing: 12) {
+                            if safariLaunching {
+                                ProgressView()
+                                    .controlSize(.regular)
+                                    .frame(width: 44, height: 44)
+                            } else {
+                                safariVectorBadge
+                            }
 
-                        VStack(alignment: .leading, spacing: 3) {
-                            Text("START IN SAFARI")
-                                .font(.system(size: 17, weight: .black, design: .rounded))
-                                .foregroundColor(.white)
-                            Text("\(fsSuffix) • Decks Bridge + 3D Visuals")
-                                .font(.system(size: 11.5, weight: .semibold))
-                                .foregroundColor(Color.white.opacity(0.82))
-                                .lineLimit(1)
+                            VStack(alignment: .leading, spacing: 3) {
+                                HStack(spacing: 6) {
+                                    Text("NATIVE MACOS")
+                                        .font(.system(size: 9, weight: .black, design: .monospaced))
+                                        .tracking(0.6)
+                                        .foregroundColor(.white)
+                                        .padding(.horizontal, 6)
+                                        .padding(.vertical, 2)
+                                        .background(Color(hex: "#2563EB"))
+                                        .clipShape(Capsule())
+
+                                    Text("APPLE SILICON")
+                                        .font(.system(size: 9, weight: .bold, design: .monospaced))
+                                        .foregroundColor(Color(hex: "#7DD3FC").opacity(0.9))
+                                        .padding(.horizontal, 5)
+                                        .padding(.vertical, 2)
+                                        .background(Color(hex: "#38BDF8").opacity(0.14))
+                                        .clipShape(RoundedRectangle(cornerRadius: 4))
+                                }
+
+                                Text("START IN SAFARI")
+                                    .font(.system(size: 18, weight: .black, design: .rounded))
+                                    .foregroundColor(.white)
+                                Text("\(fsSuffix) • Ultra-Efficient WebKit + Live Decks")
+                                    .font(.system(size: 11, weight: .medium))
+                                    .foregroundColor(Color.white.opacity(0.68))
+                                    .lineLimit(1)
+                            }
+
+                            Spacer(minLength: 0)
                         }
 
-                        Spacer()
+                        HStack {
+                            Text(safariLaunching ? "Starting Visuals & Decks Bridge..." : "Native macOS full-screen stage display")
+                                .font(.system(size: 10.5, weight: .medium))
+                                .foregroundColor(Color(hex: "#94A3B8"))
+                                .lineLimit(1)
+                            Spacer()
+                            HStack(spacing: 5) {
+                                Text(safariLaunching ? "LAUNCHING" : "LAUNCH")
+                                    .font(.system(size: 11, weight: .black, design: .rounded))
+                                    .tracking(0.5)
+                                Image(systemName: "arrow.right")
+                                    .font(.system(size: 10.5, weight: .black))
+                            }
+                            .foregroundColor(.white)
+                            .padding(.horizontal, 12)
+                            .padding(.vertical, 6)
+                            .background(
+                                LinearGradient(
+                                    colors: [Color(hex: "#2563EB"), Color(hex: "#0EA5E9")],
+                                    startPoint: .leading,
+                                    endPoint: .trailing
+                                )
+                            )
+                            .clipShape(Capsule())
+                            .shadow(color: Color(hex: "#38BDF8").opacity(hoverSafariCard ? 0.55 : 0.30), radius: hoverSafariCard ? 10 : 6, y: 2)
+                        }
                     }
-                    .padding(.horizontal, 18)
-                    .padding(.vertical, 16)
+                    .padding(16)
                     .background(
                         LinearGradient(
-                            colors: [Color(hex: "#2563EB"), Color(hex: "#0EA5E9")],
-                            startPoint: .leading,
-                            endPoint: .trailing
+                            colors: [
+                                Color(hex: "#101D3D").opacity(hoverSafariCard ? 0.98 : 0.92),
+                                Color(hex: "#0B1124").opacity(0.96)
+                            ],
+                            startPoint: .topLeading,
+                            endPoint: .bottomTrailing
                         )
                     )
-                    .clipShape(RoundedRectangle(cornerRadius: 13))
-                    .shadow(color: Color(hex: "#0EA5E9").opacity(0.32), radius: 12, y: 3)
+                    .clipShape(RoundedRectangle(cornerRadius: 15))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 15)
+                            .stroke(
+                                LinearGradient(
+                                    colors: [
+                                        Color(hex: "#38BDF8").opacity(hoverSafariCard ? 0.95 : 0.62),
+                                        Color(hex: "#2563EB").opacity(hoverSafariCard ? 0.55 : 0.25)
+                                    ],
+                                    startPoint: .topLeading,
+                                    endPoint: .bottomTrailing
+                                ),
+                                lineWidth: hoverSafariCard ? 1.8 : 1.2
+                            )
+                    )
+                    .shadow(color: Color(hex: "#0EA5E9").opacity(hoverSafariCard ? 0.28 : 0.14), radius: hoverSafariCard ? 18 : 10, y: 4)
+                    .scaleEffect(hoverSafariCard ? 1.012 : 1.0)
+                    .animation(.easeOut(duration: 0.15), value: hoverSafariCard)
                 }
                 .buttonStyle(.plain)
+                .onHover { hoverSafariCard = $0 }
             }
 
-            // 2. Simple Full Screen Toggle & Default Info Strip
-            HStack(spacing: 12) {
+            // 2. Launch Options, Starting Scene Picker & Quick Console Strip
+            HStack(spacing: 10) {
                 Toggle(isOn: Binding(
                     get: { controller.config.launchFullscreen },
                     set: { controller.setLaunchFullscreen($0) }
                 )) {
-                    Text("⛶ Launch Full Screen")
-                        .font(.system(size: 12.5, weight: .bold))
+                    Text("⛶ Full Screen")
+                        .font(.system(size: 11.5, weight: .bold))
                         .foregroundColor(controller.config.launchFullscreen ? Color(hex: "#00FFCC") : Color.white.opacity(0.75))
                 }
                 .toggleStyle(.checkbox)
 
+                Divider()
+                    .frame(height: 14)
+
+                HStack(spacing: 5) {
+                    Text("🎬 START SCENE:")
+                        .font(.system(size: 9.5, weight: .bold, design: .monospaced))
+                        .foregroundColor(Color.white.opacity(0.5))
+                    Picker("", selection: Binding(
+                        get: { controller.config.startSceneIndex },
+                        set: { controller.setStartSceneIndex($0) }
+                    )) {
+                        ForEach(QUICK_START_SCENES) { scene in
+                            Text(scene.label).tag(scene.id)
+                        }
+                    }
+                    .labelsHidden()
+                    .pickerStyle(.menu)
+                    .frame(maxWidth: 215)
+                }
+
                 Spacer()
 
-                Text("Mode: \(def.title)")
-                    .font(.system(size: 11, weight: .semibold))
-                    .foregroundColor(Color.white.opacity(0.55))
+                Text(def.shortTitle)
+                    .font(.system(size: 10.5, weight: .semibold))
+                    .foregroundColor(Color.white.opacity(0.45))
+                    .lineLimit(1)
+
+                Button(action: {
+                    controller.openConsoleTab()
+                }) {
+                    HStack(spacing: 5) {
+                        Text("🎛️")
+                        Text("Open Console")
+                            .font(.system(size: 11, weight: .bold))
+                    }
+                    .foregroundColor(Color(hex: "#D8B4FE"))
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 5)
+                    .background(Color(hex: "#A855F7").opacity(0.18))
+                    .clipShape(RoundedRectangle(cornerRadius: 7))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 7)
+                            .stroke(Color(hex: "#A855F7").opacity(0.45), lineWidth: 1)
+                    )
+                }
+                .buttonStyle(.plain)
 
                 Button(action: {
                     controller.launchInBrowser("default")
                 }) {
-                    Text("🪟 Open in Default Browser")
+                    Text("🪟 Default Browser")
                         .font(.system(size: 11, weight: .bold))
                         .foregroundColor(Color.white.opacity(0.8))
                         .padding(.horizontal, 10)
                         .padding(.vertical, 5)
                         .background(Color.white.opacity(0.08))
-                        .clipShape(RoundedRectangle(cornerRadius: 6))
+                        .clipShape(RoundedRectangle(cornerRadius: 7))
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 7)
+                                .stroke(Color.white.opacity(0.14), lineWidth: 1)
+                        )
                 }
                 .buttonStyle(.plain)
             }
             .padding(.horizontal, 14)
             .padding(.vertical, 9)
-            .background(Color.black.opacity(0.32))
+            .background(Color.black.opacity(0.36))
             .clipShape(RoundedRectangle(cornerRadius: 10))
             .overlay(
                 RoundedRectangle(cornerRadius: 10)
-                    .stroke(Color.white.opacity(0.09), lineWidth: 1)
+                    .stroke(Color.white.opacity(0.08), lineWidth: 1)
             )
 
-            // 3. Simple 3-Button Utility Row (Only the essential actions)
+            // 3. Clean 4-Button Studio Quick Actions Dock
             HStack(spacing: 10) {
                 Button(action: {
                     if !controller.bridgeOnline {
@@ -2996,16 +3480,16 @@ struct LauncherRootView: View {
                     HStack(spacing: 7) {
                         Text("🔍")
                         Text("Scan for Decks")
-                            .font(.system(size: 13, weight: .bold))
+                            .font(.system(size: 12.5, weight: .bold))
                     }
                     .frame(maxWidth: .infinity)
-                    .padding(.vertical, 11)
+                    .padding(.vertical, 10)
                     .foregroundColor(Color(hex: "#00F2FE"))
-                    .background(Color(hex: "#00F2FE").opacity(0.14))
+                    .background(Color(hex: "#00F2FE").opacity(0.12))
                     .clipShape(RoundedRectangle(cornerRadius: 10))
                     .overlay(
                         RoundedRectangle(cornerRadius: 10)
-                            .stroke(Color(hex: "#00F2FE").opacity(0.45), lineWidth: 1)
+                            .stroke(Color(hex: "#00F2FE").opacity(0.38), lineWidth: 1)
                     )
                 }
                 .buttonStyle(.plain)
@@ -3016,16 +3500,16 @@ struct LauncherRootView: View {
                     HStack(spacing: 7) {
                         Text("📡")
                         Text("Copy OBS URL")
-                            .font(.system(size: 13, weight: .bold))
+                            .font(.system(size: 12.5, weight: .bold))
                     }
                     .frame(maxWidth: .infinity)
-                    .padding(.vertical, 11)
+                    .padding(.vertical, 10)
                     .foregroundColor(Color(hex: "#C084FC"))
-                    .background(Color(hex: "#A855F7").opacity(0.15))
+                    .background(Color(hex: "#A855F7").opacity(0.14))
                     .clipShape(RoundedRectangle(cornerRadius: 10))
                     .overlay(
                         RoundedRectangle(cornerRadius: 10)
-                            .stroke(Color(hex: "#A855F7").opacity(0.45), lineWidth: 1)
+                            .stroke(Color(hex: "#A855F7").opacity(0.38), lineWidth: 1)
                     )
                 }
                 .buttonStyle(.plain)
@@ -3036,41 +3520,20 @@ struct LauncherRootView: View {
                     HStack(spacing: 6) {
                         Text("🖥️")
                         Text("Primary Screen")
-                            .font(.system(size: 13, weight: .bold))
+                            .font(.system(size: 12.5, weight: .bold))
                     }
                     .frame(maxWidth: .infinity)
-                    .padding(.vertical, 11)
+                    .padding(.vertical, 10)
                     .foregroundColor(Color(hex: "#34D399"))
-                    .background(Color(hex: "#10B981").opacity(0.15))
+                    .background(Color(hex: "#10B981").opacity(0.13))
                     .clipShape(RoundedRectangle(cornerRadius: 10))
                     .overlay(
                         RoundedRectangle(cornerRadius: 10)
-                            .stroke(Color(hex: "#10B981").opacity(0.45), lineWidth: 1)
+                            .stroke(Color(hex: "#10B981").opacity(0.38), lineWidth: 1)
                     )
                 }
                 .buttonStyle(.plain)
                 .help("Move any open DJ VFX Chrome or Safari windows onto the Primary Display (rescues windows stranded on turned-off external monitors)")
-
-                Button(action: {
-                    controller.toggleMasterLighting()
-                }) {
-                    HStack(spacing: 6) {
-                        Text(controller.lightingEnabled ? "💡" : "🌑")
-                        Text(controller.lightingEnabled ? "Lights: ON" : "Lights: OFF")
-                            .font(.system(size: 13, weight: .bold))
-                    }
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 11)
-                    .foregroundColor(controller.lightingEnabled ? Color(hex: "#FDE047") : Color(hex: "#94A3B8"))
-                    .background(controller.lightingEnabled ? Color(hex: "#F59E0B").opacity(0.24) : Color.white.opacity(0.07))
-                    .clipShape(RoundedRectangle(cornerRadius: 10))
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 10)
-                            .stroke(controller.lightingEnabled ? Color(hex: "#F59E0B").opacity(0.75) : Color.white.opacity(0.20), lineWidth: 1)
-                    )
-                }
-                .buttonStyle(.plain)
-                .help("Toggle Philips Hue & DMX Master Lighting ON/OFF (defaults OFF on startup)")
 
                 Button(action: {
                     controller.stopAllServices()
@@ -3078,16 +3541,16 @@ struct LauncherRootView: View {
                     HStack(spacing: 7) {
                         Text("⏹")
                         Text("Stop VFX")
-                            .font(.system(size: 13, weight: .bold))
+                            .font(.system(size: 12.5, weight: .bold))
                     }
                     .frame(maxWidth: .infinity)
-                    .padding(.vertical, 11)
+                    .padding(.vertical, 10)
                     .foregroundColor(Color(hex: "#FCA5A5"))
-                    .background(Color(hex: "#EF4444").opacity(0.16))
+                    .background(Color(hex: "#EF4444").opacity(0.14))
                     .clipShape(RoundedRectangle(cornerRadius: 10))
                     .overlay(
                         RoundedRectangle(cornerRadius: 10)
-                            .stroke(Color(hex: "#EF4444").opacity(0.42), lineWidth: 1)
+                            .stroke(Color(hex: "#EF4444").opacity(0.38), lineWidth: 1)
                     )
                 }
                 .buttonStyle(.plain)
@@ -3095,13 +3558,21 @@ struct LauncherRootView: View {
         }
         .padding(16)
         .background(
-            RoundedRectangle(cornerRadius: 15)
-                .fill(Color(hex: "#12182C").opacity(0.95))
+            RoundedRectangle(cornerRadius: 16)
+                .fill(Color(hex: "#0E1426").opacity(0.92))
         )
         .overlay(
-            RoundedRectangle(cornerRadius: 15)
-                .stroke(Color(hex: "#00F2FE").opacity(0.32), lineWidth: 1)
+            RoundedRectangle(cornerRadius: 16)
+                .stroke(
+                    LinearGradient(
+                        colors: [Color(hex: "#00F2FE").opacity(0.32), Color(hex: "#A855F7").opacity(0.22)],
+                        startPoint: .topLeading,
+                        endPoint: .bottomTrailing
+                    ),
+                    lineWidth: 1
+                )
         )
+        .shadow(color: Color.black.opacity(0.35), radius: 14, y: 6)
     }
 
     private func browserPill(browser: String, label: String) -> some View {
@@ -3189,67 +3660,296 @@ struct LauncherRootView: View {
         }
     }
 
-    private var telemetryBar: some View {
-        HStack(spacing: 14) {
-            HStack(spacing: 6) {
+    private func statusDeckTile(
+        title: String,
+        value: String,
+        subtitle: String,
+        isOnline: Bool,
+        onlineColor: Color = Color(hex: "#22C55E"),
+        offlineColor: Color = Color.gray.opacity(0.55)
+    ) -> some View {
+        let dotColor = isOnline ? onlineColor : offlineColor
+        return HStack(spacing: 10) {
+            ZStack {
                 Circle()
-                    .fill(controller.viteOnline ? Color(hex: "#22C55E") : Color.gray.opacity(0.5))
-                    .frame(width: 8, height: 8)
-                Text("Visuals (:5173):")
-                    .foregroundColor(Color.white.opacity(0.65))
-                Text(controller.viteOnline ? "ONLINE" : "STOPPED")
-                    .fontWeight(.bold)
-                    .foregroundColor(controller.viteOnline ? Color(hex: "#4ADE80") : Color.white.opacity(0.5))
+                    .fill(dotColor.opacity(isOnline ? 0.28 : 0.10))
+                    .frame(width: 22, height: 22)
+                Circle()
+                    .fill(dotColor)
+                    .frame(width: 8.5, height: 8.5)
+                    .shadow(color: isOnline ? dotColor.opacity(0.85) : Color.clear, radius: 5)
             }
 
-            HStack(spacing: 6) {
-                Circle()
-                    .fill(controller.bridgeOnline ? Color(hex: "#22C55E") : Color.gray.opacity(0.5))
-                    .frame(width: 8, height: 8)
-                Text("Decks Bridge (:8080):")
-                    .foregroundColor(Color.white.opacity(0.65))
-                Text(controller.bridgeOnline ? "ONLINE" : "STOPPED")
-                    .fontWeight(.bold)
-                    .foregroundColor(controller.bridgeOnline ? Color(hex: "#4ADE80") : Color.white.opacity(0.5))
+            VStack(alignment: .leading, spacing: 1.5) {
+                Text(title)
+                    .font(.system(size: 9.5, weight: .bold, design: .monospaced))
+                    .tracking(0.5)
+                    .foregroundColor(Color.white.opacity(0.52))
+                HStack(spacing: 5) {
+                    Text(value)
+                        .font(.system(size: 12.5, weight: .black, design: .rounded))
+                        .foregroundColor(isOnline ? onlineColor : Color.white.opacity(0.55))
+                        .lineLimit(1)
+                }
+                Text(subtitle)
+                    .font(.system(size: 9.5, weight: .medium))
+                    .foregroundColor(Color.white.opacity(0.42))
+                    .lineLimit(1)
             }
 
-            HStack(spacing: 6) {
-                Circle()
-                    .fill(controller.preferredAudioOnline ? Color(hex: "#22C55E") : Color(hex: "#F59E0B").opacity(0.75))
-                    .frame(width: 8, height: 8)
-                Text("Audio (\(controller.preferredAudioName)):")
-                    .foregroundColor(Color.white.opacity(0.65))
-                Text(controller.preferredAudioOnline ? "ONLINE" : "OFFLINE")
-                    .fontWeight(.bold)
-                    .foregroundColor(controller.preferredAudioOnline ? Color(hex: "#4ADE80") : Color(hex: "#FBBF24"))
-            }
-            .help(
-                controller.preferredAudioOnline
-                    ? "Preferred Audio Interface connected: \(controller.preferredAudioFullName)"
-                    : "Preferred Audio Interface (\(controller.preferredAudioFullName)) not detected"
-            )
-
-            Divider()
-                .frame(height: 14)
-
-            Text(controller.statusBanner)
-                .font(.system(size: 11.5, weight: .medium))
-                .foregroundColor(Color(hex: "#00F2FE"))
-                .lineLimit(1)
-
-            Spacer()
+            Spacer(minLength: 0)
         }
-        .font(.system(size: 12))
-        .padding(.horizontal, 14)
+        .padding(.horizontal, 12)
         .padding(.vertical, 9)
         .background(
-            RoundedRectangle(cornerRadius: 10)
-                .fill(Color.black.opacity(0.35))
+            RoundedRectangle(cornerRadius: 11)
+                .fill(Color(hex: "#0E1426").opacity(0.92))
         )
         .overlay(
-            RoundedRectangle(cornerRadius: 10)
-                .stroke(Color.white.opacity(0.08), lineWidth: 1)
+            RoundedRectangle(cornerRadius: 11)
+                .stroke(isOnline ? dotColor.opacity(0.35) : Color.white.opacity(0.08), lineWidth: 1)
         )
+    }
+
+    private var telemetryBar: some View {
+        VStack(spacing: 8) {
+            // 4-Tile Live Hardware & Services Status Deck at the Top
+            HStack(spacing: 10) {
+                statusDeckTile(
+                    title: "VISUALS (:5173)",
+                    value: controller.viteOnline ? "ONLINE" : "STOPPED",
+                    subtitle: controller.viteOnline ? "3D WebGL Ready" : "Click Chrome or Safari",
+                    isOnline: controller.viteOnline
+                )
+
+                statusDeckTile(
+                    title: "DECKS BRIDGE (:8080)",
+                    value: controller.bridgeOnline ? "ONLINE" : "STOPPED",
+                    subtitle: controller.bridgeOnline ? "StageLinQ • Hue • OBS" : "Auto-starts on launch",
+                    isOnline: controller.bridgeOnline
+                )
+
+                statusDeckTile(
+                    title: "AUDIO INTERFACE",
+                    value: controller.preferredAudioOnline ? controller.preferredAudioName : "OFFLINE",
+                    subtitle: controller.preferredAudioOnline ? "USB CoreAudio Ready" : "Plug in UMC404HD",
+                    isOnline: controller.preferredAudioOnline,
+                    onlineColor: Color(hex: "#22C55E"),
+                    offlineColor: Color(hex: "#F59E0B")
+                )
+                .help(
+                    controller.preferredAudioOnline
+                        ? "Preferred Audio Interface connected: \(controller.preferredAudioFullName)"
+                        : "Preferred Audio Interface (\(controller.preferredAudioFullName)) not detected"
+                )
+
+                Button(action: {
+                    controller.toggleMasterLighting()
+                }) {
+                    statusDeckTile(
+                        title: "STUDIO LIGHTING",
+                        value: controller.lightingEnabled ? "LIGHTS ON" : "LIGHTS OFF",
+                        subtitle: controller.lightingEnabled ? "Hue & DMX Active • Click" : "Click to enable Hue/DMX",
+                        isOnline: controller.lightingEnabled,
+                        onlineColor: Color(hex: "#FBBF24"),
+                        offlineColor: Color.gray.opacity(0.55)
+                    )
+                }
+                .buttonStyle(.plain)
+                .help("Toggle Philips Hue & DMX Master Lighting ON/OFF (defaults OFF on startup)")
+            }
+
+            // Live Now Playing + Hardware BPM Strip (from StageLinQ Bridge :8080)
+            HStack(spacing: 10) {
+                let hasTrack = !controller.liveTrackTitle.isEmpty
+                let hasBpm = controller.liveTrackBpm > 40
+                let decksLive = controller.decksHardwareOnline || hasTrack
+
+                HStack(spacing: 6) {
+                    Circle()
+                        .fill(decksLive ? Color(hex: "#22C55E") : Color.white.opacity(0.28))
+                        .frame(width: 7, height: 7)
+                        .shadow(color: decksLive ? Color(hex: "#22C55E").opacity(0.85) : Color.clear, radius: 4)
+                    Text(decksLive ? "DECK \(controller.liveTrackDeck)\(controller.liveTrackPlaying ? " LIVE" : " CUED")" : "DECKS STANDBY")
+                        .font(.system(size: 9.5, weight: .black, design: .monospaced))
+                        .foregroundColor(decksLive ? Color(hex: "#4ADE80") : Color.white.opacity(0.45))
+                }
+                .padding(.horizontal, 8)
+                .padding(.vertical, 3.5)
+                .background(decksLive ? Color(hex: "#22C55E").opacity(0.16) : Color.white.opacity(0.06))
+                .clipShape(Capsule())
+
+                if hasTrack {
+                    HStack(spacing: 6) {
+                        Text(controller.liveTrackTitle)
+                            .font(.system(size: 12, weight: .bold))
+                            .foregroundColor(.white)
+                            .lineLimit(1)
+                        if !controller.liveTrackArtist.isEmpty {
+                            Text("— \(controller.liveTrackArtist)")
+                                .font(.system(size: 11.5, weight: .medium))
+                                .foregroundColor(Color.white.opacity(0.62))
+                                .lineLimit(1)
+                        }
+                    }
+                } else {
+                    Text(controller.decksHardwareOnline
+                         ? "\(controller.decksDeviceName.isEmpty ? "Denon Decks" : controller.decksDeviceName) connected — load a track to stream live metadata"
+                         : "Connect Denon Prime / StageLinQ for live on-air BPM & track telemetry")
+                        .font(.system(size: 11, weight: .medium))
+                        .foregroundColor(Color.white.opacity(0.48))
+                        .lineLimit(1)
+                }
+
+                Spacer()
+
+                if !controller.liveTrackKey.isEmpty {
+                    Text(controller.liveTrackKey)
+                        .font(.system(size: 10, weight: .black, design: .monospaced))
+                        .foregroundColor(Color(hex: "#D8B4FE"))
+                        .padding(.horizontal, 7)
+                        .padding(.vertical, 3)
+                        .background(Color(hex: "#A855F7").opacity(0.22))
+                        .clipShape(RoundedRectangle(cornerRadius: 5))
+                }
+
+                Text(hasBpm ? String(format: "%.1f BPM", controller.liveTrackBpm) : "---.- BPM")
+                    .font(.system(size: 11.5, weight: .black, design: .monospaced))
+                    .foregroundColor(hasBpm ? Color(hex: "#00FFCC") : Color.white.opacity(0.35))
+                    .padding(.horizontal, 9)
+                    .padding(.vertical, 3)
+                    .background(hasBpm ? Color(hex: "#00FFCC").opacity(0.14) : Color.white.opacity(0.05))
+                    .clipShape(RoundedRectangle(cornerRadius: 6))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 6)
+                            .stroke(hasBpm ? Color(hex: "#00FFCC").opacity(0.40) : Color.white.opacity(0.08), lineWidth: 1)
+                    )
+            }
+            .padding(.horizontal, 12)
+            .padding(.vertical, 7)
+            .background(
+                RoundedRectangle(cornerRadius: 9)
+                    .fill(Color(hex: "#0D1324").opacity(0.92))
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: 9)
+                    .stroke(controller.decksHardwareOnline ? Color(hex: "#22C55E").opacity(0.32) : Color.white.opacity(0.08), lineWidth: 1)
+            )
+
+            // Slim Live Activity Ticker Bar + One-Click Pre-Gig Check Pill
+            HStack(spacing: 8) {
+                Circle()
+                    .fill(Color(hex: "#00F2FE"))
+                    .frame(width: 6, height: 6)
+                    .shadow(color: Color(hex: "#00F2FE"), radius: 4)
+                Text("STATUS:")
+                    .font(.system(size: 9.5, weight: .black, design: .monospaced))
+                    .foregroundColor(Color.white.opacity(0.45))
+                Text(controller.statusBanner)
+                    .font(.system(size: 11.5, weight: .semibold))
+                    .foregroundColor(Color(hex: "#7DD3FC"))
+                    .lineLimit(1)
+                Spacer()
+
+                Button(action: {
+                    controller.runPreGigCheck()
+                }) {
+                    HStack(spacing: 5) {
+                        Text(controller.isRunningPreGigCheck ? "⏳" : "✅")
+                            .font(.system(size: 10.5))
+                        Text(controller.isRunningPreGigCheck ? "Checking..." : "Pre-Gig Check")
+                            .font(.system(size: 10.5, weight: .heavy))
+                    }
+                    .foregroundColor(Color(hex: "#04131A"))
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 4)
+                    .background(
+                        LinearGradient(
+                            colors: [Color(hex: "#34D399"), Color(hex: "#00FFCC")],
+                            startPoint: .leading,
+                            endPoint: .trailing
+                        )
+                    )
+                    .clipShape(Capsule())
+                }
+                .buttonStyle(.plain)
+                .help("Run 5-point live Pre-Gig Check: UMC404HD Audio, Visuals :5173, Decks Bridge :8080, Internet & jkmclaren.com")
+            }
+            .padding(.horizontal, 12)
+            .padding(.vertical, 6)
+            .background(
+                RoundedRectangle(cornerRadius: 8)
+                    .fill(Color.black.opacity(0.36))
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: 8)
+                    .stroke(Color.white.opacity(0.07), lineWidth: 1)
+            )
+
+            // Expandable 5-Point Pre-Gig Check Readout Strip
+            if controller.showPreGigPanel {
+                VStack(spacing: 8) {
+                    HStack {
+                        Text("🧪 PRE-GIG FLIGHT CHECK")
+                            .font(.system(size: 10, weight: .black, design: .monospaced))
+                            .foregroundColor(Color(hex: "#00FFCC"))
+                        Text("• \(controller.preGigSummary)")
+                            .font(.system(size: 11, weight: .bold))
+                            .foregroundColor(.white.opacity(0.9))
+                            .lineLimit(1)
+                        Spacer()
+                        Button(action: {
+                            withAnimation(.easeOut(duration: 0.15)) {
+                                controller.showPreGigPanel = false
+                            }
+                        }) {
+                            Text("✕")
+                                .font(.system(size: 11, weight: .bold))
+                                .foregroundColor(Color.white.opacity(0.55))
+                                .padding(.horizontal, 6)
+                                .padding(.vertical, 2)
+                        }
+                        .buttonStyle(.plain)
+                    }
+
+                    if !controller.preGigResults.isEmpty {
+                        HStack(spacing: 8) {
+                            ForEach(controller.preGigResults) { item in
+                                let badgeColor: Color = item.ok
+                                    ? Color(hex: "#22C55E")
+                                    : (item.warn ? Color(hex: "#F59E0B") : Color(hex: "#EF4444"))
+                                VStack(alignment: .leading, spacing: 2) {
+                                    HStack(spacing: 4) {
+                                        Text(item.ok ? "✅" : (item.warn ? "⚠️" : "❌"))
+                                            .font(.system(size: 10))
+                                        Text(item.label)
+                                            .font(.system(size: 10, weight: .bold))
+                                            .foregroundColor(.white)
+                                            .lineLimit(1)
+                                    }
+                                    Text(item.detail)
+                                        .font(.system(size: 9.5, design: .monospaced))
+                                        .foregroundColor(badgeColor)
+                                        .lineLimit(1)
+                                }
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .padding(.horizontal, 8)
+                                .padding(.vertical, 6)
+                                .background(badgeColor.opacity(0.11))
+                                .clipShape(RoundedRectangle(cornerRadius: 7))
+                                .overlay(
+                                    RoundedRectangle(cornerRadius: 7)
+                                        .stroke(badgeColor.opacity(0.35), lineWidth: 1)
+                                )
+                            }
+                        }
+                    }
+                }
+                .padding(10)
+                .background(RoundedRectangle(cornerRadius: 10).fill(Color(hex: "#0A1322").opacity(0.96)))
+                .overlay(RoundedRectangle(cornerRadius: 10).stroke(Color(hex: "#00FFCC").opacity(0.35), lineWidth: 1))
+            }
+        }
     }
 
     private func modeCard(_ mode: LaunchMode) -> some View {
@@ -3787,6 +4487,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
 
     @objc func handleQuit() {
         NSApp.terminate(nil)
+    }
+}
+
+struct TriangleNeedle: Shape {
+    func path(in rect: CGRect) -> Path {
+        var path = Path()
+        path.move(to: CGPoint(x: rect.midX, y: rect.minY))
+        path.addLine(to: CGPoint(x: rect.maxX, y: rect.maxY))
+        path.addLine(to: CGPoint(x: rect.minX, y: rect.maxY))
+        path.closeSubpath()
+        return path
     }
 }
 
