@@ -3,7 +3,7 @@
 // Per-scene parameter memory (Logos, Positioning, Spin, Macro Faders, Lighting & DMX)
 // =========================================================================
 
-import { getDerivedDjName } from './services/dj-profile.js';
+import { getDerivedDjName, getDjProfile } from './services/dj-profile.js';
 
 export const REACTIVE_TAG_DEFINITIONS = {
     direct_deck: {
@@ -381,6 +381,174 @@ export const SCENE_METADATA = [
         requirements: { audio: true, deck: false, internet: false, strictDeck: false },
         summary: 'Pulsating NYC red heart, rain reflections, sodium bokeh & house beat expansion',
         description: 'Tribute to Roger Sanchez\'s iconic house anthem: A massive procedural red glowing heart beats in dual-phase systolic sync to the 4/4 rhythm. Expands and radiates warm crimson light on kicks, surrounded by wet Manhattan asphalt rain reflections, atmospheric steam plumes, and sodium streetlamp bokeh.'
+    },
+    {
+        id: 25,
+        name: 'Retro Glitch Xmas',
+        hotkey: ';',
+        category: 'christmas',
+        categoryLabel: 'Christmas',
+        icon: '🎄',
+        reactiveTags: ['audio_fft', 'bpm_sync', 'transients'],
+        requirements: { audio: true, deck: false, internet: false, strictDeck: false },
+        summary: '5.0s retro VHS glitch Xmas tree followed by neon retro DJ logo',
+        description: 'Cyber-retro CRT Christmas sequence: opens with a glitching digital equalizer Christmas tree and bold "MERRY CHRISTMAS" typography with slit-scan entrance and cyan/magenta RGB split, then glitches smoothly into a glowing neon retro DJ logo and tagline before looping seamlessly.'
+    },
+    {
+        id: 26,
+        name: 'Spinning Xmas Bauble',
+        hotkey: ',',
+        category: 'christmas',
+        categoryLabel: 'Christmas',
+        icon: '🔴',
+        reactiveTags: ['audio_fft', 'physical_rig'],
+        requirements: { audio: false, deck: false, internet: false, strictDeck: false },
+        summary: 'Faceted mirror-glass Christmas bauble on gold chain with snowflakes & bow',
+        description: 'Based on the nightclub Spinning Disco Ball rig: a large faceted mirror-glass Christmas bauble with painted gold snowflake filigree, fluted antique-gold crown cap, velvet ribbon bow, and 17-link gold hanging chain with catenary sway, studio pinspots, 1,200 sparkling stars, and gently drifting 3D snowflakes.'
+    },
+    {
+        id: 27,
+        name: 'Hanging Xmas Baubles',
+        hotkey: '.',
+        category: 'christmas',
+        categoryLabel: 'Christmas',
+        icon: '✨',
+        reactiveTags: ['audio_fft', 'physical_rig'],
+        requirements: { audio: false, deck: false, internet: false, strictDeck: false },
+        summary: 'Multiple gold & red Christmas baubles hanging at staggered heights with mutating snowflakes',
+        description: 'Luxury multi-bauble Christmas cluster featuring gleaming crimson red and 24k champagne gold clearcoat glass ornaments suspended at staggered heights on taut braided gold cords. Wrapped in seamless 3D mutating snowflake filigree shells, antique-gold scalloped crown caps, gently tumbling mutating crystal snowflakes, and warm festive fairy-light bokeh.'
+    },
+    {
+        id: 28,
+        name: 'Christmas Ski Village',
+        hotkey: 'K',
+        category: 'christmas',
+        categoryLabel: 'Christmas',
+        icon: '🎿',
+        reactiveTags: ['audio_fft', 'bpm_sync', 'transients'],
+        requirements: { audio: false, deck: false, internet: false, strictDeck: false },
+        summary: 'La Folie Douce alpine après-ski party terrace, DJ stage, dancing crowd, slopes, gondolas & aurora',
+        description: 'La Folie Douce Val d\'Isère "Ibiza on the Snow" Christmas ski village: realistic ridged-multifractal Alpine peaks, undulating Northern Lights, Santa & 6 reindeer sleigh flyby, floodlit ski slopes with skiers & gliding ski bubbles, elevated open-air La Folie Douce DJ stage with live saxophonist, cabaret dancers, hands-in-the-air après-ski crowd dancing on tables, sweeping concert beams, confetti cannons, CO2/champagne jets, hyper-detailed botanical Christmas tree, and progressive snow buildup across the entire village.'
+    },
+    {
+        id: 29,
+        name: 'Cosy Fireplace',
+        hotkey: 'J',
+        category: 'christmas',
+        categoryLabel: 'Christmas',
+        icon: '🔥',
+        reactiveTags: ['audio_fft', 'bpm_sync', 'transients'],
+        requirements: { audio: false, deck: false, internet: false, strictDeck: false },
+        summary: 'Realistic cosy brick hearth fireplace with crackling flames, carved cast-iron fireback & optional FLIR thermal modes',
+        description: 'Warm, painterly realistic fireplace setting inspired by classic 4K cosy hearth visuals: recessed stone brick firebox walls catching rich warm firelight, ornate cast-iron relief fireback, wrought-iron andirons & grate, glowing ember bed, stacked charred oak logs, layered crackling golden-amber flames & rising embers, plus optional FLIR false-color thermal club modes in Scene Config.'
+    },
+    {
+        id: 30,
+        name: '8-Bit Winter Arcade',
+        hotkey: 'B',
+        category: 'christmas',
+        categoryLabel: 'Christmas',
+        icon: '🕹️',
+        reactiveTags: ['audio_fft', 'bpm_sync', 'transients'],
+        requirements: { audio: false, deck: false, internet: false, strictDeck: false },
+        summary: 'Retro pixel-art side-scrolling winter sleigh dodging obstacles at BPM speed with bass screen-shake & sparkles',
+        description: 'Authentic 320×180 nearest-neighbor 8-bit/NES arcade winter level: multi-layer parallax mountains, cozy pixel cabins, snow-laden & decorated pine trees, chiptune falling snow, and a pixel Santa sleigh with galloping reindeer auto-dodging snowmen, gift stacks & ice spikes at tempo-locked speed while bass hits trigger 60 FPS screen-shake and retro power-up sparkles.'
+    },
+    {
+        id: 31,
+        name: 'Cyber-Reindeer Herd',
+        hotkey: 'X',
+        category: 'christmas',
+        categoryLabel: 'Christmas',
+        icon: '🦌',
+        reactiveTags: ['audio_fft', 'bpm_sync', 'transients'],
+        requirements: { audio: false, deck: false, internet: false, strictDeck: false },
+        summary: 'Festive wireframe reindeer herd galloping beneath a glowing winter moon & flying Santa sleigh with stardust trail',
+        description: 'Festive Christmas neon wireframe pack of 7 articulated reindeer in holly red, emerald & gold galloping across an infinite winter perspective grid beneath a luminous cratered full moon, with Santa & his sleigh flying across the sky and moon leaving a sparkling golden magic trail.'
+    },
+    {
+        id: 32,
+        name: 'London NYE: Big Ben & Eye',
+        hotkey: 'F6',
+        category: 'newyear',
+        categoryLabel: 'New Year',
+        icon: '🎡',
+        reactiveTags: ['audio_fft', 'bpm_sync', 'transients'],
+        requirements: { audio: false, deck: false, internet: false, strictDeck: false },
+        summary: 'Animated London New Year scene with Big Ben chimes, illuminated London Eye wheel, Thames reflections & fireworks',
+        description: 'Iconic London New Year\'s Eve River Thames spectacle: illuminated Gothic Elizabeth Tower (Big Ben) with BPM-locked glowing clock face & midnight belfry chimes, towering rotating London Eye Ferris wheel with 32 LED glass capsules and rim fireworks, Westminster Bridge & shimmering Thames reflections, and live countdown.'
+    },
+    {
+        id: 33,
+        name: 'Beat-Synced Pyrotechnics',
+        hotkey: 'F7',
+        category: 'newyear',
+        categoryLabel: 'New Year',
+        icon: '🎆',
+        reactiveTags: ['audio_fft', 'bpm_sync', 'transients'],
+        requirements: { audio: false, deck: false, internet: false, strictDeck: false },
+        summary: '4-bar musical build-up firework launches detonating on the drop with long golden trails & chromatic split',
+        description: 'Choreographed pyrotechnic show over a midnight skyline & shimmering water horizon: mortar shells launch across 4-bar musical build-ups and detonate squarely on the drop, painting long-persistence golden-hour embers and chromatic aberration bursts across the sky.'
+    },
+    {
+        id: 34,
+        name: 'Liquid Gold & Champagne',
+        hotkey: 'F8',
+        category: 'newyear',
+        categoryLabel: 'New Year',
+        icon: '🥂',
+        reactiveTags: ['audio_fft', 'bpm_sync', 'transients'],
+        requirements: { audio: false, deck: false, internet: false, strictDeck: false },
+        summary: 'High-contrast rising refractive champagne bubbles & bass-splashing molten liquid-gold wave shader',
+        description: 'Dark velvet high-contrast luxury backdrop filled with 110 refractive 3D Fresnel champagne bubbles and 800 fizzy micro-effervescence bubbles accelerating with track energy, layered over a displaced metallic liquid-gold wave shader that ripples and splashes upward on bass hits.'
+    },
+    {
+        id: 35,
+        name: 'Laser Tunnel & Mirrorball',
+        hotkey: 'F9',
+        category: 'newyear',
+        categoryLabel: 'New Year',
+        icon: '🪩',
+        reactiveTags: ['audio_fft', 'bpm_sync', 'transients'],
+        requirements: { audio: false, deck: false, internet: false, strictDeck: false },
+        summary: 'Volumetric laser beams firing into a spinning faceted mirrorball, scattering beat-quantized light shards',
+        description: 'Transitions from moody club haze into an explosive prism burst: concentric laser tunnel rings and 16 volumetric additive laser beams fire directly into a central spinning faceted mirrorball, scattering 260 beat-quantized diamond light shards and 620 specular facet reflections across the arena.'
+    },
+    {
+        id: 36,
+        name: '2026 → 2027 Year Morph',
+        hotkey: 'F10',
+        category: 'newyear',
+        categoryLabel: 'New Year',
+        icon: '✨',
+        reactiveTags: ['audio_fft', 'bpm_sync', 'transients'],
+        requirements: { audio: false, deck: false, internet: false, strictDeck: false },
+        summary: 'Bold metallic 3D 2026→2027 typography fracturing into shards on breakdowns & snapping back on the beat',
+        description: 'Broadcast-quality metallic 3D typography sculpted from 460 beveled gold geometric shards that morph 2026 into 2027, shattering explosively on breakdown hits or build-up tension and magnetically reassembling squarely on the beat with sweeping anamorphic lens flares and subtle film grain.'
+    },
+    {
+        id: 37,
+        name: 'Laser Mirrorball',
+        hotkey: 'D',
+        category: 'disco',
+        categoryLabel: 'Disco',
+        icon: '🪩',
+        reactiveTags: ['audio_fft', 'bpm_sync', 'transients'],
+        requirements: { audio: false, deck: false, internet: false, strictDeck: false },
+        summary: 'Oversized hanging faceted disco ball on a chrome chain struck by 16 volumetric laser beams & club pinspots',
+        description: 'Pure pitch-black club spotlight visual featuring a massive 4.95-radius faceted mirrorball suspended on an 18-link interlocked chrome hanging chain with natural pendulum sway, struck directly by 16 volumetric beat-quantized laser beams, orbiting colour pinspots, anamorphic prism flares & specular facet glints with zero background clutter.'
+    },
+    {
+        id: 38,
+        name: 'Christmas Wave',
+        hotkey: 'Z',
+        category: 'christmas',
+        categoryLabel: 'Christmas',
+        icon: '🎄',
+        reactiveTags: ['audio_fft', 'bpm_sync', 'deck_waveforms', 'transients'],
+        requirements: { audio: false, deck: true, internet: false, strictDeck: false },
+        summary: 'Festive Christmas edition of the shared Deck Wave engine with crimson/emerald waveforms, blizzard handover mist & Northern-Lights EQ',
+        description: 'Built on the exact same shared live DJ Deck Wave engine as Hellfire Waveforms: real-time Denon StageLinQ dual-deck scrolling waveforms in holly crimson, frosted emerald & champagne gold, winter blizzard frost-mist transition plumes on every fader-up handover, a 64-band Northern-Lights aurora bottom EQ, 520 GPU snowflakes & hanging glass bauble fairy lights.'
     }
 ];
 
@@ -487,6 +655,50 @@ export const DEFAULT_SCENE_PROFILE = {
         steamVents: true,
         filmGrain: 0.35,
         customPhrase: 'ANOTHER CHANCE'
+    },
+    retroXmasGlitch: {
+        greetingText: 'MERRY CHRISTMAS',
+        logoText: '',
+        subtitleText: '',
+        showBrackets: false,
+        treeDuration: 5.0,
+        logoDuration: 5.5,
+        theme: 'auto_cycle', // 'auto_cycle' | 'cyber_synthwave' | 'classic_retro' | 'ice_glacier' | 'gold_crimson' | 'candy_cane' | 'aurora_gold'
+        glitchIntensity: 0.85
+    },
+    christmasBauble: {
+        finish: 'auto_cycle', // 'auto_cycle' | 'ruby_crimson' | 'emerald_pine' | 'champagne_gold' | 'midnight_sapphire' | 'candy_rose' | 'silver_frost'
+        showPattern: true,
+        showSnow: true,
+        showBow: true
+    },
+    hangingXmasBaubles: {
+        palette: 'jewel_festive', // 'jewel_festive' | 'gold_red' | 'silver_purple' | 'classic_festive'
+        baubleCount: 13, // 7 | 13 | 16
+        showSnowflakesOnBaubles: true,
+        showSnow: true,
+        showSnowFloor: true
+    },
+    thermalFireplace: {
+        palette: 'ironbow_club', // 'ironbow_club' | 'arctic_plasma' | 'predator_acid' | 'magma_gold'
+        thermalSensitivity: 1.15,
+        showThermalHud: true,
+        showIsotherms: true,
+        emberDensity: 1.0
+    },
+    arcadeWinter8bit: {
+        palette: 'nes_midnight', // 'nes_midnight' | 'snes_aurora' | 'gameboy_frost' | 'cga_synth'
+        crtScanlines: true,
+        showArcadeHud: true,
+        shakeIntensity: 1.0,
+        snowDensity: 1.0
+    },
+    cyberReindeerHerd: {
+        palette: 'outrun_classic', // 'outrun_classic' | 'arctic_laser' | 'festive_cyber' | 'ultraviolet'
+        herdSize: 7, // 3 | 5 | 7
+        ribbonSensitivity: 1.1,
+        showOutrunSun: true,
+        cameraSway: true
     }
 };
 
@@ -498,7 +710,13 @@ function deepClone(obj) {
 
 export function getDefaultProfileForScene(sceneIndex) {
     const base = deepClone(DEFAULT_SCENE_PROFILE);
-    if (Number(sceneIndex) === 23) {
+    if (Number(sceneIndex) === 19) {
+        // Scene 20: VHS Dreamlover (Track Anthem) — default DJ Logo to top-right spinning
+        base.djLogo.enabled = true;
+        base.djLogo.position = 'top-right';
+        base.djLogo.spin = 'center';
+        base.djLogo.spinSpeed = 0.25;
+    } else if (Number(sceneIndex) === 23) {
         // Scene 24: Retro VHS Text defaults DJ logo to middle top of screen
         base.djLogo.position = 'top';
         const derivedDj = getDerivedDjName();
@@ -513,8 +731,11 @@ export function getDefaultProfileForScene(sceneIndex) {
             rotationBeats: 16
         };
     } else if (Number(sceneIndex) === 24) {
-        // Scene 25: Roger Sanchez - Another Chance defaults
-        base.djLogo.position = 'center';
+        // Scene 25: Roger Sanchez - Another Chance (Track Anthem) — default DJ Logo to top-right spinning
+        base.djLogo.enabled = true;
+        base.djLogo.position = 'top-right';
+        base.djLogo.spin = 'center';
+        base.djLogo.spinSpeed = 0.25;
         base.anotherChance = {
             heartColor: '#ff0844',
             heartGlow: '#ff3366',
@@ -526,6 +747,169 @@ export function getDefaultProfileForScene(sceneIndex) {
             filmGrain: 0.35,
             customPhrase: 'ANOTHER CHANCE'
         };
+    } else if (Number(sceneIndex) === 25) {
+        // Scene 26: Retro Glitch Xmas defaults (built-in Retro DJ Logo reveal, so disable external center logo overlay by default)
+        base.djLogo.enabled = false;
+        const derivedDj = getDerivedDjName();
+        const djProf = getDjProfile();
+        base.retroXmasGlitch = {
+            greetingText: 'MERRY CHRISTMAS',
+            logoText: derivedDj,
+            subtitleText: (djProf && djProf.tagline) ? djProf.tagline : 'LIVE IN THE MIX',
+            showBrackets: false,
+            treeDuration: 5.0,
+            logoDuration: 5.5,
+            theme: 'auto_cycle',
+            glitchIntensity: 0.85
+        };
+    } else if (Number(sceneIndex) === 26) {
+        // Scene 27: Spinning Xmas Bauble defaults (slow Christmas colour cycle)
+        base.christmasBauble = {
+            finish: 'auto_cycle',
+            showPattern: true,
+            showSnow: true,
+            showBow: true
+        };
+    } else if (Number(sceneIndex) === 27) {
+        // Scene 28: Hanging Xmas Baubles defaults (13 varied-size jewel baubles, silver strings, black sky, subtle 2D snow floor, center slow-spin DJ Logo)
+        base.djLogo.enabled = true;
+        base.djLogo.position = 'center';
+        base.djLogo.spin = 'center';
+        base.djLogo.spinSpeed = 0.25;
+        base.hangingXmasBaubles = {
+            palette: 'jewel_festive',
+            baubleCount: 13,
+            showSnowflakesOnBaubles: true,
+            showSnow: true,
+            showSnowFloor: true
+        };
+    } else if (Number(sceneIndex) === 28) {
+        // Scene 29: Christmas Ski Village — La Folie Douce Après-Ski Party Edition defaults
+        // DJ Logo positioned cleanly at Top Center ('top') of the screen above the aurora & peaks!
+        base.djLogo.position = 'top';
+        base.djLogo.offsetX = 0;
+        base.djLogo.offsetY = 12;
+        base.christmasSkiVillage = {
+            mood: 'apres_ski',
+            snowIntensity: 1.0,
+            showAurora: true,
+            showSkiersAndLift: true,
+            cameraGlide: true,
+            folieParty: true,
+            danceSpeed: 0.50
+        };
+    } else if (Number(sceneIndex) === 29) {
+        // Scene 30: Cosy Realistic Fireplace (with optional FLIR Thermal club modes)
+        base.djLogo.position = 'top';
+        base.djLogo.offsetX = 0;
+        base.djLogo.offsetY = 8;
+        base.thermalFireplace = {
+            palette: 'cosy_hearth',
+            thermalSensitivity: 1.05,
+            showThermalHud: false,
+            showIsotherms: false,
+            emberDensity: 1.0
+        };
+    } else if (Number(sceneIndex) === 30) {
+        // Scene 31: 8-Bit Winter Arcade — DJ Logo cleanly positioned at Top Center in the starry winter sky
+        base.djLogo.position = 'top';
+        base.djLogo.offsetX = 0;
+        base.djLogo.offsetY = 10;
+        base.arcadeWinter8bit = {
+            palette: 'nes_midnight',
+            crtScanlines: true,
+            showArcadeHud: true,
+            shakeIntensity: 1.0,
+            snowDensity: 1.0
+        };
+    } else if (Number(sceneIndex) === 31) {
+        // Scene 32: Cyber-Reindeer Herd — Festive Christmas Wonderland + Winter Moon & Santa Sleigh defaults
+        base.djLogo.position = 'top';
+        base.djLogo.offsetX = 0;
+        base.djLogo.offsetY = 10;
+        base.cyberReindeerHerd = {
+            palette: 'christmas_wonderland',
+            herdSize: 7,
+            ribbonSensitivity: 1.1,
+            showOutrunSun: true,
+            cameraSway: true
+        };
+    } else if (Number(sceneIndex) === 32) {
+        // Scene 33: London NYE — Animated Big Ben & London Eye Fireworks
+        base.djLogo.position = 'top';
+        base.djLogo.offsetX = 0;
+        base.djLogo.offsetY = 10;
+        base.nyeClockwork = {
+            theme: 'bbc_royal',
+            fireworksIntensity: 1.0,
+            beatLock: true,
+            showCountdown: true,
+            cameraZoomOnMidnight: true
+        };
+    } else if (Number(sceneIndex) === 33) {
+        // Scene 34: Beat-Synced Pyrotechnics — DJ Logo cleanly positioned at Top Center
+        base.djLogo.position = 'top';
+        base.djLogo.offsetX = 0;
+        base.djLogo.offsetY = 10;
+        base.nyePyroBursts = {
+            palette: 'golden_hour',
+            trailPersistence: 0.85,
+            chromaticSplit: 0.72,
+            skylineVisible: true,
+            barsPerVolley: 4
+        };
+    } else if (Number(sceneIndex) === 34) {
+        // Scene 35: Liquid Gold & Champagne — DJ Logo cleanly positioned at Top Center
+        base.djLogo.position = 'top';
+        base.djLogo.offsetX = 0;
+        base.djLogo.offsetY = 10;
+        base.nyeLiquidChampagne = {
+            goldTone: 'champagne_gold',
+            waveHeight: 1.0,
+            bubbleDensity: 1.0,
+            splashReactivity: 1.0
+        };
+    } else if (Number(sceneIndex) === 35) {
+        // Scene 36: Laser Tunnel & Mirrorball — DJ Logo cleanly positioned at Top Center
+        base.djLogo.position = 'top';
+        base.djLogo.offsetX = 0;
+        base.djLogo.offsetY = 10;
+        base.nyeMirrorballLasers = {
+            palette: 'prism_gold',
+            laserIntensity: 1.0,
+            shardCount: 260,
+            tunnelSpeed: 1.0
+        };
+    } else if (Number(sceneIndex) === 36) {
+        // Scene 37: Dynamic Current-Year -> Next-Year Kinetic Typography Morph (auto-rolls Jan 1!)
+        const curYr = new Date().getFullYear();
+        base.djLogo.position = 'top';
+        base.djLogo.offsetX = 0;
+        base.djLogo.offsetY = 10;
+        base.nyeKineticYearMorph = {
+            finish: 'broadcast_gold',
+            autoYear: true,
+            fromYear: String(curYr),
+            toYear: String(curYr + 1),
+            morphBars: 4,
+            filmGrain: 0.35,
+            lensFlareIntensity: 1.0
+        };
+    } else if (Number(sceneIndex) === 37) {
+        // Scene 38: Laser Mirrorball — Pure black void with oversized hanging disco ball & volumetric laser lighting
+        base.djLogo.position = 'bottom';
+        base.djLogo.offsetX = 0;
+        base.djLogo.offsetY = 10;
+        base.discoLaserMirrorball = {
+            palette: 'prism_gold',
+            laserIntensity: 1.0,
+            spinSpeed: 1.0
+        };
+    } else if (Number(sceneIndex) === 38) {
+        // Scene 39: Christmas Wave — Shared Deck Wave engine; keep DJ Logo cleanly below center waveforms
+        base.djLogo.position = 'bottom';
+        base.djLogo.offsetX = 0;
+        base.djLogo.offsetY = 10;
     }
     return base;
 }
@@ -563,6 +947,69 @@ export const SceneProfileManager = {
                 this._profiles = JSON.parse(raw);
             } else {
                 this._profiles = {};
+            }
+            // One-time default migration: ensure Scene 26 (Retro Glitch Xmas) defaults DJ Logo to OFF
+            // while still allowing the user to enable it later via Scene 26 Configuration Cog.
+            const migKey = 'dj_vfx_scene26_logo_default_off_v1';
+            if (!localStorage.getItem(migKey)) {
+                if (this._profiles && this._profiles[25] && this._profiles[25].djLogo) {
+                    this._profiles[25].djLogo.enabled = false;
+                    localStorage.setItem(STORAGE_KEY, JSON.stringify(this._profiles));
+                }
+                localStorage.setItem(migKey, '1');
+            }
+            // One-time default migration: Scene 28 (Hanging Xmas Baubles) -> 13-bauble jewel garland
+            // (Red, Gold, Silver, Purple), silver strings, sticking snow, subtle 2D floor, center slow-spin DJ Logo.
+            const migKey28 = 'dj_vfx_scene28_defaults_v2';
+            if (!localStorage.getItem(migKey28)) {
+                if (this._profiles && this._profiles[27]) {
+                    const p27 = this._profiles[27];
+                    if (p27.djLogo) {
+                        p27.djLogo.enabled = true;
+                        p27.djLogo.position = 'center';
+                        p27.djLogo.spin = 'center';
+                        p27.djLogo.spinSpeed = 0.25;
+                    }
+                    if (p27.hangingXmasBaubles) {
+                        p27.hangingXmasBaubles.palette = 'jewel_festive';
+                        p27.hangingXmasBaubles.baubleCount = 13;
+                        p27.hangingXmasBaubles.showSnowFloor = true;
+                    }
+                    localStorage.setItem(STORAGE_KEY, JSON.stringify(this._profiles));
+                }
+                localStorage.setItem(migKey28, '1');
+            }
+            // One-time default migration: Scene 29 (Christmas Ski Village) -> DJ Logo at Top Center ('top')
+            const migKey29 = 'dj_vfx_scene29_logo_top_v3';
+            if (!localStorage.getItem(migKey29)) {
+                if (this._profiles && this._profiles[28]) {
+                    if (!this._profiles[28].djLogo) this._profiles[28].djLogo = {};
+                    this._profiles[28].djLogo.position = 'top';
+                    this._profiles[28].djLogo.offsetX = 0;
+                    this._profiles[28].djLogo.offsetY = 12;
+                    localStorage.setItem(STORAGE_KEY, JSON.stringify(this._profiles));
+                }
+                localStorage.setItem(migKey29, '1');
+            }
+            // One-time default migration: Both Track Anthem scenes (Scene 20: VHS Dreamlover & Scene 25: Another Chance)
+            // -> DJ Logo enabled at Top-Right ('top-right') with in-place spin ('center', 0.25x)
+            const migKeyAnthems = 'dj_vfx_anthems_logo_top_right_spin_v1';
+            if (!localStorage.getItem(migKeyAnthems)) {
+                let updatedAnthems = false;
+                [19, 24].forEach(idx => {
+                    if (this._profiles && this._profiles[idx]) {
+                        if (!this._profiles[idx].djLogo) this._profiles[idx].djLogo = {};
+                        this._profiles[idx].djLogo.enabled = true;
+                        this._profiles[idx].djLogo.position = 'top-right';
+                        this._profiles[idx].djLogo.spin = 'center';
+                        this._profiles[idx].djLogo.spinSpeed = 0.25;
+                        updatedAnthems = true;
+                    }
+                });
+                if (updatedAnthems) {
+                    localStorage.setItem(STORAGE_KEY, JSON.stringify(this._profiles));
+                }
+                localStorage.setItem(migKeyAnthems, '1');
             }
         } catch (e) {
             console.warn('[SceneProfileManager] Failed to load profiles from localStorage:', e);

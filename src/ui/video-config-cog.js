@@ -148,11 +148,12 @@ export function initVideoConfigCogController({
                             <span class="scene-cog-val-badge" id="video-cog-speed-val">1.00x (Default)</span>
                         </div>
                         <div class="scene-cog-slider-wrap">
-                            <span class="scene-cog-bound">0.25x</span>
-                            <input type="range" id="slider-video-cog-speed" min="0.25" max="3.0" step="0.05" value="1.0">
+                            <span class="scene-cog-bound">0.1x</span>
+                            <input type="range" id="slider-video-cog-speed" min="0.1" max="3.0" step="0.05" value="1.0">
                             <span class="scene-cog-bound">3.0x</span>
                         </div>
                         <div class="scene-cog-preset-row" id="video-cog-speed-presets">
+                            <button type="button" class="scene-cog-preset-btn" data-vspeed="0.25">0.25x Ultra Slow</button>
                             <button type="button" class="scene-cog-preset-btn" data-vspeed="0.5">0.5x Half</button>
                             <button type="button" class="scene-cog-preset-btn" data-vspeed="0.75">0.75x Slow</button>
                             <button type="button" class="scene-cog-preset-btn active" data-vspeed="1.0">1.0x Default</button>
@@ -690,7 +691,7 @@ export function initVideoConfigCogController({
             if (typeof activeOnSaveCallback === 'function') activeOnSaveCallback(activeVidObj);
             if (typeof showToast === 'function') {
                 const notice = res.unassignedFrom ? ` (Transferred from ${res.unassignedFrom})` : '';
-                showToast(`📁 Dropped & Assigned "${meta.title}"${meta.duration ? ' (' + Math.floor(meta.duration/60) + ':' + String(meta.duration%60).padStart(2,'0') + ')' : ''} to Video "${clipName}"${notice}!`);
+                showToast(`📁 Dropped & Assigned "${meta.title}"${meta.duration ? ' (' + Math.floor(meta.duration / 60) + ':' + String(meta.duration % 60).padStart(2, '0') + ')' : ''} to Video "${clipName}"${notice}!`);
             }
         }
 
@@ -802,7 +803,7 @@ export function initVideoConfigCogController({
                         if (!art && ext.artworkUrl) art = ext.artworkUrl;
                         if (!alb && ext.album) alb = ext.album;
                         if (!dur && ext.duration) dur = ext.duration;
-                    } catch (e) {}
+                    } catch (e) { }
                 }
 
                 const key = `video_${activeBankIdx}_${activeVidIdx}`;
@@ -848,7 +849,7 @@ export function initVideoConfigCogController({
                         if (!art && ext.artworkUrl) art = ext.artworkUrl;
                         if (!alb && ext.album) alb = ext.album;
                         if (!dur && ext.duration) dur = ext.duration;
-                    } catch (e) {}
+                    } catch (e) { }
                 }
 
                 const key = `video_${activeBankIdx}_${activeVidIdx}`;
@@ -894,7 +895,7 @@ export function initVideoConfigCogController({
                     if (ext.artworkUrl) art = ext.artworkUrl;
                     if (ext.album) alb = ext.album;
                     if (ext.duration) dur = ext.duration;
-                } catch (e) {}
+                } catch (e) { }
 
                 const key = `video_${activeBankIdx}_${activeVidIdx}`;
                 const clipName = activeVidObj?.title || `Slot #${activeVidIdx + 1}`;
@@ -1019,10 +1020,11 @@ export function initVideoConfigCogController({
     function updateSpeedSetting(spd) {
         if (!activeVidObj) return;
         const cfg = ensureVideoConfig(activeVidObj);
-        cfg.speed = Math.max(0.25, Math.min(3.0, Number(spd) || 1.0));
+        cfg.speed = Math.max(0.1, Math.min(3.0, Number(spd) || 1.0));
         const valEl = document.getElementById('video-cog-speed-val');
         if (valEl) {
-            valEl.textContent = `${cfg.speed.toFixed(2)}x ${Math.abs(cfg.speed - 1.0) < 0.03 ? '(Default)' : ''}`;
+            const desc = Math.abs(cfg.speed - 1.0) < 0.03 ? '(Default)' : (cfg.speed < 1.0 ? '(Slow-Mo)' : '(Fast)');
+            valEl.textContent = `${cfg.speed.toFixed(2)}x ${desc}`;
         }
         document.querySelectorAll('#video-cog-speed-presets .scene-cog-preset-btn').forEach(btn => {
             const p = parseFloat(btn.getAttribute('data-vspeed'));
@@ -1031,7 +1033,13 @@ export function initVideoConfigCogController({
         if (vfx && typeof vfx.setVideoSpeed === 'function') {
             vfx.setVideoSpeed(cfg.speed);
         }
+        if (typeof window.broadcastSync === 'function') {
+            window.broadcastSync({ type: 'set_cyber_video_speed', speed: cfg.speed });
+        }
         if (typeof activeOnSaveCallback === 'function') activeOnSaveCallback(activeVidObj);
+        if (window.sceneConfigCogCtrl && typeof window.sceneConfigCogCtrl.updateActiveSceneBanner === 'function') {
+            window.sceneConfigCogCtrl.updateActiveSceneBanner();
+        }
         renderVideoSnapshotGrid();
     }
 

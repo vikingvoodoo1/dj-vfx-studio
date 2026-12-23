@@ -33,9 +33,11 @@ export const PAD_ACTION_CATALOG = [
     { group: '🎧 DJ Logo & Branding', action: 'logo_scale_step',  value: -0.15,          label: 'Logo Size -',    icon: '➖', color: '#ffaa00' },
     { group: '🎧 DJ Logo & Branding', action: 'logo_scale_step',  value: 0.15,           label: 'Logo Size +',    icon: '➕', color: '#00ff88' },
     { group: '🎧 DJ Logo & Branding', action: 'station_toggle',   label: 'Station Logo',        icon: '📡', color: '#aa66ff' },
+    { group: '🎧 DJ Logo & Branding', action: 'guest_logo_toggle',label: 'Guest DJ Logo',       icon: '🎤', color: '#c084fc' },
     { group: '🎧 DJ Logo & Branding', action: 'flyer_toggle',     label: 'Event Flyer',         icon: '🖼️', color: '#ffaa00' },
 
     // Bank 4 — Lighting & Live FX
+    { group: '💡 Lighting & Live FX', action: 'lighting_toggle',        label: 'Master Lights ON/OFF', icon: '💡', color: '#ffaa00' },
     { group: '💡 Lighting & Live FX', action: 'hue_sync_toggle',        label: 'Hue Sync ON/OFF', icon: '⚡', color: '#00ffcc' },
     { group: '💡 Lighting & Live FX', action: 'hue_power_toggle',       label: 'Room Lights',     icon: '💡', color: '#ffaa00' },
     { group: '💡 Lighting & Live FX', action: 'hue_reset_white',        label: '70% Warm White',  icon: '☀️', color: '#ffe088' },
@@ -58,7 +60,13 @@ export const PAD_ACTION_CATALOG = [
     { group: '🎬 Transport & Navigation', action: 'scene_prev',  label: 'Prev Scene',   icon: '⏮️', color: '#00ccff' },
     { group: '🎬 Transport & Navigation', action: 'video_next',  label: 'Next Video',   icon: '⏭️', color: '#ffaa00' },
     { group: '🎬 Transport & Navigation', action: 'video_prev',  label: 'Prev Video',   icon: '⏮️', color: '#ffaa00' },
-    { group: '🎬 Transport & Navigation', action: 'video_pause', label: 'Play / Pause', icon: '⏯️', color: '#ff007f' }
+    { group: '🎬 Transport & Navigation', action: 'video_pause', label: 'Play / Pause', icon: '⏯️', color: '#ff007f' },
+
+    // Bank 5 — Christmas & Seasonal
+    { group: '🎄 Christmas & Seasonal', action: 'xmas_reset_snow', label: 'Reset Snow Layer', icon: '❄️', color: '#88ddff' },
+
+    // Studio Console Window
+    { group: '🎛️ Studio Console', action: 'open_console', label: 'Launch Console', icon: '🎛️', color: '#00e5ff' }
 ];
 
 const PAD_COLOR_SWATCHES = ['#00ffcc', '#00aaff', '#ff00aa', '#ffaa00', '#00ff88', '#ff3355', '#aa66ff', '#ffe088', '#ffffff'];
@@ -324,11 +332,101 @@ export function initPadDeckManager({
                 case 'station_toggle':
                     clickEl('#station-logo-badge');
                     break;
+                case 'station_pop':
+                    clickEl('#btn-pop-station-now');
+                    break;
+                case 'station_pop_off':
+                    clickEl('#btn-pop-off-station-now');
+                    break;
+                case 'station_spin':
+                    clickEl(`#station-spin-pills .mode-pill[data-st-spin="${val || 'off'}"]`);
+                    break;
+                case 'station_pos':
+                    clickEl(`#station-pos-pills .mode-pill[data-st-pos="${val || 'top-right'}"]`);
+                    break;
+                case 'station_mode':
+                    clickEl(`#station-mode-pills .mode-pill[data-st-mode="${val || 'overlay'}"]`);
+                    break;
+                case 'station_scale_step': {
+                    const slider = document.getElementById('slider-station-scale');
+                    if (slider) {
+                        const step = parseFloat(val) || 0.15;
+                        const next = Math.max(parseFloat(slider.min) || 0.2, Math.min(parseFloat(slider.max) || 3.0, (parseFloat(slider.value) || 0.85) + step));
+                        slider.value = next.toFixed(2);
+                        slider.dispatchEvent(new Event('input', { bubbles: true }));
+                    }
+                    break;
+                }
+                case 'guest_logo_toggle':
+                    clickEl('#guest-logo-badge');
+                    break;
+                case 'guest_pop':
+                    clickEl('#btn-pop-guest-now');
+                    break;
+                case 'guest_pop_off':
+                    clickEl('#btn-pop-off-guest-now');
+                    break;
+                case 'guest_follow_toggle':
+                    clickEl('#btn-guest-follow-dj');
+                    break;
+                case 'guest_spin':
+                    clickEl(`#guest-spin-pills .mode-pill[data-guest-spin="${val || 'off'}"]`);
+                    break;
+                case 'guest_pos':
+                    clickEl(`#guest-pos-pills .mode-pill[data-guest-pos="${val || 'bottom'}"]`);
+                    break;
+                case 'guest_mode':
+                    clickEl(`#guest-mode-pills .mode-pill[data-guest-mode="${val || 'hologram'}"]`);
+                    break;
+                case 'guest_scale_step': {
+                    const slider = document.getElementById('slider-guest-scale');
+                    if (slider) {
+                        const step = parseFloat(val) || 0.08;
+                        const next = Math.max(parseFloat(slider.min) || 0.2, Math.min(parseFloat(slider.max) || 2.5, (parseFloat(slider.value) || 0.58) + step));
+                        slider.value = next.toFixed(2);
+                        slider.dispatchEvent(new Event('input', { bubbles: true }));
+                    }
+                    break;
+                }
                 case 'flyer_toggle':
                     clickEl('#flyer-badge');
                     break;
+                case 'flyer_pop':
+                    clickEl('#btn-pop-flyer-now');
+                    break;
+                case 'flyer_pop_off':
+                    clickEl('#btn-pop-off-flyer-now');
+                    break;
+                case 'flyer_spin':
+                    clickEl(`#flyer-spin-pills .mode-pill[data-fl-spin="${val || 'off'}"]`);
+                    break;
+                case 'flyer_pos':
+                    clickEl(`#flyer-pos-pills .mode-pill[data-fl-pos="${val || 'bottom-right'}"]`);
+                    break;
+                case 'flyer_mode':
+                    clickEl(`#flyer-mode-pills .mode-pill[data-fl-mode="${val || 'overlay'}"]`);
+                    break;
+                case 'flyer_scale_step': {
+                    const slider = document.getElementById('slider-flyer-scale');
+                    if (slider) {
+                        const step = parseFloat(val) || 0.15;
+                        const next = Math.max(parseFloat(slider.min) || 0.2, Math.min(parseFloat(slider.max) || 3.0, (parseFloat(slider.value) || 1.0) + step));
+                        slider.value = next.toFixed(2);
+                        slider.dispatchEvent(new Event('input', { bubbles: true }));
+                    }
+                    break;
+                }
 
                 // Bank 4 — Lighting & Live FX
+                case 'lighting_toggle':
+                    clickEl('#btn-master-lighting-toggle');
+                    break;
+                case 'lighting_on':
+                    if (typeof window.setMasterLightingEnabled === 'function') window.setMasterLightingEnabled(true);
+                    break;
+                case 'lighting_off':
+                    if (typeof window.setMasterLightingEnabled === 'function') window.setMasterLightingEnabled(false);
+                    break;
                 case 'hue_sync_toggle':
                     clickEl('#btn-hue-toggle');
                     break;
@@ -365,6 +463,46 @@ export function initPadDeckManager({
                 case 'vfx_reset_macros':
                     clickEl('#btn-reset-macro-faders');
                     break;
+                case 'xmas_reset_snow':
+                    if (vfx && vfx.hangingXmasBaublesScene && typeof vfx.hangingXmasBaublesScene.resetSnowFloor === 'function') {
+                        vfx.hangingXmasBaublesScene.resetSnowFloor();
+                    }
+                    if (vfx && vfx.christmasSkiVillageScene && typeof vfx.christmasSkiVillageScene.resetSnowAccumulation === 'function') {
+                        vfx.christmasSkiVillageScene.resetSnowAccumulation();
+                    }
+                    if (typeof window.broadcastSync === 'function') {
+                        window.broadcastSync({ type: 'reset_hanging_snow' });
+                        window.broadcastSync({ type: 'reset_ski_village_snow' });
+                    }
+                    break;
+                case 'ny_warmup':
+                    if (window.newYearShowCtrl) window.newYearShowCtrl.setEnergyTier('warmup', true);
+                    break;
+                case 'ny_peak':
+                    if (window.newYearShowCtrl) window.newYearShowCtrl.setEnergyTier('peak', true);
+                    break;
+                case 'ny_midnight':
+                    if (window.newYearShowCtrl) window.newYearShowCtrl.triggerMidnight(true);
+                    break;
+                case 'ny_drop':
+                    if (window.newYearShowCtrl) window.newYearShowCtrl.triggerDropRelease(true);
+                    break;
+                case 'ny_countdown':
+                    if (window.newYearShowCtrl) window.newYearShowCtrl.toggleOverlay('countdown');
+                    break;
+                case 'ny_snow':
+                    if (window.newYearShowCtrl) window.newYearShowCtrl.toggleOverlay('snow');
+                    break;
+                case 'ny_gold':
+                    if (window.newYearShowCtrl) window.newYearShowCtrl.toggleOverlay('gold');
+                    break;
+                case 'open_console': {
+                    const host = window.location.hostname || 'localhost';
+                    const consoleUrl = `http://${host}:5173/?mode=controller`;
+                    const pop = window.open(consoleUrl, 'DJ_VFX_MASTER_CONSOLE', 'width=620,height=920,menubar=no,toolbar=no,resizable=yes');
+                    if (!pop) window.open(consoleUrl, '_blank', 'noopener');
+                    break;
+                }
             }
             if (typeof broadcastFullVisualState === 'function') {
                 setTimeout(() => broadcastFullVisualState(), 40);
@@ -380,11 +518,22 @@ export function initPadDeckManager({
         const fx = (vfx && typeof vfx.getCurrentFX === 'function') ? vfx.getCurrentFX() : 0;
         const meta = getSceneMeta(fx);
         const logoBadge = document.getElementById('logo-badge');
+        const guestBadge = document.getElementById('guest-logo-badge');
+        const guestFollowBtn = document.getElementById('btn-guest-follow-dj');
         const stationBadge = document.getElementById('station-logo-badge');
         const flyerBadge = document.getElementById('flyer-badge');
         const activeSpin = document.querySelector('#logo-spin-pills .mode-pill.active')?.getAttribute('data-spin') || 'off';
         const activePos = document.querySelector('#logo-pos-pills .mode-pill.active')?.getAttribute('data-pos') || 'center';
         const activeMode = document.querySelector('#dj-mode-pills .mode-pill.active')?.getAttribute('data-mode') || 'hologram';
+        const guestSpin = document.querySelector('#guest-spin-pills .mode-pill.active')?.getAttribute('data-guest-spin') || 'off';
+        const guestPos = document.querySelector('#guest-pos-pills .mode-pill.active')?.getAttribute('data-guest-pos') || 'bottom';
+        const guestMode = document.querySelector('#guest-mode-pills .mode-pill.active')?.getAttribute('data-guest-mode') || 'hologram';
+        const stationSpin = document.querySelector('#station-spin-pills .mode-pill.active')?.getAttribute('data-st-spin') || 'off';
+        const stationPos = document.querySelector('#station-pos-pills .mode-pill.active')?.getAttribute('data-st-pos') || 'top-right';
+        const stationMode = document.querySelector('#station-mode-pills .mode-pill.active')?.getAttribute('data-st-mode') || 'overlay';
+        const flyerSpin = document.querySelector('#flyer-spin-pills .mode-pill.active')?.getAttribute('data-fl-spin') || 'off';
+        const flyerPos = document.querySelector('#flyer-pos-pills .mode-pill.active')?.getAttribute('data-fl-pos') || 'bottom-right';
+        const flyerMode = document.querySelector('#flyer-mode-pills .mode-pill.active')?.getAttribute('data-fl-mode') || 'overlay';
         const hueToggle = document.getElementById('btn-hue-toggle');
         const huePower = document.getElementById('btn-hue-power');
         const hueKick = document.getElementById('btn-hue-kick-strobe');
@@ -411,13 +560,25 @@ export function initPadDeckManager({
             logoSpin: activeSpin,
             logoPos: activePos,
             logoMode: activeMode,
+            guestVisible: guestBadge ? /ON/i.test(guestBadge.textContent || '') : false,
+            guestFollow: guestFollowBtn ? /FOLLOW:\s*ON/i.test(guestFollowBtn.textContent || '') : true,
+            guestSpin,
+            guestPos,
+            guestMode,
             stationVisible: stationBadge ? /ON/i.test(stationBadge.textContent || '') : false,
+            stationSpin,
+            stationPos,
+            stationMode,
             flyerVisible: flyerBadge ? /ON/i.test(flyerBadge.textContent || '') : false,
-            hueSync: hueToggle ? /ON/i.test(hueToggle.textContent || '') : false,
+            flyerSpin,
+            flyerPos,
+            flyerMode,
+            hueSync: hueToggle ? /ACTIVE|ON/i.test(hueToggle.textContent || '') : false,
             huePower: huePower ? /ON/i.test(huePower.textContent || '') : false,
             hueMode: activeHueMode,
             hueKickStrobe: hueKick ? /ON/i.test(hueKick.textContent || '') : false,
             dmxActive: dmxToggle ? /LIVE|ACTIVE|ON/i.test(dmxToggle.textContent || '') : false,
+            lightingActive: Boolean((hueToggle && /ACTIVE|ON/i.test(hueToggle.textContent || '')) || (dmxToggle && /LIVE|ACTIVE|ON/i.test(dmxToggle.textContent || ''))),
             dmxBlackout: dmxBlackout ? dmxBlackout.classList.contains('active') : false,
             autoVj: autoVjBtn ? autoVjBtn.classList.contains('active') : false,
             bpm: bpmVal,
@@ -703,14 +864,30 @@ export function initPadDeckManager({
             </button>
         `).join('');
 
+        const bridgeHttp = getBridgeHttpBase();
         const gridHtml = bank.pads.map((p, idx) => {
             const slot = idx + 1;
             const isSel = slot === selectedSlotNum;
+            let thumbSrc = '';
+            if (p.type === 'scene' && p.value !== undefined) {
+                thumbSrc = `${bridgeHttp}/api/vfx/thumb/vfx/${encodeURIComponent(p.value)}`;
+            } else if (p.type === 'video') {
+                if (p.thumbUrl) thumbSrc = p.thumbUrl.startsWith('/') ? `${bridgeHttp}${p.thumbUrl}` : p.thumbUrl;
+                else if (p.path) thumbSrc = `${bridgeHttp}/api/vfx/thumb/video?file=${encodeURIComponent(p.path)}`;
+                else if (p.url && p.url.includes('file=')) {
+                    const m = p.url.match(/[?&]file=([^&]+)/);
+                    if (m && m[1]) thumbSrc = `${bridgeHttp}/api/vfx/thumb/video?file=${m[1]}`;
+                }
+            }
+            const thumbLayer = thumbSrc
+                ? `<img src="${escHtml(thumbSrc)}" loading="lazy" alt="" style="position:absolute; inset:0; width:100%; height:100%; object-fit:cover; opacity:0.65; pointer-events:none;"><div style="position:absolute; inset:0; background:linear-gradient(180deg, rgba(6,8,14,0.18), rgba(6,8,14,0.88)); pointer-events:none;"></div>`
+                : '';
             return `
-                <button type="button" data-cfg-slot="${slot}" style="display:flex; flex-direction:column; align-items:center; justify-content:center; gap:2px; min-height:54px; padding:5px 4px; border-radius:6px; cursor:pointer; background:${isSel ? 'rgba(0,255,204,0.16)' : '#121520'}; border:1.5px solid ${isSel ? '#00ffcc' : (p.type === 'empty' ? 'rgba(255,255,255,0.10)' : (p.color || '#00ffcc') + '66')}; color:#ffffff; position:relative; opacity:${p.type === 'empty' ? '0.45' : '1'};">
-                    <span style="position:absolute; top:2px; left:4px; font-size:7px; color:#8c95ad; font-family:'JetBrains Mono',monospace;">${String(slot).padStart(2, '0')}</span>
-                    <span style="font-size:14px; line-height:1;">${escHtml(p.icon || '🎛️')}</span>
-                    <span style="font-size:8px; font-weight:800; line-height:1.15; text-align:center; max-width:100%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${escHtml(p.label || ('Pad ' + slot))}</span>
+                <button type="button" data-cfg-slot="${slot}" style="display:flex; flex-direction:column; align-items:center; justify-content:${thumbSrc ? 'flex-end' : 'center'}; gap:2px; min-height:54px; padding:5px 4px; border-radius:6px; cursor:pointer; overflow:hidden; background:${isSel ? 'rgba(0,255,204,0.16)' : '#121520'}; border:1.5px solid ${isSel ? '#00ffcc' : (p.type === 'empty' ? 'rgba(255,255,255,0.10)' : (p.color || '#00ffcc') + '66')}; color:#ffffff; position:relative; opacity:${p.type === 'empty' ? '0.45' : '1'};">
+                    ${thumbLayer}
+                    <span style="position:absolute; top:2px; left:4px; z-index:2; font-size:7px; color:#d0d8ea; background:rgba(6,9,16,0.68); padding:0 3px; border-radius:3px; font-family:'JetBrains Mono',monospace;">${String(slot).padStart(2, '0')}</span>
+                    ${thumbSrc ? '' : `<span style="position:relative; z-index:2; font-size:14px; line-height:1;">${escHtml(p.icon || '🎛️')}</span>`}
+                    <span style="position:relative; z-index:2; font-size:8px; font-weight:800; line-height:1.15; text-align:center; max-width:100%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; text-shadow:0 1px 3px #000;">${escHtml(p.label || ('Pad ' + slot))}</span>
                 </button>
             `;
         }).join('');
@@ -739,7 +916,10 @@ export function initPadDeckManager({
                 : `<option value="${curVal}">Bank ${(pad.bankIdx || 0) + 1} • Clip #${(pad.vidIdx || 0) + 1} (Scan videos in Video tab)</option>`;
             targetFieldHtml = `
                 <div style="margin-bottom:6px;">
-                    <div class="hud-label" style="font-size:7.5px; margin-bottom:2px;">TARGET CYBER CINEMA VIDEO</div>
+                    <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:2px;">
+                        <div class="hud-label" style="font-size:7.5px;">TARGET CYBER CINEMA VIDEO</div>
+                        <button type="button" class="btn-mini" id="btn-pad-ed-rescan-videos" style="font-size:7.5px; font-weight:800; padding:2px 6px; background:rgba(255,170,0,0.16); border:1px solid rgba(255,170,0,0.5); color:#ffcc44; border-radius:3px; cursor:pointer;" title="Rescan all 10 local video bank folders">🔄 RESCAN</button>
+                    </div>
                     <select id="pad-ed-video" class="hud-select" style="width:100%; font-size:9px; padding:4px 6px;">${vidOpts}</select>
                 </div>
             `;
@@ -776,7 +956,7 @@ export function initPadDeckManager({
                 <div style="min-width:0; flex:1;">
                     <div style="font-size:10.5px; font-weight:900; color:#ffffff; margin-bottom:3px;">📱 IPAD TOUCH DECK &amp; STREAM DECK</div>
                     <div style="font-size:8px; color:#a8b2c8; line-height:1.35; margin-bottom:6px;">
-                        Open on any iPad/tablet (use Safari <em>Add to Home Screen</em> for full-screen). Swipe left/right or tap bank tabs to switch all 4 banks.
+                        Open on any iPad/tablet (use Safari <em>Add to Home Screen</em> for full-screen). Swipe left/right or tap bank tabs to switch all ${config.banks.length} banks.
                     </div>
                     <div style="display:flex; gap:4px; align-items:center;">
                         <input type="text" readonly value="${escHtml(padUrl)}" class="obs-url-input" style="flex:1; font-size:8.5px; padding:4px 6px; background:#090b10;">
@@ -882,7 +1062,7 @@ export function initPadDeckManager({
                     config = data.config;
                     saveLocalFallback(config);
                     renderConfigurator();
-                    if (showToast) showToast('↺ Pad Deck restored to factory 4-bank defaults');
+                    if (showToast) showToast('↺ Pad Deck restored to factory 5-bank defaults');
                 }
             } catch (_) {}
         });
@@ -938,6 +1118,14 @@ export function initPadDeckManager({
             pad.label = m.name.slice(0, 18);
             pad.icon = m.icon || '✨';
             saveConfig(config);
+        });
+
+        root.querySelector('#btn-pad-ed-rescan-videos')?.addEventListener('click', async (e) => {
+            const btn = e.currentTarget;
+            if (window.videoPlaybackManager && typeof window.videoPlaybackManager.rescanAllBanks === 'function') {
+                await window.videoPlaybackManager.rescanAllBanks({ triggerBtn: btn, notify: true });
+                renderConfigurator();
+            }
         });
 
         root.querySelector('#pad-ed-video')?.addEventListener('change', (e) => {

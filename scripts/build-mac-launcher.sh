@@ -40,6 +40,8 @@ cat > "${CONTENTS_DIR}/Info.plist" << 'EOF'
     <true/>
     <key>NSAppleEventsUsageDescription</key>
     <string>DJ VFX Launcher uses Apple Events to open and enter Full Screen mode in Google Chrome and Safari.</string>
+    <key>NSMicrophoneUsageDescription</key>
+    <string>DJ VFX Studio uses your USB audio interface (e.g. Behringer UMC404HD) or microphone for live beat-reactive visuals and spectrum analysis.</string>
     <key>NSAppTransportSecurity</key>
     <dict>
         <key>NSAllowsArbitraryLoads</key>
@@ -49,11 +51,15 @@ cat > "${CONTENTS_DIR}/Info.plist" << 'EOF'
 </plist>
 EOF
 
-# 2. Generate macOS AppIcon.icns using Swift CoreGraphics + iconutil
-ICONSET_DIR="$(mktemp -d)/AppIcon.iconset"
-mkdir -p "${ICONSET_DIR}"
+# 2. Install Pro Studio macOS AppIcon.icns (with Swift CoreGraphics fallback if master .icns missing)
+if [ -f "${ROOT_DIR}/assets/AppIcon.icns" ]; then
+    echo "🎨 Installing Studio AppIcon.icns from assets/AppIcon.icns..."
+    cp -f "${ROOT_DIR}/assets/AppIcon.icns" "${RESOURCES_DIR}/AppIcon.icns"
+else
+    ICONSET_DIR="$(mktemp -d)/AppIcon.iconset"
+    mkdir -p "${ICONSET_DIR}"
 
-swift - "${ICONSET_DIR}" << 'SWIFT_ICON'
+    swift - "${ICONSET_DIR}" << 'SWIFT_ICON'
 import Cocoa
 
 let iconsetPath = CommandLine.arguments[1]
@@ -77,7 +83,6 @@ func renderIcon(size: Int) -> NSBitmapImageRep {
     let ctx = NSGraphicsContext.current!.cgContext
     let s = CGFloat(size)
 
-    // Rounded squircle background
     let inset = s * 0.06
     let rect = CGRect(x: inset, y: inset, width: s - inset * 2, height: s - inset * 2)
     let path = CGPath(roundedRect: rect, cornerWidth: s * 0.22, cornerHeight: s * 0.22, transform: nil)
@@ -92,13 +97,11 @@ func renderIcon(size: Int) -> NSBitmapImageRep {
     let grad = CGGradient(colorsSpace: colorSpace, colors: bgColors, locations: [0.0, 1.0])!
     ctx.drawLinearGradient(grad, start: CGPoint(x: 0, y: s), end: CGPoint(x: s, y: 0), options: [])
 
-    // Neon border
     ctx.setStrokeColor(CGColor(red: 0.0, green: 0.95, blue: 1.0, alpha: 0.85))
     ctx.setLineWidth(s * 0.03)
     ctx.addPath(path)
     ctx.strokePath()
 
-    // Draw 4 glowing equalizer bars
     let barColors: [(CGFloat, CGFloat, CGFloat, CGFloat)] = [
         (0.0, 0.95, 1.0, 0.55),
         (0.66, 0.33, 0.97, 0.78),
@@ -126,16 +129,11 @@ func renderIcon(size: Int) -> NSBitmapImageRep {
 }
 
 let pairs: [(String, Int)] = [
-    ("icon_16x16.png", 16),
-    ("icon_16x16@2x.png", 32),
-    ("icon_32x32.png", 32),
-    ("icon_32x32@2x.png", 64),
-    ("icon_128x128.png", 128),
-    ("icon_128x128@2x.png", 256),
-    ("icon_256x256.png", 256),
-    ("icon_256x256@2x.png", 512),
-    ("icon_512x512.png", 512),
-    ("icon_512x512@2x.png", 1024)
+    ("icon_16x16.png", 16), ("icon_16x16@2x.png", 32),
+    ("icon_32x32.png", 32), ("icon_32x32@2x.png", 64),
+    ("icon_128x128.png", 128), ("icon_128x128@2x.png", 256),
+    ("icon_256x256.png", 256), ("icon_256x256@2x.png", 512),
+    ("icon_512x512.png", 512), ("icon_512x512@2x.png", 1024)
 ]
 
 for (name, px) in pairs {
@@ -146,8 +144,9 @@ for (name, px) in pairs {
 }
 SWIFT_ICON
 
-iconutil -c icns "${ICONSET_DIR}" -o "${RESOURCES_DIR}/AppIcon.icns" || true
-rm -rf "$(dirname "${ICONSET_DIR}")"
+    iconutil -c icns "${ICONSET_DIR}" -o "${RESOURCES_DIR}/AppIcon.icns" || true
+    rm -rf "$(dirname "${ICONSET_DIR}")"
+fi
 
 # 3. Compile Swift Native Binary
 swiftc -O \
@@ -155,11 +154,33 @@ swiftc -O \
     -framework SwiftUI \
     -framework Network \
     -framework WebKit \
+    -framework CoreAudio \
     "${ROOT_DIR}/mac-launcher/LauncherApp.swift" \
     -o "${MACOS_DIR}/DJ VFX Launcher"
 
-# 4. Ad-hoc sign bundle so macOS launches it without Gatekeeper complaints
-codesign --force --deep --sign - "${APP_BUNDLE}" 2>/dev/null || true
+# 4. Sign bundle with a persistent identity if available (prevents macOS TCC permission re-prompts across rebuilds!)
+#    Priority: $DJ_VFX_CODESIGN_IDENTITY > "DJ VFX Local Dev" > Apple Developer ID Application > Apple Development > ad-hoc (-)
+SIGN_IDENTITY="${DJ_VFX_CODESIGN_IDENTITY:-}"
+if [ -z "${SIGN_IDENTITY}" ]; then
+    AVAILABLE_IDS="$(security find-identity -v -p codesigning 2>/dev/null || true)"
+    if echo "${AVAILABLE_IDS}" | grep -q '"DJ VFX Local Dev"'; then
+        SIGN_IDENTITY="DJ VFX Local Dev"
+    elif echo "${AVAILABLE_IDS}" | grep -q '"Developer ID Application:'; then
+        SIGN_IDENTITY="$(echo "${AVAILABLE_IDS}" | sed -n 's/.*"\(Developer ID Application:[^"]*\)".*/\1/p' | head -n 1)"
+    elif echo "${AVAILABLE_IDS}" | grep -q '"Apple Development:'; then
+        SIGN_IDENTITY="$(echo "${AVAILABLE_IDS}" | sed -n 's/.*"\(Apple Development:[^"]*\)".*/\1/p' | head -n 1)"
+    fi
+fi
+
+if [ -n "${SIGN_IDENTITY}" ]; then
+    echo "🔐 Signing with persistent certificate: ${SIGN_IDENTITY}"
+    codesign --force --deep --sign "${SIGN_IDENTITY}" "${APP_BUNDLE}"
+else
+    echo "ℹ️  No local Code Signing certificate found — falling back to ad-hoc signing (-)."
+    echo "   Tip: Create a self-signed Code Signing cert named 'DJ VFX Local Dev' in Keychain Access"
+    echo "        so macOS remembers Privacy & Security permissions across rebuilds."
+    codesign --force --deep --sign - "${APP_BUNDLE}" 2>/dev/null || true
+fi
 
 echo "✅ Successfully built ${APP_BUNDLE}"
 

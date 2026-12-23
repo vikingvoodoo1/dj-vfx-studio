@@ -120,13 +120,14 @@ export class PhilipsHueService {
 
     async init() {
         await this.loadConfig();
+        // Always default lighting OFF on startup — only active when manually turned ON from Launcher, Console, or Pad Deck
+        this.config.enabled = false;
         if (this.config.bridgeIp && this.config.username) {
-            this.config.enabled = true;
             if (!this.config.targetGroup || this.config.targetGroup === 'all') {
                 this.config.targetGroup = '3';
             }
             await this.saveConfig().catch(() => {});
-            console.log(`[Philips Hue] 💡 Loaded Hue config for Bridge @ ${this.config.bridgeIp} (Target: Group ${this.config.targetGroup}, Enabled: true)`);
+            console.log(`[Philips Hue] 💡 Loaded Hue config for Bridge @ ${this.config.bridgeIp} (Target: Group ${this.config.targetGroup}, Enabled: false — standby until manually turned ON)`);
             const rooms = await this.fetchRooms();
             await this.queryPhysicalLightState(this.config.targetGroup || '3');
             if (!rooms || rooms.length === 0) {

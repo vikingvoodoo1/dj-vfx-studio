@@ -21,7 +21,8 @@ export function initSceneConfigCogController({
     let modalBackdrop = null;
 
     function isDeckReactiveLockedScene(sceneId) {
-        return Number(sceneId) === 3 || Number(sceneId) === 15;
+        // All 26 graphic and video scenes now support persistent speed adjustment (deck telemetry & atomic clock digits stay 1:1)
+        return false;
     }
 
     function getSceneMeta(sceneId) {
@@ -164,8 +165,8 @@ export function initSceneConfigCogController({
         const sceneNumStr = String(idx + 1).padStart(2, '0');
         const isCustom = SceneProfileManager.isCustomized(idx);
         const profile = SceneProfileManager.getProfile(idx);
-        const speed = isDeckReactiveLockedScene(idx)
-            ? 1.0
+        const speed = (idx === 22 && window.videoPlaybackManager && typeof window.videoPlaybackManager.getActiveVideoSpeed === 'function')
+            ? window.videoPlaybackManager.getActiveVideoSpeed()
             : (profile?.fx?.speed ?? (vfx?.getSceneSpeed ? vfx.getSceneSpeed(idx) : 1.0));
 
         const iconEl = document.getElementById('active-scene-banner-icon');
@@ -228,13 +229,30 @@ export function initSceneConfigCogController({
         if (speedPillEl) {
             if (idx === 3) {
                 const thresh = Math.round((vfx?.getHandoverThreshold ? vfx.getHandoverThreshold() : 0.85) * 100);
-                speedPillEl.textContent = `🎚️ HANDOVER ${thresh}%`;
-            } else if (isDeckReactiveLockedScene(idx)) {
-                speedPillEl.textContent = '🔒 DECK SYNC';
+                speedPillEl.textContent = `⚡ ${Number(speed).toFixed(2)}x • 🎚️ ${thresh}%`;
             } else {
                 speedPillEl.textContent = `⚡ ${Number(speed).toFixed(2)}x`;
             }
         }
+
+        // Sync Perform Console inline Live Speed Strip for active graphic scene or active video clip
+        const quickSpeedLabel = document.getElementById('active-speed-bar-label');
+        const quickSpeedSlider = document.getElementById('slider-active-scene-speed');
+        const quickSpeedVal = document.getElementById('active-scene-speed-bar-val');
+        if (quickSpeedLabel) {
+            quickSpeedLabel.textContent = (idx === 22) ? '🎬 VID SPEED' : '⚡ SPEED';
+        }
+        if (quickSpeedSlider) {
+            quickSpeedSlider.value = String(Number(speed).toFixed(2));
+        }
+        if (quickSpeedVal) {
+            quickSpeedVal.textContent = `${Number(speed).toFixed(2)}x`;
+            quickSpeedVal.style.color = Math.abs(speed - 1.0) > 0.03 ? '#ffaa00' : '#00ffcc';
+        }
+        document.querySelectorAll('#active-scene-speed-presets .active-speed-preset-btn').forEach(btn => {
+            const p = parseFloat(btn.getAttribute('data-quick-speed'));
+            btn.classList.toggle('active', Math.abs(p - speed) < 0.03);
+        });
         if (videoBtnEl) {
             // Show quick video library button prominently when on Scene 23, or compactly otherwise
             videoBtnEl.style.display = (idx === 22) ? 'inline-flex' : 'none';
@@ -291,11 +309,13 @@ export function initSceneConfigCogController({
                             <span class="scene-cog-bound">3.0x</span>
                         </div>
                         <div class="scene-cog-preset-row" id="scene-cog-speed-presets">
+                            <button type="button" class="scene-cog-preset-btn" data-speed="0.15">0.15x Glacial</button>
                             <button type="button" class="scene-cog-preset-btn" data-speed="0.25">0.25x Chill</button>
                             <button type="button" class="scene-cog-preset-btn" data-speed="0.5">0.5x Slow</button>
+                            <button type="button" class="scene-cog-preset-btn" data-speed="0.75">0.75x Smooth</button>
                             <button type="button" class="scene-cog-preset-btn active" data-speed="1.0">1.0x Normal</button>
-                            <button type="button" class="scene-cog-preset-btn" data-speed="1.5">1.5x Energetic</button>
-                            <button type="button" class="scene-cog-preset-btn" data-speed="2.0">2.0x Fast</button>
+                            <button type="button" class="scene-cog-preset-btn" data-speed="1.5">1.5x Fast</button>
+                            <button type="button" class="scene-cog-preset-btn" data-speed="2.0">2.0x Double</button>
                             <button type="button" class="scene-cog-preset-btn" data-speed="3.0">3.0x Hyper</button>
                         </div>
                     </div>
@@ -501,6 +521,471 @@ export function initSceneConfigCogController({
                                         <input type="checkbox" id="chk-ac-steam" checked style="accent-color:#ff0844;" />
                                         <span>Subway Steam Vents</span>
                                     </label>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- SECTION 1F: 🎄 RETRO GLITCH XMAS CONFIGURATION (SCENE 26) -->
+                    <div class="scene-cog-card" id="scene-cog-retroxmas-section" style="display:none; border-color:rgba(200,24,255,0.5); background:linear-gradient(180deg, rgba(24,10,42,0.92) 0%, rgba(10,6,20,0.96) 100%);">
+                        <div class="scene-cog-card-header">
+                            <div>
+                                <div class="scene-cog-card-title" style="color:#ff44cc;">🎄 RETRO GLITCH XMAS — TREE &amp; RETRO DJ LOGO</div>
+                                <div class="scene-cog-card-desc">Alternates retro VHS equalizer Christmas tree → glitch morph → clean neon retro DJ logo</div>
+                            </div>
+                            <span class="scene-cog-val-badge" style="color:#00f0ff; border-color:rgba(0,240,255,0.45);">SCENE 26 EXCLUSIVE</span>
+                        </div>
+
+                        <div style="display:flex; flex-direction:column; gap:8px; margin-top:8px;">
+                            <!-- Greeting & DJ Logo Text -->
+                            <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">
+                                <div style="display:flex; flex-direction:column; gap:3px;">
+                                    <label style="font-size:8px; font-weight:800; color:#cfd6e6; text-transform:uppercase;">Tree Greeting Text</label>
+                                    <input type="text" id="input-xmas-greeting" maxlength="32" value="MERRY CHRISTMAS" placeholder="MERRY CHRISTMAS" style="background:rgba(0,0,0,0.45); border:1px solid rgba(0,240,255,0.35); color:#fff; font-size:9px; font-weight:700; padding:4px 7px; border-radius:4px;" />
+                                </div>
+                                <div style="display:flex; flex-direction:column; gap:3px;">
+                                    <label style="font-size:8px; font-weight:800; color:#cfd6e6; text-transform:uppercase;">Retro DJ Logo Text</label>
+                                    <input type="text" id="input-xmas-logo" maxlength="22" value="" placeholder="DJ Name (auto from profile)" style="background:rgba(0,0,0,0.45); border:1px solid rgba(255,0,204,0.4); color:#fff; font-size:9px; font-weight:700; padding:4px 7px; border-radius:4px;" />
+                                </div>
+                            </div>
+
+                            <!-- Subtitle & Color Theme -->
+                            <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">
+                                <div style="display:flex; flex-direction:column; gap:3px;">
+                                    <label style="font-size:8px; font-weight:800; color:#cfd6e6; text-transform:uppercase;">Logo Subtitle / Tagline</label>
+                                    <input type="text" id="input-xmas-subtitle" maxlength="40" value="" placeholder="LIVE IN THE MIX" style="background:rgba(0,0,0,0.45); border:1px solid rgba(200,24,255,0.35); color:#fff; font-size:9px; padding:4px 7px; border-radius:4px;" />
+                                </div>
+                                <div style="display:flex; flex-direction:column; gap:3px;">
+                                    <label style="font-size:8px; font-weight:800; color:#cfd6e6; text-transform:uppercase;">Retro Color Theme</label>
+                                    <select id="select-xmas-theme" class="hud-select" style="font-size:8.5px; padding:4px 6px;">
+                                        <option value="auto_cycle">🌈 Auto-Cycle Retro Xmas (Starts Cyan / Magenta)</option>
+                                        <option value="cyber_synthwave">Cyber Synthwave (Cyan / Magenta CRT)</option>
+                                        <option value="classic_retro">Neon Pine &amp; Holly (Emerald / Crimson)</option>
+                                        <option value="ice_glacier">Glacial Frost CRT (Ice Cyan / Cobalt)</option>
+                                        <option value="gold_crimson">Champagne Gold &amp; Ruby (Velvet VHS)</option>
+                                        <option value="candy_cane">Candy Cane Neon (Peppermint / Red)</option>
+                                        <option value="aurora_gold">Electric Aurora (Teal / Starlight Gold)</option>
+                                    </select>
+                                </div>
+                            </div>
+
+                            <!-- Timing & Glitch Intensity Sliders -->
+                            <div style="display:grid; grid-template-columns:1fr 1fr 1fr; gap:8px;">
+                                <div style="display:flex; flex-direction:column; gap:3px;">
+                                    <div style="display:flex; justify-content:space-between; align-items:center;">
+                                        <label style="font-size:7.5px; font-weight:800; color:#cfd6e6; text-transform:uppercase;">Tree Hold</label>
+                                        <span id="label-xmas-tree-dur" style="font-size:8px; font-weight:800; color:#00f0ff; font-family:'JetBrains Mono',monospace;">5.0s</span>
+                                    </div>
+                                    <input type="range" id="slider-xmas-tree-dur" min="2.0" max="10.0" step="0.5" value="5.0" style="accent-color:#00f0ff; cursor:pointer; height:4px;" />
+                                </div>
+                                <div style="display:flex; flex-direction:column; gap:3px;">
+                                    <div style="display:flex; justify-content:space-between; align-items:center;">
+                                        <label style="font-size:7.5px; font-weight:800; color:#cfd6e6; text-transform:uppercase;">Logo Hold</label>
+                                        <span id="label-xmas-logo-dur" style="font-size:8px; font-weight:800; color:#ff44cc; font-family:'JetBrains Mono',monospace;">5.5s</span>
+                                    </div>
+                                    <input type="range" id="slider-xmas-logo-dur" min="2.0" max="10.0" step="0.5" value="5.5" style="accent-color:#ff44cc; cursor:pointer; height:4px;" />
+                                </div>
+                                <div style="display:flex; flex-direction:column; gap:3px;">
+                                    <div style="display:flex; justify-content:space-between; align-items:center;">
+                                        <label style="font-size:7.5px; font-weight:800; color:#cfd6e6; text-transform:uppercase;">Glitch FX</label>
+                                        <span id="label-xmas-glitch-val" style="font-size:8px; font-weight:800; color:#c866ff; font-family:'JetBrains Mono',monospace;">0.9x</span>
+                                    </div>
+                                    <input type="range" id="slider-xmas-glitch" min="0.2" max="2.0" step="0.1" value="0.85" style="accent-color:#c866ff; cursor:pointer; height:4px;" />
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- SECTION 1G: 🔴 SPINNING XMAS BAUBLE CONFIGURATION (SCENE 27) -->
+                    <div class="scene-cog-card" id="scene-cog-xmasbauble-section" style="display:none; border-color:rgba(216,11,42,0.52); background:linear-gradient(180deg, rgba(36,10,16,0.92) 0%, rgba(16,8,12,0.96) 100%);">
+                        <div class="scene-cog-card-header">
+                            <div>
+                                <div class="scene-cog-card-title" style="color:#ffd166;">🔴 SPINNING XMAS BAUBLE — ORNAMENT RIG CONFIGURATION</div>
+                                <div class="scene-cog-card-desc">Faceted mirror-glass Christmas bauble on gold hanging chain with snowflakes &amp; bow</div>
+                            </div>
+                            <span class="scene-cog-val-badge" style="color:#ff5577; border-color:rgba(255,85,119,0.45);">SCENE 27 EXCLUSIVE</span>
+                        </div>
+
+                        <div style="display:flex; flex-direction:column; gap:8px; margin-top:8px;">
+                            <div style="display:grid; grid-template-columns:1.25fr 1fr; gap:8px;">
+                                <div style="display:flex; flex-direction:column; gap:3px;">
+                                    <label style="font-size:8px; font-weight:800; color:#cfd6e6; text-transform:uppercase;">Bauble Glass Finish</label>
+                                    <select id="select-bauble-finish" class="hud-select" style="font-size:8.5px; padding:4px 6px;">
+                                        <option value="auto_cycle">🌈 Auto-Cycle Christmas Colours (Default)</option>
+                                        <option value="ruby_crimson">🔴 Ruby Crimson &amp; Gold</option>
+                                        <option value="emerald_pine">🟢 Emerald Pine &amp; Gold</option>
+                                        <option value="champagne_gold">🟡 Champagne Gold Mirror</option>
+                                        <option value="midnight_sapphire">🔵 Midnight Sapphire &amp; Silver</option>
+                                        <option value="candy_rose">🩷 Candy Rose Velvet</option>
+                                        <option value="silver_frost">⚪ Diamond Silver Frost</option>
+                                    </select>
+                                </div>
+                                <div style="display:flex; flex-direction:column; gap:4px; justify-content:center;">
+                                    <label style="display:flex; align-items:center; gap:5px; font-size:7.5px; color:#cfd6e6; cursor:pointer;">
+                                        <input type="checkbox" id="chk-bauble-pattern" checked style="accent-color:#ffd166;" />
+                                        <span>Gold Snowflake Filigree</span>
+                                    </label>
+                                    <label style="display:flex; align-items:center; gap:5px; font-size:7.5px; color:#cfd6e6; cursor:pointer;">
+                                        <input type="checkbox" id="chk-bauble-snow" checked style="accent-color:#00e5ff;" />
+                                        <span>3D Falling Snowflakes</span>
+                                    </label>
+                                    <label style="display:flex; align-items:center; gap:5px; font-size:7.5px; color:#cfd6e6; cursor:pointer;">
+                                        <input type="checkbox" id="chk-bauble-bow" checked style="accent-color:#ff4466;" />
+                                        <span>Velvet Ribbon Bow</span>
+                                    </label>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- SECTION 1H: ✨ HANGING XMAS BAUBLES CONFIGURATION (SCENE 28) -->
+                    <div class="scene-cog-card" id="scene-cog-hangingbaubles-section" style="display:none; border-color:rgba(240,184,58,0.52); background:linear-gradient(180deg, rgba(38,14,16,0.92) 0%, rgba(16,8,10,0.96) 100%);">
+                        <div class="scene-cog-card-header">
+                            <div>
+                                <div class="scene-cog-card-title" style="color:#ffd970;">✨ HANGING XMAS BAUBLES — MULTI-ORNAMENT CLUSTER</div>
+                                <div class="scene-cog-card-desc">Multiple gold &amp; red glossy baubles hanging at different heights with mutating snowflakes</div>
+                            </div>
+                            <span class="scene-cog-val-badge" style="color:#ffd166; border-color:rgba(255,209,102,0.45);">SCENE 28 EXCLUSIVE</span>
+                        </div>
+
+                        <div style="display:flex; flex-direction:column; gap:8px; margin-top:8px;">
+                            <div style="display:grid; grid-template-columns:1.15fr 0.95fr; gap:8px;">
+                                <div style="display:flex; flex-direction:column; gap:3px;">
+                                    <label style="font-size:8px; font-weight:800; color:#cfd6e6; text-transform:uppercase;">Bauble Colour Palette</label>
+                                    <select id="select-hanging-palette" class="hud-select" style="font-size:8.5px; padding:4px 6px;">
+                                        <option value="jewel_festive" selected>✨ Gold, Red, Silver &amp; Purple (Default)</option>
+                                        <option value="gold_red">❤️ Classic Gold &amp; Crimson Red</option>
+                                        <option value="silver_purple">💜 Silver, Purple &amp; Midnight</option>
+                                        <option value="classic_festive">🎄 Gold, Red, Emerald &amp; Silver</option>
+                                    </select>
+                                </div>
+                                <div style="display:flex; flex-direction:column; gap:3px;">
+                                    <label style="font-size:8px; font-weight:800; color:#cfd6e6; text-transform:uppercase;">Hanging Bauble Count</label>
+                                    <select id="select-hanging-count" class="hud-select" style="font-size:8.5px; padding:4px 6px;">
+                                        <option value="7">7 Baubles (Classic Arch)</option>
+                                        <option value="13" selected>13 Baubles (Full Garland)</option>
+                                        <option value="16">16 Baubles (Grand Canopy)</option>
+                                    </select>
+                                </div>
+                            </div>
+                            <div style="display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:8px; padding-top:2px;">
+                                <div style="display:flex; flex-wrap:wrap; gap:10px;">
+                                    <label style="display:flex; align-items:center; gap:5px; font-size:7.5px; color:#cfd6e6; cursor:pointer;">
+                                        <input type="checkbox" id="chk-hanging-etch" checked style="accent-color:#ffd166;" />
+                                        <span>Snowflake Etching</span>
+                                    </label>
+                                    <label style="display:flex; align-items:center; gap:5px; font-size:7.5px; color:#cfd6e6; cursor:pointer;">
+                                        <input type="checkbox" id="chk-hanging-snow" checked style="accent-color:#00e5ff;" />
+                                        <span>Falling Snowflakes</span>
+                                    </label>
+                                    <label style="display:flex; align-items:center; gap:5px; font-size:7.5px; color:#cfd6e6; cursor:pointer;">
+                                        <input type="checkbox" id="chk-hanging-snowfloor" checked style="accent-color:#a8e4ff;" />
+                                        <span>Accumulating Snow Floor</span>
+                                    </label>
+                                </div>
+                                <button type="button" id="btn-hanging-reset-snow" class="scene-cog-preset-btn" style="padding:3px 7px; font-size:7.5px; border-color:rgba(168,228,255,0.4); color:#c8f0ff;">❄️ Reset Snow Layer</button>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- SECTION 1I: 🎿 CHRISTMAS SKI VILLAGE CONFIGURATION (SCENE 29) -->
+                    <div class="scene-cog-card" id="scene-cog-skivillage-section" style="display:none; border-color:rgba(124,184,255,0.52); background:linear-gradient(180deg, rgba(12,26,48,0.94) 0%, rgba(8,14,26,0.96) 100%);">
+                        <div class="scene-cog-card-header">
+                            <div>
+                                <div class="scene-cog-card-title" style="color:#ffd880;">🎿 CHRISTMAS SKI VILLAGE — ALPINE RESORT &amp; SKI SLOPE</div>
+                                <div class="scene-cog-card-desc">Cozy painterly chalets, illuminated ski slopes, gliding gondolas, aurora &amp; snowfall</div>
+                            </div>
+                            <span class="scene-cog-val-badge" style="color:#9ad4ff; border-color:rgba(124,184,255,0.45);">SCENE 29 EXCLUSIVE</span>
+                        </div>
+
+                        <div style="display:flex; flex-direction:column; gap:8px; margin-top:8px;">
+                            <div style="display:grid; grid-template-columns:1.15fr 0.95fr; gap:8px;">
+                                <div style="display:flex; flex-direction:column; gap:3px;">
+                                    <label style="font-size:8px; font-weight:800; color:#cfd6e6; text-transform:uppercase;">Alpine Lighting Mood</label>
+                                    <select id="select-skivillage-mood" class="hud-select" style="font-size:8.5px; padding:4px 6px;">
+                                        <option value="cozy_twilight" selected>🏔️ Cozy Alpine Twilight (Default)</option>
+                                        <option value="northern_lights">🌌 Northern Lights Midnight</option>
+                                        <option value="apres_ski">🎉 Apres-Ski Party Lodge</option>
+                                    </select>
+                                </div>
+                                <div style="display:flex; flex-direction:column; gap:3px;">
+                                    <label style="font-size:8px; font-weight:800; color:#cfd6e6; text-transform:uppercase;">Snowfall Intensity</label>
+                                    <select id="select-skivillage-snow" class="hud-select" style="font-size:8.5px; padding:4px 6px;">
+                                        <option value="0.0">Clear Crisp Night (0%)</option>
+                                        <option value="0.6">Gentle Flurries (60%)</option>
+                                        <option value="1.0" selected>Cozy Winter Snowfall (100%)</option>
+                                        <option value="1.65">Heavy Alpine Blizzard (165%)</option>
+                                    </select>
+                                </div>
+                            </div>
+                            <div style="display:flex; flex-direction:column; gap:4px; padding:6px 8px; border-radius:6px; background:rgba(124,184,255,0.08); border:1px solid rgba(124,184,255,0.22);">
+                                <div style="display:flex; align-items:center; justify-content:space-between; gap:8px;">
+                                    <label for="slider-skivillage-dance-speed" style="font-size:8px; font-weight:800; color:#ffd880; text-transform:uppercase;">🕺 Dance Reaction Speed</label>
+                                    <span id="label-skivillage-dance-speed-val" style="font-size:8.5px; font-weight:800; color:#9ad4ff;">0.50x (Groove)</span>
+                                </div>
+                                <input type="range" id="slider-skivillage-dance-speed" min="0.20" max="1.50" step="0.05" value="0.50" style="width:100%; accent-color:#ffd880;" />
+                                <div style="display:flex; align-items:center; gap:5px; flex-wrap:wrap;">
+                                    <button type="button" class="scene-cog-preset-btn skivillage-dance-preset" data-val="0.35" style="padding:2px 6px; font-size:7px;">0.35x Chill</button>
+                                    <button type="button" class="scene-cog-preset-btn skivillage-dance-preset" data-val="0.50" style="padding:2px 6px; font-size:7px;">0.50x Groove</button>
+                                    <button type="button" class="scene-cog-preset-btn skivillage-dance-preset" data-val="0.75" style="padding:2px 6px; font-size:7px;">0.75x Club</button>
+                                    <button type="button" class="scene-cog-preset-btn skivillage-dance-preset" data-val="1.00" style="padding:2px 6px; font-size:7px;">1.00x Full BPM</button>
+                                </div>
+                            </div>
+                            <div style="display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:8px; padding-top:2px;">
+                                <div style="display:flex; flex-wrap:wrap; gap:10px;">
+                                    <label style="display:flex; align-items:center; gap:5px; font-size:7.5px; color:#cfd6e6; cursor:pointer;">
+                                        <input type="checkbox" id="chk-skivillage-folie" checked style="accent-color:#ff2a8e;" />
+                                        <span>🎉 La Folie Douce Party Stage</span>
+                                    </label>
+                                    <label style="display:flex; align-items:center; gap:5px; font-size:7.5px; color:#cfd6e6; cursor:pointer;">
+                                        <input type="checkbox" id="chk-skivillage-aurora" checked style="accent-color:#2af5b4;" />
+                                        <span>Aurora Borealis</span>
+                                    </label>
+                                    <label style="display:flex; align-items:center; gap:5px; font-size:7.5px; color:#cfd6e6; cursor:pointer;">
+                                        <input type="checkbox" id="chk-skivillage-skiers" checked style="accent-color:#ffd880;" />
+                                        <span>Skiers &amp; Gondola Lift</span>
+                                    </label>
+                                    <label style="display:flex; align-items:center; gap:5px; font-size:7.5px; color:#cfd6e6; cursor:pointer;">
+                                        <input type="checkbox" id="chk-skivillage-glide" checked style="accent-color:#7cb8ff;" />
+                                        <span>Cinematic Camera Glide</span>
+                                    </label>
+                                </div>
+                                <button type="button" id="btn-skivillage-reset-snow" class="scene-cog-preset-btn" style="padding:3px 7px; font-size:7.5px; border-color:rgba(168,228,255,0.4); color:#c8f0ff;">❄️ Reset Snow Buildup</button>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- SECTION 1J: 🔥 COSY / THERMAL FIREPLACE CONFIGURATION (SCENE 30) -->
+                    <div class="scene-cog-card" id="scene-cog-thermalfire-section" style="display:none; border-color:rgba(255,140,40,0.55); background:linear-gradient(180deg, rgba(42,18,8,0.94) 0%, rgba(16,8,6,0.96) 100%);">
+                        <div class="scene-cog-card-header">
+                            <div>
+                                <div class="scene-cog-card-title" style="color:#ffaa44;">🔥 COSY FIREPLACE — HEARTH &amp; SHADING CONTROLS</div>
+                                <div class="scene-cog-card-desc">Realistic cosy stone brick hearth, cast-iron fireback &amp; optional FLIR thermal modes</div>
+                            </div>
+                            <span class="scene-cog-val-badge" style="color:#ffaa44; border-color:rgba(255,120,40,0.5);">SCENE 30 EXCLUSIVE</span>
+                        </div>
+                        <div style="display:flex; flex-direction:column; gap:8px; margin-top:8px;">
+                            <div style="display:grid; grid-template-columns:1.15fr 0.95fr; gap:8px;">
+                                <div style="display:flex; flex-direction:column; gap:3px;">
+                                    <label style="font-size:8px; font-weight:800; color:#cfd6e6; text-transform:uppercase;">Fireplace Style / Palette</label>
+                                    <select id="select-thermal-palette" class="hud-select" style="font-size:8.5px; padding:4px 6px;">
+                                        <option value="cosy_hearth" selected>🔥 Cosy Realistic Hearth (Natural Oak Fire &amp; Brick)</option>
+                                        <option value="ironbow_club">🌡️ FLIR Ironbow Club (Purple → Blue → Orange → Yellow)</option>
+                                        <option value="arctic_plasma">❄️ Arctic Plasma IR (Indigo → Cyan → Magenta → White)</option>
+                                        <option value="predator_acid">☢️ Predator Acid IR (Blue → Acid Green → Yellow → Red)</option>
+                                        <option value="magma_gold">🌋 Magma Gold (Violet → Crimson → Amber → Gold)</option>
+                                    </select>
+                                </div>
+                                <div style="display:flex; flex-direction:column; gap:3px;">
+                                    <div style="display:flex; justify-content:space-between; align-items:center;">
+                                        <label style="font-size:8px; font-weight:800; color:#cfd6e6; text-transform:uppercase;">Audio Flame Reactivity</label>
+                                        <span id="label-thermal-sens-val" style="font-size:8px; font-weight:800; color:#ffaa44; font-family:'JetBrains Mono',monospace;">1.05x</span>
+                                    </div>
+                                    <input type="range" id="slider-thermal-sens" min="0.5" max="1.9" step="0.05" value="1.05" style="accent-color:#ff6600; cursor:pointer; height:4px;" />
+                                </div>
+                            </div>
+                            <div style="display:flex; flex-wrap:wrap; gap:12px; padding-top:2px;">
+                                <label style="display:flex; align-items:center; gap:5px; font-size:7.5px; color:#cfd6e6; cursor:pointer;">
+                                    <input type="checkbox" id="chk-thermal-hud" style="accent-color:#00ccff;" />
+                                    <span>FLIR Viewfinder &amp; Heat Scale Bar</span>
+                                </label>
+                                <label style="display:flex; align-items:center; gap:5px; font-size:7.5px; color:#cfd6e6; cursor:pointer;">
+                                    <input type="checkbox" id="chk-thermal-isotherms" style="accent-color:#ff7700;" />
+                                    <span>Pulsing Isotherm Contour Rings</span>
+                                </label>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- SECTION 1K: 🕹️ 8-BIT WINTER ARCADE CONFIGURATION (SCENE 31) -->
+                    <div class="scene-cog-card" id="scene-cog-arcadewinter-section" style="display:none; border-color:rgba(0,229,255,0.52); background:linear-gradient(180deg, rgba(12,24,56,0.94) 0%, rgba(8,12,28,0.96) 100%);">
+                        <div class="scene-cog-card-header">
+                            <div>
+                                <div class="scene-cog-card-title" style="color:#4de8ff;">🕹️ 8-BIT WINTER ARCADE — RETRO LEVEL CONTROLS</div>
+                                <div class="scene-cog-card-desc">BPM-locked pixel-art sleigh side-scroller with bass screen-shake &amp; power-up sparkles</div>
+                            </div>
+                            <span class="scene-cog-val-badge" style="color:#4de8ff; border-color:rgba(0,229,255,0.45);">SCENE 31 EXCLUSIVE</span>
+                        </div>
+                        <div style="display:flex; flex-direction:column; gap:8px; margin-top:8px;">
+                            <div style="display:grid; grid-template-columns:1.15fr 0.95fr; gap:8px;">
+                                <div style="display:flex; flex-direction:column; gap:3px;">
+                                    <label style="font-size:8px; font-weight:800; color:#cfd6e6; text-transform:uppercase;">8-Bit Cartridge Palette</label>
+                                    <select id="select-arcade-palette" class="hud-select" style="font-size:8.5px; padding:4px 6px;">
+                                        <option value="nes_midnight" selected>🎮 NES Winter Midnight (Default)</option>
+                                        <option value="snes_aurora">🌌 16-Bit SNES Aurora Twilight</option>
+                                        <option value="gameboy_frost">🟩 Cyber Pocket Frost</option>
+                                        <option value="cga_synth">👾 Neon 80s CGA Synth</option>
+                                    </select>
+                                </div>
+                                <div style="display:flex; flex-direction:column; gap:3px;">
+                                    <div style="display:flex; justify-content:space-between; align-items:center;">
+                                        <label style="font-size:8px; font-weight:800; color:#cfd6e6; text-transform:uppercase;">Bass Screen-Shake</label>
+                                        <span id="label-arcade-shake-val" style="font-size:8px; font-weight:800; color:#4de8ff; font-family:'JetBrains Mono',monospace;">1.0x</span>
+                                    </div>
+                                    <input type="range" id="slider-arcade-shake" min="0.0" max="1.8" step="0.1" value="1.0" style="accent-color:#00e5ff; cursor:pointer; height:4px;" />
+                                </div>
+                            </div>
+                            <div style="display:flex; flex-wrap:wrap; gap:12px; padding-top:2px;">
+                                <label style="display:flex; align-items:center; gap:5px; font-size:7.5px; color:#cfd6e6; cursor:pointer;">
+                                    <input type="checkbox" id="chk-arcade-crt" checked style="accent-color:#00e5ff;" />
+                                    <span>CRT Arcade Scanlines</span>
+                                </label>
+                                <label style="display:flex; align-items:center; gap:5px; font-size:7.5px; color:#cfd6e6; cursor:pointer;">
+                                    <input type="checkbox" id="chk-arcade-hud" checked style="accent-color:#ffdd44;" />
+                                    <span>8-Bit Score &amp; BPM HUD</span>
+                                </label>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- SECTION 1L: 🦌 CYBER-REINDEER HERD CONFIGURATION (SCENE 32) -->
+                    <div class="scene-cog-card" id="scene-cog-cyberreindeer-section" style="display:none; border-color:rgba(255,0,204,0.52); background:linear-gradient(180deg, rgba(36,6,48,0.94) 0%, rgba(12,4,24,0.96) 100%);">
+                        <div class="scene-cog-card-header">
+                            <div>
+                                <div class="scene-cog-card-title" style="color:#ff5ce6;">🦌 CYBER-REINDEER WIREFRAME HERD — OUTRUN RIG</div>
+                                <div class="scene-cog-card-desc">Beat-synced low-poly neon wireframe herd with high-hat roll antler light ribbons</div>
+                            </div>
+                            <span class="scene-cog-val-badge" style="color:#00f6ff; border-color:rgba(0,246,255,0.45);">SCENE 32 EXCLUSIVE</span>
+                        </div>
+                        <div style="display:flex; flex-direction:column; gap:8px; margin-top:8px;">
+                            <div style="display:grid; grid-template-columns:1.1fr 0.85fr 0.95fr; gap:8px;">
+                                <div style="display:flex; flex-direction:column; gap:3px;">
+                                    <label style="font-size:8px; font-weight:800; color:#cfd6e6; text-transform:uppercase;">Christmas / Neon Theme</label>
+                                    <select id="select-reindeer-palette" class="hud-select" style="font-size:8.5px; padding:4px 6px;">
+                                        <option value="christmas_wonderland" selected>🎄 Christmas Wonderland (Holly Red / Emerald / Gold / Frost)</option>
+                                        <option value="festive_cyber">✨ Cyber Festive (Emerald / Crimson / Gold)</option>
+                                        <option value="arctic_laser">❄️ Arctic Winter (Ice Cyan / Frost / Cobalt)</option>
+                                        <option value="outrun_classic">🌅 Outrun Classic (Cyan / Magenta / Sunset)</option>
+                                        <option value="ultraviolet">🟣 Ultraviolet Plasma (Violet / Mint)</option>
+                                    </select>
+                                </div>
+                                <div style="display:flex; flex-direction:column; gap:3px;">
+                                    <label style="font-size:8px; font-weight:800; color:#cfd6e6; text-transform:uppercase;">Herd Pack Size</label>
+                                    <select id="select-reindeer-count" class="hud-select" style="font-size:8.5px; padding:4px 6px;">
+                                        <option value="3">3 Reindeer (Trio)</option>
+                                        <option value="5">5 Reindeer (V-Pack)</option>
+                                        <option value="7" selected>7 Reindeer (Full Herd)</option>
+                                    </select>
+                                </div>
+                                <div style="display:flex; flex-direction:column; gap:3px;">
+                                    <div style="display:flex; justify-content:space-between; align-items:center;">
+                                        <label style="font-size:8px; font-weight:800; color:#cfd6e6; text-transform:uppercase;">Hi-Hat Ribbons</label>
+                                        <span id="label-reindeer-ribbon-val" style="font-size:8px; font-weight:800; color:#00f6ff; font-family:'JetBrains Mono',monospace;">1.1x</span>
+                                    </div>
+                                    <input type="range" id="slider-reindeer-ribbon" min="0.4" max="2.0" step="0.1" value="1.1" style="accent-color:#ff00cc; cursor:pointer; height:4px;" />
+                                </div>
+                            </div>
+                            <div style="display:flex; flex-wrap:wrap; gap:12px; padding-top:2px;">
+                                <label style="display:flex; align-items:center; gap:5px; font-size:7.5px; color:#cfd6e6; cursor:pointer;">
+                                    <input type="checkbox" id="chk-reindeer-sun" checked style="accent-color:#ffd700;" />
+                                    <span>Full Winter Moon &amp; Flying Santa Sleigh Trail</span>
+                                </label>
+                                <label style="display:flex; align-items:center; gap:5px; font-size:7.5px; color:#cfd6e6; cursor:pointer;">
+                                    <input type="checkbox" id="chk-reindeer-sway" checked style="accent-color:#00f6ff;" />
+                                    <span>Cinematic Tracking Camera Sway</span>
+                                </label>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- SECTION 1M: 🎡 LONDON NYE: BIG BEN & LONDON EYE CONFIGURATION (SCENE 33) -->
+                    <div class="scene-cog-card" id="scene-cog-londonnye-section" style="display:none; border-color:rgba(244,199,98,0.55); background:linear-gradient(180deg, rgba(32,20,8,0.94) 0%, rgba(10,12,24,0.96) 100%);">
+                        <div class="scene-cog-card-header">
+                            <div>
+                                <div class="scene-cog-card-title" style="color:#ffd978;">🎡 LONDON NYE — BIG BEN &amp; LONDON EYE CONTROLS</div>
+                                <div class="scene-cog-card-desc">Animated Elizabeth Tower chimes, rotating London Eye LEDs, Thames reflections &amp; fireworks</div>
+                            </div>
+                            <span class="scene-cog-val-badge" style="color:#ffd978; border-color:rgba(244,199,98,0.5);">SCENE 33 EXCLUSIVE</span>
+                        </div>
+                        <div style="display:flex; flex-direction:column; gap:8px; margin-top:8px;">
+                            <div style="display:grid; grid-template-columns:1.15fr 0.95fr; gap:8px;">
+                                <div style="display:flex; flex-direction:column; gap:3px;">
+                                    <label style="font-size:8px; font-weight:800; color:#cfd6e6; text-transform:uppercase;">London Lighting Theme</label>
+                                    <select id="select-london-theme" class="hud-select" style="font-size:8.5px; padding:4px 6px;">
+                                        <option value="bbc_royal" selected>🇬🇧 BBC Royal NYE (Gold, Crimson &amp; Electric Blue)</option>
+                                        <option value="thames_sapphire">💎 Thames Sapphire &amp; Champagne Gold</option>
+                                        <option value="midnight_prism">🌈 Midnight Rainbow Eye Spectrum</option>
+                                    </select>
+                                </div>
+                                <div style="display:flex; flex-direction:column; gap:3px;">
+                                    <div style="display:flex; justify-content:space-between; align-items:center;">
+                                        <label style="font-size:8px; font-weight:800; color:#cfd6e6; text-transform:uppercase;">Fireworks Intensity</label>
+                                        <span id="label-london-pyro-val" style="font-size:8px; font-weight:800; color:#ffd978; font-family:'JetBrains Mono',monospace;">1.0x</span>
+                                    </div>
+                                    <input type="range" id="slider-london-pyro" min="0.3" max="1.8" step="0.1" value="1.0" style="accent-color:#ffd700; cursor:pointer; height:4px;" />
+                                </div>
+                            </div>
+                            <div style="display:flex; flex-wrap:wrap; gap:12px; padding-top:2px;">
+                                <label style="display:flex; align-items:center; gap:5px; font-size:7.5px; color:#cfd6e6; cursor:pointer;">
+                                    <input type="checkbox" id="chk-london-countdown" checked style="accent-color:#ffd700;" />
+                                    <span>Broadcast Countdown Display</span>
+                                </label>
+                                <label style="display:flex; align-items:center; gap:5px; font-size:7.5px; color:#cfd6e6; cursor:pointer;">
+                                    <input type="checkbox" id="chk-london-beatlock" checked style="accent-color:#ff3b5c;" />
+                                    <span>BPM-Locked Big Ben Clock &amp; Wheel Chases</span>
+                                </label>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- SECTION 1N: ✨ KINETIC TYPOGRAPHY & YEAR MORPH CONFIGURATION (SCENE 37) -->
+                    <div class="scene-cog-card" id="scene-cog-yearmorph-section" style="display:none; border-color:rgba(255,215,94,0.58); background:linear-gradient(180deg, rgba(34,24,8,0.95) 0%, rgba(12,10,18,0.96) 100%);">
+                        <div class="scene-cog-card-header">
+                            <div>
+                                <div class="scene-cog-card-title" style="color:#ffd978;">✨ KINETIC YEAR MORPH — TYPOGRAPHY &amp; SHARD CONTROLS</div>
+                                <div class="scene-cog-card-desc">Auto-defaults to Current Year → Next Year (rolls over automatically every Jan 1) or set custom text</div>
+                            </div>
+                            <span class="scene-cog-val-badge" style="color:#ffd978; border-color:rgba(255,215,94,0.5);">SCENE 37 EXCLUSIVE</span>
+                        </div>
+                        <div style="display:flex; flex-direction:column; gap:8px; margin-top:8px;">
+                            <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; padding:4px 7px; border-radius:4px; background:rgba(255,215,94,0.08); border:1px solid rgba(255,215,94,0.25);">
+                                <label style="display:flex; align-items:center; gap:6px; font-size:8px; font-weight:800; color:#fff4cc; cursor:pointer;">
+                                    <input type="checkbox" id="chk-yearmorph-auto" checked style="accent-color:#ffd700;" />
+                                    <span>Auto Current Year (rolls over Jan 1)</span>
+                                </label>
+                                <span id="label-yearmorph-autopreview" style="font-size:8px; font-weight:800; color:#ffd978; font-family:'JetBrains Mono',monospace;">2026 → 2027</span>
+                            </div>
+                            <div style="display:grid; grid-template-columns:0.85fr 0.85fr 1.2fr; gap:8px;">
+                                <div style="display:flex; flex-direction:column; gap:3px;">
+                                    <label style="font-size:8px; font-weight:800; color:#cfd6e6; text-transform:uppercase;">From Year</label>
+                                    <input type="text" id="input-yearmorph-from" maxlength="8" value="2026" class="hud-select" style="font-size:9px; padding:4px 6px; font-family:'JetBrains Mono',monospace; font-weight:800; text-align:center;" />
+                                </div>
+                                <div style="display:flex; flex-direction:column; gap:3px;">
+                                    <label style="font-size:8px; font-weight:800; color:#cfd6e6; text-transform:uppercase;">To Year</label>
+                                    <input type="text" id="input-yearmorph-to" maxlength="8" value="2027" class="hud-select" style="font-size:9px; padding:4px 6px; font-family:'JetBrains Mono',monospace; font-weight:800; text-align:center;" />
+                                </div>
+                                <div style="display:flex; flex-direction:column; gap:3px;">
+                                    <label style="font-size:8px; font-weight:800; color:#cfd6e6; text-transform:uppercase;">Metallic Finish</label>
+                                    <select id="select-yearmorph-finish" class="hud-select" style="font-size:8.5px; padding:4px 6px;">
+                                        <option value="broadcast_gold" selected>🏆 Broadcast Gold</option>
+                                        <option value="platinum_ice">❄️ Platinum Ice</option>
+                                        <option value="champagne_crimson">🥂 Champagne Crimson</option>
+                                    </select>
+                                </div>
+                            </div>
+                            <div style="display:grid; grid-template-columns:1fr 1fr 1fr; gap:8px;">
+                                <div style="display:flex; flex-direction:column; gap:3px;">
+                                    <label style="font-size:8px; font-weight:800; color:#cfd6e6; text-transform:uppercase;">Morph Cadence</label>
+                                    <select id="select-yearmorph-bars" class="hud-select" style="font-size:8.5px; padding:4px 6px;">
+                                        <option value="2">Every 2 Bars (Fast)</option>
+                                        <option value="4" selected>Every 4 Bars (Default)</option>
+                                        <option value="8">Every 8 Bars (Cinematic)</option>
+                                        <option value="16">Every 16 Bars (Epic)</option>
+                                    </select>
+                                </div>
+                                <div style="display:flex; flex-direction:column; gap:3px;">
+                                    <div style="display:flex; justify-content:space-between; align-items:center;">
+                                        <label style="font-size:8px; font-weight:800; color:#cfd6e6; text-transform:uppercase;">Lens Flares</label>
+                                        <span id="label-yearmorph-flare-val" style="font-size:8px; font-weight:800; color:#ffd978; font-family:'JetBrains Mono',monospace;">1.0x</span>
+                                    </div>
+                                    <input type="range" id="slider-yearmorph-flare" min="0.0" max="1.6" step="0.1" value="1.0" style="accent-color:#ffd700; cursor:pointer; height:4px;" />
+                                </div>
+                                <div style="display:flex; flex-direction:column; gap:3px;">
+                                    <div style="display:flex; justify-content:space-between; align-items:center;">
+                                        <label style="font-size:8px; font-weight:800; color:#cfd6e6; text-transform:uppercase;">Film Grain</label>
+                                        <span id="label-yearmorph-grain-val" style="font-size:8px; font-weight:800; color:#ffd978; font-family:'JetBrains Mono',monospace;">35%</span>
+                                    </div>
+                                    <input type="range" id="slider-yearmorph-grain" min="0.0" max="1.0" step="0.05" value="0.35" style="accent-color:#ffd700; cursor:pointer; height:4px;" />
                                 </div>
                             </div>
                         </div>
@@ -1567,26 +2052,473 @@ export function initSceneConfigCogController({
         if (acChkSteam) {
             acChkSteam.addEventListener('change', (e) => saveAnotherChanceParam('subwaySteam', e.target.checked));
         }
+
+        // Retro Glitch Xmas (Scene 26 / id 25) Controls
+        const xmasGreetingInput = document.getElementById('input-xmas-greeting');
+        const xmasLogoInput = document.getElementById('input-xmas-logo');
+        const xmasSubtitleInput = document.getElementById('input-xmas-subtitle');
+        const xmasChkBrackets = document.getElementById('chk-xmas-brackets');
+        const xmasSelectTheme = document.getElementById('select-xmas-theme');
+        const xmasSliderTreeDur = document.getElementById('slider-xmas-tree-dur');
+        const xmasLabelTreeDur = document.getElementById('label-xmas-tree-dur');
+        const xmasSliderLogoDur = document.getElementById('slider-xmas-logo-dur');
+        const xmasLabelLogoDur = document.getElementById('label-xmas-logo-dur');
+        const xmasSliderGlitch = document.getElementById('slider-xmas-glitch');
+        const xmasLabelGlitch = document.getElementById('label-xmas-glitch-val');
+
+        function saveRetroXmasParam(param, val) {
+            if (activeConfigSceneId !== 25) return;
+            const prof = SceneProfileManager.getProfile(25);
+            if (!prof.retroXmasGlitch) prof.retroXmasGlitch = { ...getDefaultProfileForScene(25).retroXmasGlitch };
+            prof.retroXmasGlitch[param] = val;
+            SceneProfileManager.updateParam(25, 'retroXmasGlitch', param, val);
+            if (vfx && vfx.retroXmasGlitchScene && typeof vfx.retroXmasGlitchScene.updateConfig === 'function') {
+                vfx.retroXmasGlitchScene.updateConfig(prof.retroXmasGlitch);
+            }
+            if (typeof window.broadcastSync === 'function') {
+                window.broadcastSync({ type: 'set_retro_xmas_config', config: prof.retroXmasGlitch });
+            }
+            renderSnapshotSummary(25);
+            refreshAllSceneCardBadges();
+        }
+
+        if (xmasGreetingInput) {
+            xmasGreetingInput.addEventListener('input', (e) => saveRetroXmasParam('greetingText', e.target.value));
+        }
+        if (xmasLogoInput) {
+            xmasLogoInput.addEventListener('input', (e) => saveRetroXmasParam('logoText', e.target.value));
+        }
+        if (xmasSubtitleInput) {
+            xmasSubtitleInput.addEventListener('input', (e) => saveRetroXmasParam('subtitleText', e.target.value));
+        }
+        if (xmasChkBrackets) {
+            xmasChkBrackets.addEventListener('change', (e) => saveRetroXmasParam('showBrackets', e.target.checked));
+        }
+        if (xmasSelectTheme) {
+            xmasSelectTheme.addEventListener('change', (e) => saveRetroXmasParam('theme', e.target.value));
+        }
+        if (xmasSliderTreeDur) {
+            xmasSliderTreeDur.addEventListener('input', (e) => {
+                const val = parseFloat(e.target.value);
+                if (xmasLabelTreeDur) xmasLabelTreeDur.textContent = `${val.toFixed(1)}s`;
+                saveRetroXmasParam('treeDuration', val);
+            });
+        }
+        if (xmasSliderLogoDur) {
+            xmasSliderLogoDur.addEventListener('input', (e) => {
+                const val = parseFloat(e.target.value);
+                if (xmasLabelLogoDur) xmasLabelLogoDur.textContent = `${val.toFixed(1)}s`;
+                saveRetroXmasParam('logoDuration', val);
+            });
+        }
+        if (xmasSliderGlitch) {
+            xmasSliderGlitch.addEventListener('input', (e) => {
+                const val = parseFloat(e.target.value);
+                if (xmasLabelGlitch) xmasLabelGlitch.textContent = `${val.toFixed(1)}x`;
+                saveRetroXmasParam('glitchIntensity', val);
+            });
+        }
+
+        // Spinning Xmas Bauble (Scene 27 / id 26) Controls
+        const baubleFinishSelect = document.getElementById('select-bauble-finish');
+        const baubleChkPattern = document.getElementById('chk-bauble-pattern');
+        const baubleChkSnow = document.getElementById('chk-bauble-snow');
+        const baubleChkBow = document.getElementById('chk-bauble-bow');
+
+        function saveChristmasBaubleParam(param, val) {
+            if (activeConfigSceneId !== 26) return;
+            const prof = SceneProfileManager.getProfile(26);
+            if (!prof.christmasBauble) prof.christmasBauble = { ...getDefaultProfileForScene(26).christmasBauble };
+            prof.christmasBauble[param] = val;
+            SceneProfileManager.updateParam(26, 'christmasBauble', param, val);
+            if (vfx && vfx.christmasBaubleScene && typeof vfx.christmasBaubleScene.updateConfig === 'function') {
+                vfx.christmasBaubleScene.updateConfig(prof.christmasBauble);
+            }
+            if (typeof window.broadcastSync === 'function') {
+                window.broadcastSync({ type: 'set_christmas_bauble_config', config: prof.christmasBauble });
+            }
+            renderSnapshotSummary(26);
+            refreshAllSceneCardBadges();
+        }
+
+        if (baubleFinishSelect) {
+            baubleFinishSelect.addEventListener('change', (e) => saveChristmasBaubleParam('finish', e.target.value));
+        }
+        if (baubleChkPattern) {
+            baubleChkPattern.addEventListener('change', (e) => saveChristmasBaubleParam('showPattern', e.target.checked));
+        }
+        if (baubleChkSnow) {
+            baubleChkSnow.addEventListener('change', (e) => saveChristmasBaubleParam('showSnow', e.target.checked));
+        }
+        if (baubleChkBow) {
+            baubleChkBow.addEventListener('change', (e) => saveChristmasBaubleParam('showBow', e.target.checked));
+        }
+
+        // Hanging Xmas Baubles (Scene 28 / id 27) Controls
+        const hangingPaletteSelect = document.getElementById('select-hanging-palette');
+        const hangingCountSelect = document.getElementById('select-hanging-count');
+        const hangingChkEtch = document.getElementById('chk-hanging-etch');
+        const hangingChkSnow = document.getElementById('chk-hanging-snow');
+        const hangingChkSnowFloor = document.getElementById('chk-hanging-snowfloor');
+        const hangingBtnResetSnow = document.getElementById('btn-hanging-reset-snow');
+
+        function saveHangingBaublesParam(param, val) {
+            if (activeConfigSceneId !== 27) return;
+            const prof = SceneProfileManager.getProfile(27);
+            if (!prof.hangingXmasBaubles) prof.hangingXmasBaubles = { ...getDefaultProfileForScene(27).hangingXmasBaubles };
+            prof.hangingXmasBaubles[param] = val;
+            SceneProfileManager.updateParam(27, 'hangingXmasBaubles', param, val);
+            if (vfx && vfx.hangingXmasBaublesScene && typeof vfx.hangingXmasBaublesScene.updateConfig === 'function') {
+                vfx.hangingXmasBaublesScene.updateConfig(prof.hangingXmasBaubles);
+            }
+            if (typeof window.broadcastSync === 'function') {
+                window.broadcastSync({ type: 'set_hanging_baubles_config', config: prof.hangingXmasBaubles });
+            }
+            renderSnapshotSummary(27);
+            refreshAllSceneCardBadges();
+        }
+
+        if (hangingPaletteSelect) {
+            hangingPaletteSelect.addEventListener('change', (e) => saveHangingBaublesParam('palette', e.target.value));
+        }
+        if (hangingCountSelect) {
+            hangingCountSelect.addEventListener('change', (e) => saveHangingBaublesParam('baubleCount', Number(e.target.value)));
+        }
+        if (hangingChkEtch) {
+            hangingChkEtch.addEventListener('change', (e) => saveHangingBaublesParam('showSnowflakesOnBaubles', e.target.checked));
+        }
+        if (hangingChkSnow) {
+            hangingChkSnow.addEventListener('change', (e) => saveHangingBaublesParam('showSnow', e.target.checked));
+        }
+        if (hangingChkSnowFloor) {
+            hangingChkSnowFloor.addEventListener('change', (e) => saveHangingBaublesParam('showSnowFloor', e.target.checked));
+        }
+        if (hangingBtnResetSnow) {
+            hangingBtnResetSnow.addEventListener('click', () => {
+                if (vfx && vfx.hangingXmasBaublesScene && typeof vfx.hangingXmasBaublesScene.resetSnowFloor === 'function') {
+                    vfx.hangingXmasBaublesScene.resetSnowFloor();
+                }
+                if (typeof window.broadcastSync === 'function') {
+                    window.broadcastSync({ type: 'reset_hanging_snow' });
+                }
+            });
+        }
+
+        // Section 1I: Christmas Ski Village (Scene 29 / id 28)
+        const skiMoodSelect = document.getElementById('select-skivillage-mood');
+        const skiSnowSelect = document.getElementById('select-skivillage-snow');
+        const skiChkAurora = document.getElementById('chk-skivillage-aurora');
+        const skiChkFolie = document.getElementById('chk-skivillage-folie');
+        const skiChkSkiers = document.getElementById('chk-skivillage-skiers');
+        const skiChkGlide = document.getElementById('chk-skivillage-glide');
+        const skiBtnResetSnow = document.getElementById('btn-skivillage-reset-snow');
+        const skiDanceSpeedSlider = document.getElementById('slider-skivillage-dance-speed');
+        const skiDanceSpeedLbl = document.getElementById('label-skivillage-dance-speed-val');
+        const skiDancePresets = document.querySelectorAll('.skivillage-dance-preset');
+
+        function formatSkiDanceSpeedLabel(v) {
+            const n = Number(v);
+            const tag = n <= 0.38 ? 'Chill' : (n <= 0.62 ? 'Groove' : (n <= 0.88 ? 'Club' : 'Full BPM'));
+            return `${n.toFixed(2)}x (${tag})`;
+        }
+
+        function saveSkiVillageParam(param, val) {
+            if (activeConfigSceneId !== 28) return;
+            const prof = SceneProfileManager.getProfile(28);
+            if (!prof.christmasSkiVillage) prof.christmasSkiVillage = { ...getDefaultProfileForScene(28).christmasSkiVillage };
+            prof.christmasSkiVillage[param] = val;
+            SceneProfileManager.updateParam(28, 'christmasSkiVillage', param, val);
+            if (vfx && vfx.christmasSkiVillageScene && typeof vfx.christmasSkiVillageScene.updateConfig === 'function') {
+                vfx.christmasSkiVillageScene.updateConfig(prof.christmasSkiVillage);
+            }
+            if (typeof window.broadcastSync === 'function') {
+                window.broadcastSync({ type: 'set_ski_village_config', config: prof.christmasSkiVillage });
+            }
+            renderSnapshotSummary(28);
+            refreshAllSceneCardBadges();
+        }
+
+        if (skiMoodSelect) {
+            skiMoodSelect.addEventListener('change', (e) => saveSkiVillageParam('mood', e.target.value));
+        }
+        if (skiSnowSelect) {
+            skiSnowSelect.addEventListener('change', (e) => saveSkiVillageParam('snowIntensity', parseFloat(e.target.value)));
+        }
+        if (skiChkAurora) {
+            skiChkAurora.addEventListener('change', (e) => saveSkiVillageParam('showAurora', e.target.checked));
+        }
+        if (skiChkFolie) {
+            skiChkFolie.addEventListener('change', (e) => saveSkiVillageParam('folieParty', e.target.checked));
+        }
+        if (skiChkSkiers) {
+            skiChkSkiers.addEventListener('change', (e) => saveSkiVillageParam('showSkiersAndLift', e.target.checked));
+        }
+        if (skiChkGlide) {
+            skiChkGlide.addEventListener('change', (e) => saveSkiVillageParam('cameraGlide', e.target.checked));
+        }
+        if (skiDanceSpeedSlider) {
+            skiDanceSpeedSlider.addEventListener('input', (e) => {
+                const v = Math.max(0.20, Math.min(1.50, parseFloat(e.target.value) || 0.50));
+                if (skiDanceSpeedLbl) skiDanceSpeedLbl.textContent = formatSkiDanceSpeedLabel(v);
+                saveSkiVillageParam('danceSpeed', v);
+            });
+        }
+        if (skiDancePresets && skiDancePresets.length) {
+            skiDancePresets.forEach(btn => {
+                btn.addEventListener('click', () => {
+                    const v = parseFloat(btn.getAttribute('data-val')) || 0.50;
+                    if (skiDanceSpeedSlider) skiDanceSpeedSlider.value = String(v);
+                    if (skiDanceSpeedLbl) skiDanceSpeedLbl.textContent = formatSkiDanceSpeedLabel(v);
+                    saveSkiVillageParam('danceSpeed', v);
+                });
+            });
+        }
+        if (skiBtnResetSnow) {
+            skiBtnResetSnow.addEventListener('click', () => {
+                if (vfx && vfx.christmasSkiVillageScene && typeof vfx.christmasSkiVillageScene.resetSnowAccumulation === 'function') {
+                    vfx.christmasSkiVillageScene.resetSnowAccumulation();
+                }
+                if (typeof window.broadcastSync === 'function') {
+                    window.broadcastSync({ type: 'reset_ski_village_snow' });
+                }
+            });
+        }
+
+        // Thermal Fireplace (Scene 30 / id 29) Exclusive Controls
+        const thermalPalSel = document.getElementById('select-thermal-palette');
+        const thermalSensSlider = document.getElementById('slider-thermal-sens');
+        const thermalSensLbl = document.getElementById('label-thermal-sens-val');
+        const thermalHudChk = document.getElementById('chk-thermal-hud');
+        const thermalIsoChk = document.getElementById('chk-thermal-isotherms');
+
+        function saveThermalParam(param, val) {
+            if (activeConfigSceneId !== 29) return;
+            const prof = SceneProfileManager.getProfile(29);
+            if (!prof.thermalFireplace) prof.thermalFireplace = { ...getDefaultProfileForScene(29).thermalFireplace };
+            prof.thermalFireplace[param] = val;
+            SceneProfileManager.updateParam(29, 'thermalFireplace', param, val);
+            if (vfx && vfx.thermalFireplaceScene && typeof vfx.thermalFireplaceScene.updateConfig === 'function') {
+                vfx.thermalFireplaceScene.updateConfig(prof.thermalFireplace);
+            }
+            if (typeof window.broadcastSync === 'function') {
+                window.broadcastSync({ type: 'set_thermal_fireplace_config', config: prof.thermalFireplace });
+            }
+            renderSnapshotSummary(29);
+            refreshAllSceneCardBadges();
+        }
+        if (thermalPalSel) thermalPalSel.addEventListener('change', (e) => saveThermalParam('palette', e.target.value));
+        if (thermalSensSlider) {
+            thermalSensSlider.addEventListener('input', (e) => {
+                const v = parseFloat(e.target.value) || 1.15;
+                if (thermalSensLbl) thermalSensLbl.textContent = v.toFixed(2) + 'x';
+                saveThermalParam('thermalSensitivity', v);
+            });
+        }
+        if (thermalHudChk) thermalHudChk.addEventListener('change', (e) => saveThermalParam('showThermalHud', e.target.checked));
+        if (thermalIsoChk) thermalIsoChk.addEventListener('change', (e) => saveThermalParam('showIsotherms', e.target.checked));
+
+        // 8-Bit Winter Arcade (Scene 31 / id 30) Exclusive Controls
+        const arcadePalSel = document.getElementById('select-arcade-palette');
+        const arcadeShakeSlider = document.getElementById('slider-arcade-shake');
+        const arcadeShakeLbl = document.getElementById('label-arcade-shake-val');
+        const arcadeCrtChk = document.getElementById('chk-arcade-crt');
+        const arcadeHudChk = document.getElementById('chk-arcade-hud');
+
+        function saveArcadeParam(param, val) {
+            if (activeConfigSceneId !== 30) return;
+            const prof = SceneProfileManager.getProfile(30);
+            if (!prof.arcadeWinter8bit) prof.arcadeWinter8bit = { ...getDefaultProfileForScene(30).arcadeWinter8bit };
+            prof.arcadeWinter8bit[param] = val;
+            SceneProfileManager.updateParam(30, 'arcadeWinter8bit', param, val);
+            if (vfx && vfx.arcadeWinter8BitScene && typeof vfx.arcadeWinter8BitScene.updateConfig === 'function') {
+                vfx.arcadeWinter8BitScene.updateConfig(prof.arcadeWinter8bit);
+            }
+            if (typeof window.broadcastSync === 'function') {
+                window.broadcastSync({ type: 'set_arcade_winter_config', config: prof.arcadeWinter8bit });
+            }
+            renderSnapshotSummary(30);
+            refreshAllSceneCardBadges();
+        }
+        if (arcadePalSel) arcadePalSel.addEventListener('change', (e) => saveArcadeParam('palette', e.target.value));
+        if (arcadeShakeSlider) {
+            arcadeShakeSlider.addEventListener('input', (e) => {
+                const v = parseFloat(e.target.value);
+                if (arcadeShakeLbl) arcadeShakeLbl.textContent = v.toFixed(1) + 'x';
+                saveArcadeParam('shakeIntensity', v);
+            });
+        }
+        if (arcadeCrtChk) arcadeCrtChk.addEventListener('change', (e) => saveArcadeParam('crtScanlines', e.target.checked));
+        if (arcadeHudChk) arcadeHudChk.addEventListener('change', (e) => saveArcadeParam('showArcadeHud', e.target.checked));
+
+        // Cyber-Reindeer Wireframe Herd (Scene 32 / id 31) Exclusive Controls
+        const reindeerPalSel = document.getElementById('select-reindeer-palette');
+        const reindeerCountSel = document.getElementById('select-reindeer-count');
+        const reindeerRibbonSlider = document.getElementById('slider-reindeer-ribbon');
+        const reindeerRibbonLbl = document.getElementById('label-reindeer-ribbon-val');
+        const reindeerSunChk = document.getElementById('chk-reindeer-sun');
+        const reindeerSwayChk = document.getElementById('chk-reindeer-sway');
+
+        function saveReindeerParam(param, val) {
+            if (activeConfigSceneId !== 31) return;
+            const prof = SceneProfileManager.getProfile(31);
+            if (!prof.cyberReindeerHerd) prof.cyberReindeerHerd = { ...getDefaultProfileForScene(31).cyberReindeerHerd };
+            prof.cyberReindeerHerd[param] = val;
+            SceneProfileManager.updateParam(31, 'cyberReindeerHerd', param, val);
+            if (vfx && vfx.cyberReindeerHerdScene && typeof vfx.cyberReindeerHerdScene.updateConfig === 'function') {
+                vfx.cyberReindeerHerdScene.updateConfig(prof.cyberReindeerHerd);
+            }
+            if (typeof window.broadcastSync === 'function') {
+                window.broadcastSync({ type: 'set_cyber_reindeer_config', config: prof.cyberReindeerHerd });
+            }
+            renderSnapshotSummary(31);
+            refreshAllSceneCardBadges();
+        }
+        if (reindeerPalSel) reindeerPalSel.addEventListener('change', (e) => saveReindeerParam('palette', e.target.value));
+        if (reindeerCountSel) reindeerCountSel.addEventListener('change', (e) => saveReindeerParam('herdSize', parseInt(e.target.value, 10) || 7));
+        if (reindeerRibbonSlider) {
+            reindeerRibbonSlider.addEventListener('input', (e) => {
+                const v = parseFloat(e.target.value) || 1.1;
+                if (reindeerRibbonLbl) reindeerRibbonLbl.textContent = v.toFixed(1) + 'x';
+                saveReindeerParam('ribbonSensitivity', v);
+            });
+        }
+        if (reindeerSunChk) reindeerSunChk.addEventListener('change', (e) => saveReindeerParam('showOutrunSun', e.target.checked));
+        if (reindeerSwayChk) reindeerSwayChk.addEventListener('change', (e) => saveReindeerParam('cameraSway', e.target.checked));
+
+        // London NYE: Big Ben & London Eye (Scene 33 / id 32) Exclusive Controls
+        const londonThemeSel = document.getElementById('select-london-theme');
+        const londonPyroSlider = document.getElementById('slider-london-pyro');
+        const londonPyroLbl = document.getElementById('label-london-pyro-val');
+        const londonCdChk = document.getElementById('chk-london-countdown');
+        const londonBeatChk = document.getElementById('chk-london-beatlock');
+
+        function saveLondonParam(param, val) {
+            if (activeConfigSceneId !== 32) return;
+            const prof = SceneProfileManager.getProfile(32);
+            if (!prof.nyeClockwork) prof.nyeClockwork = { ...getDefaultProfileForScene(32).nyeClockwork };
+            prof.nyeClockwork[param] = val;
+            SceneProfileManager.updateParam(32, 'nyeClockwork', param, val);
+            if (vfx && vfx.nyeClockworkScene && typeof vfx.nyeClockworkScene.updateConfig === 'function') {
+                vfx.nyeClockworkScene.updateConfig(prof.nyeClockwork);
+            }
+            if (typeof window.broadcastSync === 'function') {
+                window.broadcastSync({ type: 'set_nye_clockwork_config', config: prof.nyeClockwork });
+            }
+            renderSnapshotSummary(32);
+            refreshAllSceneCardBadges();
+        }
+        if (londonThemeSel) londonThemeSel.addEventListener('change', (e) => saveLondonParam('theme', e.target.value));
+        if (londonPyroSlider) {
+            londonPyroSlider.addEventListener('input', (e) => {
+                const v = parseFloat(e.target.value) || 1.0;
+                if (londonPyroLbl) londonPyroLbl.textContent = v.toFixed(1) + 'x';
+                saveLondonParam('fireworksIntensity', v);
+            });
+        }
+        if (londonCdChk) londonCdChk.addEventListener('change', (e) => saveLondonParam('showCountdown', e.target.checked));
+        if (londonBeatChk) londonBeatChk.addEventListener('change', (e) => saveLondonParam('beatLock', e.target.checked));
+
+        // Kinetic Typography & Year Morph (Scene 37 / id 36) Exclusive Controls
+        const ymAutoChk = document.getElementById('chk-yearmorph-auto');
+        const ymFromIn = document.getElementById('input-yearmorph-from');
+        const ymToIn = document.getElementById('input-yearmorph-to');
+        const ymFinishSel = document.getElementById('select-yearmorph-finish');
+        const ymBarsSel = document.getElementById('select-yearmorph-bars');
+        const ymFlareSlider = document.getElementById('slider-yearmorph-flare');
+        const ymFlareLbl = document.getElementById('label-yearmorph-flare-val');
+        const ymGrainSlider = document.getElementById('slider-yearmorph-grain');
+        const ymGrainLbl = document.getElementById('label-yearmorph-grain-val');
+
+        function saveYearMorphPatch(patch) {
+            if (activeConfigSceneId !== 36) return;
+            const prof = SceneProfileManager.getProfile(36);
+            if (!prof.nyeKineticYearMorph) prof.nyeKineticYearMorph = { ...getDefaultProfileForScene(36).nyeKineticYearMorph };
+            Object.assign(prof.nyeKineticYearMorph, patch);
+            Object.entries(patch).forEach(([k, v]) => SceneProfileManager.updateParam(36, 'nyeKineticYearMorph', k, v));
+            if (vfx && vfx.nyeKineticYearMorphScene && typeof vfx.nyeKineticYearMorphScene.updateConfig === 'function') {
+                vfx.nyeKineticYearMorphScene.updateConfig(prof.nyeKineticYearMorph);
+            }
+            if (typeof window.broadcastSync === 'function') {
+                window.broadcastSync({ type: 'set_nye_yearmorph_config', config: prof.nyeKineticYearMorph });
+            }
+            renderSnapshotSummary(36);
+            refreshAllSceneCardBadges();
+        }
+        if (ymAutoChk) {
+            ymAutoChk.addEventListener('change', (e) => {
+                const isAuto = e.target.checked;
+                const curYr = new Date().getFullYear();
+                const patch = { autoYear: isAuto };
+                if (isAuto) {
+                    patch.fromYear = String(curYr);
+                    patch.toYear = String(curYr + 1);
+                    if (ymFromIn) ymFromIn.value = patch.fromYear;
+                    if (ymToIn) ymToIn.value = patch.toYear;
+                }
+                if (ymFromIn) ymFromIn.disabled = isAuto;
+                if (ymToIn) ymToIn.disabled = isAuto;
+                saveYearMorphPatch(patch);
+            });
+        }
+        if (ymFromIn) {
+            ymFromIn.addEventListener('input', (e) => {
+                const val = e.target.value.trim().slice(0, 8);
+                if (val) saveYearMorphPatch({ autoYear: false, fromYear: val });
+            });
+        }
+        if (ymToIn) {
+            ymToIn.addEventListener('input', (e) => {
+                const val = e.target.value.trim().slice(0, 8);
+                if (val) saveYearMorphPatch({ autoYear: false, toYear: val });
+            });
+        }
+        if (ymFinishSel) ymFinishSel.addEventListener('change', (e) => saveYearMorphPatch({ finish: e.target.value }));
+        if (ymBarsSel) ymBarsSel.addEventListener('change', (e) => saveYearMorphPatch({ morphBars: parseInt(e.target.value, 10) || 4 }));
+        if (ymFlareSlider) {
+            ymFlareSlider.addEventListener('input', (e) => {
+                const v = parseFloat(e.target.value);
+                if (ymFlareLbl) ymFlareLbl.textContent = v.toFixed(1) + 'x';
+                saveYearMorphPatch({ lensFlareIntensity: v });
+            });
+        }
+        if (ymGrainSlider) {
+            ymGrainSlider.addEventListener('input', (e) => {
+                const v = parseFloat(e.target.value);
+                if (ymGrainLbl) ymGrainLbl.textContent = Math.round(v * 100) + '%';
+                saveYearMorphPatch({ filmGrain: v });
+            });
+        }
     }
 
     function applySpeedToScene(sceneId, speedVal) {
         const clamped = Math.max(0.1, Math.min(3.0, Number(speedVal) || 1.0));
-        if (vfx && typeof vfx.setSceneSpeed === 'function') {
-            vfx.setSceneSpeed(sceneId, clamped);
+        if (Number(sceneId) === 22 && window.videoPlaybackManager && typeof window.videoPlaybackManager.setActiveVideoSpeed === 'function') {
+            window.videoPlaybackManager.setActiveVideoSpeed(clamped);
+        } else {
+            if (vfx && typeof vfx.setSceneSpeed === 'function') {
+                vfx.setSceneSpeed(sceneId, clamped);
+            }
+            SceneProfileManager.updateParam(sceneId, 'fx', 'speed', clamped);
+            if (typeof window.broadcastSync === 'function') {
+                window.broadcastSync({ type: 'set_scene_speed', sceneIndex: Number(sceneId), speed: clamped });
+            }
         }
-        SceneProfileManager.updateParam(sceneId, 'fx', 'speed', clamped);
 
         const speedValBadge = document.getElementById('scene-cog-speed-val');
-        if (speedValBadge) {
+        if (speedValBadge && Number(sceneId) === Number(activeConfigSceneId)) {
             const desc = Math.abs(clamped - 1.0) < 0.03 ? 'Normal' : (clamped < 1.0 ? 'Slow-Mo' : 'Accelerated');
             speedValBadge.textContent = `${clamped.toFixed(2)}x (${desc})`;
         }
 
         const speedPresets = document.querySelectorAll('#scene-cog-speed-presets .scene-cog-preset-btn');
-        speedPresets.forEach(btn => {
-            const p = parseFloat(btn.getAttribute('data-speed'));
-            btn.classList.toggle('active', Math.abs(p - clamped) < 0.03);
-        });
+        if (Number(sceneId) === Number(activeConfigSceneId)) {
+            speedPresets.forEach(btn => {
+                const p = parseFloat(btn.getAttribute('data-speed'));
+                btn.classList.toggle('active', Math.abs(p - clamped) < 0.03);
+            });
+            const sSlider = document.getElementById('slider-scene-cog-speed');
+            if (sSlider) sSlider.value = String(clamped);
+        }
 
         renderSnapshotSummary(sceneId);
         refreshAllSceneCardBadges();
@@ -1688,6 +2620,9 @@ export function initSceneConfigCogController({
 
         if (vfx && typeof vfx.setSceneSpeed === 'function') {
             vfx.setSceneSpeed(sceneId, 1.0);
+        }
+        if (typeof window.broadcastSync === 'function') {
+            window.broadcastSync({ type: 'set_scene_speed', sceneIndex: Number(sceneId), speed: 1.0 });
         }
         if (Number(sceneId) === 3 && vfx && typeof vfx.setHandoverThreshold === 'function') {
             vfx.setHandoverThreshold(0.85);
@@ -1966,13 +2901,28 @@ export function initSceneConfigCogController({
             activateBtn.style.display = isLiveOnStage ? 'none' : 'inline-flex';
         }
 
-        // Toggle Speed vs Hellfire Handover vs Clock Lock sections
+        // Show Universal Scene Speed on ALL scenes (plus Hellfire Handover on Scene 04 & Clock Info on Scene 16)
         const speedSection = document.getElementById('scene-cog-speed-section');
         const hellfireSection = document.getElementById('scene-cog-hellfire-section');
         const clockSection = document.getElementById('scene-cog-clock-section');
 
+        if (speedSection) speedSection.style.display = 'block';
+        const curSpeed = (activeConfigSceneId === 22 && window.videoPlaybackManager && typeof window.videoPlaybackManager.getActiveVideoSpeed === 'function')
+            ? window.videoPlaybackManager.getActiveVideoSpeed()
+            : (profile?.fx?.speed ?? (vfx?.getSceneSpeed ? vfx.getSceneSpeed(activeConfigSceneId) : 1.0));
+        const speedSliderEl = document.getElementById('slider-scene-cog-speed');
+        const speedLabelEl = document.getElementById('scene-cog-speed-val');
+        if (speedSliderEl) speedSliderEl.value = String(curSpeed);
+        if (speedLabelEl) {
+            const desc = Math.abs(curSpeed - 1.0) < 0.03 ? 'Normal' : (curSpeed < 1.0 ? 'Slow-Mo' : 'Accelerated');
+            speedLabelEl.textContent = `${Number(curSpeed).toFixed(2)}x (${desc})`;
+        }
+        document.querySelectorAll('#scene-cog-speed-presets .scene-cog-preset-btn').forEach(btn => {
+            const p = parseFloat(btn.getAttribute('data-speed'));
+            btn.classList.toggle('active', Math.abs(p - curSpeed) < 0.03);
+        });
+
         if (activeConfigSceneId === 3) {
-            if (speedSection) speedSection.style.display = 'none';
             if (hellfireSection) hellfireSection.style.display = 'block';
             if (clockSection) clockSection.style.display = 'none';
 
@@ -1985,26 +2935,11 @@ export function initSceneConfigCogController({
                 btn.classList.toggle('active', parseInt(btn.getAttribute('data-thresh'), 10) === thresh);
             });
         } else if (activeConfigSceneId === 15) {
-            if (speedSection) speedSection.style.display = 'none';
             if (hellfireSection) hellfireSection.style.display = 'none';
             if (clockSection) clockSection.style.display = 'block';
         } else {
-            if (speedSection) speedSection.style.display = 'block';
             if (hellfireSection) hellfireSection.style.display = 'none';
             if (clockSection) clockSection.style.display = 'none';
-
-            const curSpeed = profile?.fx?.speed ?? (vfx?.getSceneSpeed ? vfx.getSceneSpeed(activeConfigSceneId) : 1.0);
-            const sSlider = document.getElementById('slider-scene-cog-speed');
-            const sLabel = document.getElementById('scene-cog-speed-val');
-            if (sSlider) sSlider.value = String(curSpeed);
-            if (sLabel) {
-                const desc = Math.abs(curSpeed - 1.0) < 0.03 ? 'Normal' : (curSpeed < 1.0 ? 'Slow-Mo' : 'Accelerated');
-                sLabel.textContent = `${Number(curSpeed).toFixed(2)}x (${desc})`;
-            }
-            document.querySelectorAll('#scene-cog-speed-presets .scene-cog-preset-btn').forEach(btn => {
-                const p = parseFloat(btn.getAttribute('data-speed'));
-                btn.classList.toggle('active', Math.abs(p - curSpeed) < 0.03);
-            });
         }
 
         // Macro Faders
@@ -2085,6 +3020,228 @@ export function initSceneConfigCogController({
             if (chkSteamEl) chkSteamEl.checked = ac.subwaySteam !== false;
         } else {
             if (anotherChanceSection) anotherChanceSection.style.display = 'none';
+        }
+
+        // Retro Glitch Xmas Section (Scene 26 / id 25)
+        const retroXmasSection = document.getElementById('scene-cog-retroxmas-section');
+        if (activeConfigSceneId === 25) {
+            if (retroXmasSection) retroXmasSection.style.display = 'block';
+            const rx = profile?.retroXmasGlitch || getDefaultProfileForScene(25).retroXmasGlitch;
+            const greetEl = document.getElementById('input-xmas-greeting');
+            const logoEl = document.getElementById('input-xmas-logo');
+            const subEl = document.getElementById('input-xmas-subtitle');
+            const themeEl = document.getElementById('select-xmas-theme');
+            const treeDurEl = document.getElementById('slider-xmas-tree-dur');
+            const treeDurLbl = document.getElementById('label-xmas-tree-dur');
+            const logoDurEl = document.getElementById('slider-xmas-logo-dur');
+            const logoDurLbl = document.getElementById('label-xmas-logo-dur');
+            const glitchEl = document.getElementById('slider-xmas-glitch');
+            const glitchLbl = document.getElementById('label-xmas-glitch-val');
+
+            if (greetEl) greetEl.value = rx.greetingText ?? 'MERRY CHRISTMAS';
+            if (logoEl) logoEl.value = rx.logoText ?? getDerivedDjName();
+            if (subEl) subEl.value = rx.subtitleText ?? 'LIVE IN THE MIX';
+            if (themeEl) themeEl.value = rx.theme || 'auto_cycle';
+            if (treeDurEl) {
+                const td = rx.treeDuration ?? 5.0;
+                treeDurEl.value = String(td);
+                if (treeDurLbl) treeDurLbl.textContent = `${Number(td).toFixed(1)}s`;
+            }
+            if (logoDurEl) {
+                const ld = rx.logoDuration ?? 5.5;
+                logoDurEl.value = String(ld);
+                if (logoDurLbl) logoDurLbl.textContent = `${Number(ld).toFixed(1)}s`;
+            }
+            if (glitchEl) {
+                const gi = rx.glitchIntensity ?? 0.85;
+                glitchEl.value = String(gi);
+                if (glitchLbl) glitchLbl.textContent = `${Number(gi).toFixed(1)}x`;
+            }
+        } else {
+            if (retroXmasSection) retroXmasSection.style.display = 'none';
+        }
+
+        // Spinning Xmas Bauble Section (Scene 27 / id 26)
+        const xmasBaubleSection = document.getElementById('scene-cog-xmasbauble-section');
+        if (activeConfigSceneId === 26) {
+            if (xmasBaubleSection) xmasBaubleSection.style.display = 'block';
+            const xb = profile?.christmasBauble || getDefaultProfileForScene(26).christmasBauble;
+            const finEl = document.getElementById('select-bauble-finish');
+            const patEl = document.getElementById('chk-bauble-pattern');
+            const snowEl = document.getElementById('chk-bauble-snow');
+            const bowEl = document.getElementById('chk-bauble-bow');
+            if (finEl) finEl.value = xb.finish || 'auto_cycle';
+            if (patEl) patEl.checked = xb.showPattern !== false;
+            if (snowEl) snowEl.checked = xb.showSnow !== false;
+            if (bowEl) bowEl.checked = xb.showBow !== false;
+        } else {
+            if (xmasBaubleSection) xmasBaubleSection.style.display = 'none';
+        }
+
+        // Hanging Xmas Baubles Section (Scene 28 / id 27)
+        const hangingBaublesSection = document.getElementById('scene-cog-hangingbaubles-section');
+        if (activeConfigSceneId === 27) {
+            if (hangingBaublesSection) hangingBaublesSection.style.display = 'block';
+            const hb = profile?.hangingXmasBaubles || getDefaultProfileForScene(27).hangingXmasBaubles;
+            const palEl = document.getElementById('select-hanging-palette');
+            const cntEl = document.getElementById('select-hanging-count');
+            const etchEl = document.getElementById('chk-hanging-etch');
+            const hSnowEl = document.getElementById('chk-hanging-snow');
+            const floorEl = document.getElementById('chk-hanging-snowfloor');
+            if (palEl) palEl.value = hb.palette || 'jewel_festive';
+            if (cntEl) cntEl.value = String(hb.baubleCount || 13);
+            if (etchEl) etchEl.checked = hb.showSnowflakesOnBaubles !== false;
+            if (hSnowEl) hSnowEl.checked = hb.showSnow !== false;
+            if (floorEl) floorEl.checked = hb.showSnowFloor !== false;
+        } else {
+            if (hangingBaublesSection) hangingBaublesSection.style.display = 'none';
+        }
+
+        // Christmas Ski Village Section (Scene 29 / id 28)
+        const skiVillageSection = document.getElementById('scene-cog-skivillage-section');
+        if (activeConfigSceneId === 28) {
+            if (skiVillageSection) skiVillageSection.style.display = 'block';
+            const sv = profile?.christmasSkiVillage || getDefaultProfileForScene(28).christmasSkiVillage;
+            const moodEl = document.getElementById('select-skivillage-mood');
+            const snowEl = document.getElementById('select-skivillage-snow');
+            const auroraEl = document.getElementById('chk-skivillage-aurora');
+            const folieEl = document.getElementById('chk-skivillage-folie');
+            const skiersEl = document.getElementById('chk-skivillage-skiers');
+            const glideEl = document.getElementById('chk-skivillage-glide');
+            const danceEl = document.getElementById('slider-skivillage-dance-speed');
+            const danceLbl = document.getElementById('label-skivillage-dance-speed-val');
+            if (moodEl) moodEl.value = sv.mood || 'apres_ski';
+            if (snowEl) snowEl.value = String(typeof sv.snowIntensity === 'number' ? sv.snowIntensity : 1.0);
+            if (auroraEl) auroraEl.checked = sv.showAurora !== false;
+            if (folieEl) folieEl.checked = sv.folieParty !== false;
+            if (skiersEl) skiersEl.checked = sv.showSkiersAndLift !== false;
+            if (glideEl) glideEl.checked = sv.cameraGlide !== false;
+            const dSpd = typeof sv.danceSpeed === 'number' ? sv.danceSpeed : 0.50;
+            if (danceEl) danceEl.value = String(dSpd);
+            if (danceLbl) danceLbl.textContent = formatSkiDanceSpeedLabel(dSpd);
+        } else {
+            if (skiVillageSection) skiVillageSection.style.display = 'none';
+        }
+
+        // Thermal Fireplace Section (Scene 30 / id 29)
+        const thermalSection = document.getElementById('scene-cog-thermalfire-section');
+        if (activeConfigSceneId === 29) {
+            if (thermalSection) thermalSection.style.display = 'block';
+            const tf = profile?.thermalFireplace || getDefaultProfileForScene(29).thermalFireplace;
+            const palEl = document.getElementById('select-thermal-palette');
+            const sensEl = document.getElementById('slider-thermal-sens');
+            const sensLbl = document.getElementById('label-thermal-sens-val');
+            const hudEl = document.getElementById('chk-thermal-hud');
+            const isoEl = document.getElementById('chk-thermal-isotherms');
+            const sensVal = typeof tf.thermalSensitivity === 'number' ? tf.thermalSensitivity : 1.05;
+            if (palEl) palEl.value = tf.palette || 'cosy_hearth';
+            if (sensEl) sensEl.value = String(sensVal);
+            if (sensLbl) sensLbl.textContent = sensVal.toFixed(2) + 'x';
+            if (hudEl) hudEl.checked = Boolean(tf.showThermalHud);
+            if (isoEl) isoEl.checked = Boolean(tf.showIsotherms);
+        } else {
+            if (thermalSection) thermalSection.style.display = 'none';
+        }
+
+        // 8-Bit Winter Arcade Section (Scene 31 / id 30)
+        const arcadeSection = document.getElementById('scene-cog-arcadewinter-section');
+        if (activeConfigSceneId === 30) {
+            if (arcadeSection) arcadeSection.style.display = 'block';
+            const aw = profile?.arcadeWinter8bit || getDefaultProfileForScene(30).arcadeWinter8bit;
+            const palEl = document.getElementById('select-arcade-palette');
+            const shakeEl = document.getElementById('slider-arcade-shake');
+            const shakeLbl = document.getElementById('label-arcade-shake-val');
+            const crtEl = document.getElementById('chk-arcade-crt');
+            const hudEl = document.getElementById('chk-arcade-hud');
+            const shakeVal = typeof aw.shakeIntensity === 'number' ? aw.shakeIntensity : 1.0;
+            if (palEl) palEl.value = aw.palette || 'nes_midnight';
+            if (shakeEl) shakeEl.value = String(shakeVal);
+            if (shakeLbl) shakeLbl.textContent = shakeVal.toFixed(1) + 'x';
+            if (crtEl) crtEl.checked = aw.crtScanlines !== false;
+            if (hudEl) hudEl.checked = aw.showArcadeHud !== false;
+        } else {
+            if (arcadeSection) arcadeSection.style.display = 'none';
+        }
+
+        // Cyber-Reindeer Herd Section (Scene 32 / id 31)
+        const reindeerSection = document.getElementById('scene-cog-cyberreindeer-section');
+        if (activeConfigSceneId === 31) {
+            if (reindeerSection) reindeerSection.style.display = 'block';
+            const cr = profile?.cyberReindeerHerd || getDefaultProfileForScene(31).cyberReindeerHerd;
+            const palEl = document.getElementById('select-reindeer-palette');
+            const countEl = document.getElementById('select-reindeer-count');
+            const ribEl = document.getElementById('slider-reindeer-ribbon');
+            const ribLbl = document.getElementById('label-reindeer-ribbon-val');
+            const sunEl = document.getElementById('chk-reindeer-sun');
+            const swayEl = document.getElementById('chk-reindeer-sway');
+            const ribVal = typeof cr.ribbonSensitivity === 'number' ? cr.ribbonSensitivity : 1.1;
+            if (palEl) palEl.value = cr.palette || 'christmas_wonderland';
+            if (countEl) countEl.value = String(cr.herdSize || 7);
+            if (ribEl) ribEl.value = String(ribVal);
+            if (ribLbl) ribLbl.textContent = ribVal.toFixed(1) + 'x';
+            if (sunEl) sunEl.checked = cr.showOutrunSun !== false;
+            if (swayEl) swayEl.checked = cr.cameraSway !== false;
+        } else {
+            if (reindeerSection) reindeerSection.style.display = 'none';
+        }
+
+        // London NYE: Big Ben & London Eye Section (Scene 33 / id 32)
+        const londonSection = document.getElementById('scene-cog-londonnye-section');
+        if (activeConfigSceneId === 32) {
+            if (londonSection) londonSection.style.display = 'block';
+            const ln = profile?.nyeClockwork || getDefaultProfileForScene(32).nyeClockwork;
+            const themeEl = document.getElementById('select-london-theme');
+            const pyroEl = document.getElementById('slider-london-pyro');
+            const pyroLbl = document.getElementById('label-london-pyro-val');
+            const cdEl = document.getElementById('chk-london-countdown');
+            const beatEl = document.getElementById('chk-london-beatlock');
+            const pyroVal = typeof ln.fireworksIntensity === 'number' ? ln.fireworksIntensity : 1.0;
+            if (themeEl) themeEl.value = ln.theme || 'bbc_royal';
+            if (pyroEl) pyroEl.value = String(pyroVal);
+            if (pyroLbl) pyroLbl.textContent = pyroVal.toFixed(1) + 'x';
+            if (cdEl) cdEl.checked = ln.showCountdown !== false;
+            if (beatEl) beatEl.checked = ln.beatLock !== false;
+        } else {
+            if (londonSection) londonSection.style.display = 'none';
+        }
+
+        // Kinetic Typography & Year Morph Section (Scene 37 / id 36)
+        const ymSection = document.getElementById('scene-cog-yearmorph-section');
+        if (activeConfigSceneId === 36) {
+            if (ymSection) ymSection.style.display = 'block';
+            const ym = profile?.nyeKineticYearMorph || getDefaultProfileForScene(36).nyeKineticYearMorph;
+            const curYr = new Date().getFullYear();
+            const isAuto = ym.autoYear !== false;
+            const autoEl = document.getElementById('chk-yearmorph-auto');
+            const prevLbl = document.getElementById('label-yearmorph-autopreview');
+            const fromEl = document.getElementById('input-yearmorph-from');
+            const toEl = document.getElementById('input-yearmorph-to');
+            const finEl = document.getElementById('select-yearmorph-finish');
+            const barsEl = document.getElementById('select-yearmorph-bars');
+            const flareEl = document.getElementById('slider-yearmorph-flare');
+            const flareLbl = document.getElementById('label-yearmorph-flare-val');
+            const grainEl = document.getElementById('slider-yearmorph-grain');
+            const grainLbl = document.getElementById('label-yearmorph-grain-val');
+            if (autoEl) autoEl.checked = isAuto;
+            if (prevLbl) prevLbl.textContent = `${curYr} → ${curYr + 1}`;
+            if (fromEl) {
+                fromEl.value = isAuto ? String(curYr) : (ym.fromYear || String(curYr));
+                fromEl.disabled = isAuto;
+            }
+            if (toEl) {
+                toEl.value = isAuto ? String(curYr + 1) : (ym.toYear || String(curYr + 1));
+                toEl.disabled = isAuto;
+            }
+            if (finEl) finEl.value = ym.finish || 'broadcast_gold';
+            if (barsEl) barsEl.value = String(ym.morphBars || 4);
+            const flVal = typeof ym.lensFlareIntensity === 'number' ? ym.lensFlareIntensity : 1.0;
+            const grVal = typeof ym.filmGrain === 'number' ? ym.filmGrain : 0.35;
+            if (flareEl) flareEl.value = String(flVal);
+            if (flareLbl) flareLbl.textContent = flVal.toFixed(1) + 'x';
+            if (grainEl) grainEl.value = String(grVal);
+            if (grainLbl) grainLbl.textContent = Math.round(grVal * 100) + '%';
+        } else {
+            if (ymSection) ymSection.style.display = 'none';
         }
 
         // Quick Logo & Branding Section (Per-Scene)
@@ -2186,11 +3343,28 @@ export function initSceneConfigCogController({
         }
     });
 
-    // Initialize saved speeds for all 25 scenes from SceneProfileManager on startup
-    for (let i = 0; i < 25; i++) {
+    // Wire Perform Console inline Live Speed Strip (controls & persists active graphic scene OR active video clip)
+    const quickSpeedSliderEl = document.getElementById('slider-active-scene-speed');
+    if (quickSpeedSliderEl) {
+        quickSpeedSliderEl.addEventListener('input', (e) => {
+            const activeFx = (vfx && typeof vfx.getCurrentFX === 'function') ? vfx.getCurrentFX() : 0;
+            const val = parseFloat(e.target.value);
+            if (!isNaN(val)) applySpeedToScene(activeFx, val);
+        });
+    }
+    document.querySelectorAll('#active-scene-speed-presets .active-speed-preset-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+            const activeFx = (vfx && typeof vfx.getCurrentFX === 'function') ? vfx.getCurrentFX() : 0;
+            const val = parseFloat(btn.getAttribute('data-quick-speed'));
+            if (!isNaN(val)) applySpeedToScene(activeFx, val);
+        });
+    });
+
+    // Initialize saved speeds for ALL scenes from SceneProfileManager on startup
+    for (let i = 0; i < SCENE_METADATA.length; i++) {
         const p = SceneProfileManager.getProfile(i);
         if (p && p.fx) {
-            if (!isDeckReactiveLockedScene(i) && p.fx.speed !== undefined && vfx && typeof vfx.setSceneSpeed === 'function') {
+            if (p.fx.speed !== undefined && vfx && typeof vfx.setSceneSpeed === 'function') {
                 vfx.setSceneSpeed(i, p.fx.speed);
             }
             if (i === 3 && p.fx.handoverThreshold !== undefined && vfx && typeof vfx.setHandoverThreshold === 'function') {

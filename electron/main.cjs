@@ -2,7 +2,7 @@ const { app, BrowserWindow, Menu, shell, screen, ipcMain, dialog, clipboard } = 
 const path = require('path');
 const os = require('os');
 const http = require('http');
-const { spawn } = require('child_process');
+const { spawn, execSync } = require('child_process');
 const fs = require('fs');
 const { LAUNCH_MODES, loadConfig, getModeById, getPlatformTrayName, LauncherManager } = require('./launcher-manager.cjs');
 
@@ -155,6 +155,23 @@ function stopHardwareBridge() {
         try { bridgeProcess.kill('SIGTERM'); } catch (e) {}
         bridgeProcess = null;
     }
+    // Also stop any externally started Hardware Bridge on :8080 (e.g. launched via terminal or IDE)
+    try {
+        if (process.platform === 'win32') {
+            execSync(
+                'powershell -NoProfile -Command "try { Invoke-RestMethod -Method Post -Uri http://127.0.0.1:8080/api/bridge/shutdown -TimeoutSec 1 | Out-Null } catch {}"',
+                { stdio: 'ignore', timeout: 1500 }
+            );
+        } else {
+            execSync(
+                'curl -sS -m 0.4 -X POST http://127.0.0.1:8080/api/bridge/shutdown >/dev/null 2>&1 || true; ' +
+                'PIDS=$(lsof -ti tcp:8080 -sTCP:LISTEN 2>/dev/null || true); ' +
+                'if [ -n "$PIDS" ]; then kill -15 $PIDS 2>/dev/null || true; fi; ' +
+                'pkill -TERM -f "server/[s]tagelinq-bridge.js" 2>/dev/null || true',
+                { stdio: 'ignore', timeout: 1500 }
+            );
+        }
+    } catch (e) {}
 }
 
 // Create Main Application Window (with optional mode query string & transparency)

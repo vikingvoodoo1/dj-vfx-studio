@@ -2,6 +2,10 @@ $ErrorActionPreference = "Stop"
 
 $RootDir = Split-Path -Parent $PSScriptRoot
 $CsFile = Join-Path $RootDir "win-launcher\LauncherApp.cs"
+$IconFile = Join-Path $RootDir "win-launcher\AppIcon.ico"
+if (-not (Test-Path $IconFile)) {
+    $IconFile = Join-Path $RootDir "assets\AppIcon.ico"
+}
 $OutExe = Join-Path $RootDir "DJ VFX Launcher.exe"
 
 Write-Host "⚡ Building Windows Native App: $OutExe..." -ForegroundColor Cyan
@@ -29,11 +33,21 @@ if (-not $CscPath) {
     throw "Could not find csc.exe (.NET Framework compiler)."
 }
 
-& $CscPath /target:winexe /optimize+ /out:$OutExe `
-    /r:System.dll `
-    /r:System.Drawing.dll `
-    /r:System.Windows.Forms.dll `
-    $CsFile
+$CscArgs = @(
+    "/target:winexe",
+    "/optimize+",
+    "/out:$OutExe",
+    "/r:System.dll",
+    "/r:System.Drawing.dll",
+    "/r:System.Windows.Forms.dll"
+)
+if (Test-Path $IconFile) {
+    Write-Host "🎨 Embedding Studio Windows AppIcon.ico ($IconFile)..." -ForegroundColor Magenta
+    $CscArgs += "/win32icon:$IconFile"
+}
+$CscArgs += $CsFile
+
+& $CscPath @CscArgs
 
 if ($LASTEXITCODE -ne 0) {
     throw "csc.exe failed with exit code $LASTEXITCODE"

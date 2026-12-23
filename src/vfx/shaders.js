@@ -60,15 +60,19 @@ export const NightclubPostFX = {
 };
 
 // High-Contrast Luma-Keyed Logo Shader for Razor-Sharp Visibility
+// Features:
+//   - Clean H.264/MP4 compression noise-floor crush (eliminates blocky dark macroblock halos!)
+//   - Built-in tight 8-tap glyph-contour drop shadow (replaces giant banded oval shield!)
 export const HighClarityLogoShader = {
     uniforms: {
         map: { value: null },
         uOpacity: { value: 1.0 },
         uContrast: { value: 1.35 },
         uBrightness: { value: 1.05 },
-        uLumaCutoff: { value: 0.08 },
-        uLumaSmooth: { value: 0.06 },
-        uBlendMode: { value: 0 }
+        uLumaCutoff: { value: 0.11 },
+        uLumaSmooth: { value: 0.10 },
+        uBlendMode: { value: 0 },
+        uShadowStrength: { value: 0.72 }
     },
     vertexShader: `
         varying vec2 vUv;
@@ -85,30 +89,63 @@ export const HighClarityLogoShader = {
         uniform float uLumaCutoff;
         uniform float uLumaSmooth;
         uniform int uBlendMode;
+        uniform float uShadowStrength;
         varying vec2 vUv;
+
+        float sampleLogoAlpha(vec2 uv) {
+            if (uv.x < 0.002 || uv.x > 0.998 || uv.y < 0.002 || uv.y > 0.998) return 0.0;
+            vec4 t = texture2D(map, uv);
+            if (uBlendMode == 0) {
+                float luma = dot(t.rgb, vec3(0.299, 0.587, 0.114));
+                float maxCh = max(t.r, max(t.g, t.b));
+                float energy = max(luma, maxCh * 0.62);
+                return t.a * smoothstep(uLumaCutoff, uLumaCutoff + uLumaSmooth, energy);
+            }
+            return t.a;
+        }
 
         void main() {
             vec4 texColor = texture2D(map, vUv);
 
-            vec3 col = texColor.rgb;
-            col = (col - 0.5) * uContrast + 0.5 + (uBrightness - 1.0);
-            col = clamp(col, 0.0, 1.3);
-
-            float luma = dot(texColor.rgb, vec3(0.299, 0.587, 0.114));
-            float alpha = texColor.a;
-
+            // Crush dark H.264 compression noise floor in Luma-Key mode so faint macroblocks vanish cleanly
+            vec3 rawRgb = texColor.rgb;
             if (uBlendMode == 0) {
-                float key = smoothstep(uLumaCutoff, uLumaCutoff + uLumaSmooth, luma);
-                alpha = alpha * key * uOpacity;
-            } else if (uBlendMode == 1) {
-                alpha = alpha * uOpacity;
-            } else {
-                alpha = alpha * uOpacity;
+                float floorVal = uLumaCutoff * 0.45;
+                rawRgb = max(vec3(0.0), (rawRgb - floorVal) / max(0.001, 1.0 - floorVal));
             }
 
-            if (alpha < 0.005) discard;
+            vec3 col = (rawRgb - 0.5) * uContrast + 0.5 + (uBrightness - 1.0);
+            col = clamp(col, 0.0, 1.3);
 
-            gl_FragColor = vec4(col, alpha);
+            float fgAlpha = sampleLogoAlpha(vUv);
+
+            // Tight, clean glyph-contour drop shadow (zero giant oval halo or 8-bit gradient banding!)
+            float shadowAlpha = 0.0;
+            if (uShadowStrength > 0.01 && fgAlpha < 0.99) {
+                float r1 = 0.0075;
+                float r2 = 0.0145;
+                float sSum = 0.0;
+                // 8-tap soft radial contour kernel slightly shifted downward (+0.0025) for natural drop shadow
+                vec2 baseUv = vUv + vec2(0.0, 0.0025);
+                sSum += sampleLogoAlpha(baseUv + vec2( r1,  0.0));
+                sSum += sampleLogoAlpha(baseUv + vec2(-r1,  0.0));
+                sSum += sampleLogoAlpha(baseUv + vec2( 0.0,  r1));
+                sSum += sampleLogoAlpha(baseUv + vec2( 0.0, -r1));
+                sSum += sampleLogoAlpha(baseUv + vec2( r2 * 0.707,  r2 * 0.707)) * 0.65;
+                sSum += sampleLogoAlpha(baseUv + vec2(-r2 * 0.707,  r2 * 0.707)) * 0.65;
+                sSum += sampleLogoAlpha(baseUv + vec2( r2 * 0.707, -r2 * 0.707)) * 0.65;
+                sSum += sampleLogoAlpha(baseUv + vec2(-r2 * 0.707, -r2 * 0.707)) * 0.65;
+                shadowAlpha = clamp((sSum / 4.2) * uShadowStrength, 0.0, 0.78);
+            }
+
+            float outAlpha = clamp(fgAlpha + shadowAlpha * (1.0 - fgAlpha), 0.0, 1.0);
+            float finalAlpha = outAlpha * uOpacity;
+            if (finalAlpha < 0.006) discard;
+
+            vec3 shadowCol = vec3(0.01, 0.012, 0.025);
+            vec3 outRgb = (col * fgAlpha + shadowCol * shadowAlpha * (1.0 - fgAlpha)) / max(outAlpha, 0.0001);
+
+            gl_FragColor = vec4(outRgb, finalAlpha);
         }
     `
 };
@@ -2389,7 +2426,8 @@ export const DJDeckWaveformShader = {
         uDeck2SmokePhase: { value: 1.0 },
         uTotalBeats: { value: 776.1085 },
         uDeck1TotalBeats: { value: 776.1085 },
-        uDeck2TotalBeats: { value: 756.0 }
+        uDeck2TotalBeats: { value: 756.0 },
+        uTheme: { value: 0.0 }
     },
     vertexShader: `
         varying vec2 vUv;
@@ -2427,6 +2465,7 @@ export const DJDeckWaveformShader = {
         uniform float uTotalBeats;
         uniform float uDeck1TotalBeats;
         uniform float uDeck2TotalBeats;
+        uniform float uTheme;
 
         // Fast procedural hash for spark micro-particles
         float fireHash(vec2 p) {
@@ -2435,20 +2474,22 @@ export const DJDeckWaveformShader = {
             return fract((p3.x + p3.y) * p3.z);
         }
 
-        // Multi-octave fluid convective fire turbulence
+        // Fast 2-octave convective turbulence (4x faster GPU ALU, zero blocky stretch!)
         float fireTurbulenceFbm(vec2 p) {
-            float f = 0.0;
-            f += 0.500 * (sin(p.x * 2.8 + sin(p.y * 3.4)) * 0.5 + 0.5);
+            float f = 0.65 * (sin(p.x * 2.4 + sin(p.y * 3.1)) * 0.5 + 0.5);
             p = p * 2.05 + vec2(1.3, 3.7);
-            f += 0.250 * (sin(p.x * 3.6 - sin(p.y * 2.8)) * 0.5 + 0.5);
-            p = p * 2.12 - vec2(2.1, 1.4);
-            f += 0.125 * (sin(p.x * 5.4 + cos(p.y * 4.1)) * 0.5 + 0.5);
-            p = p * 2.0;
-            f += 0.0625 * (cos(p.x * 8.2 + p.y * 6.5) * 0.5 + 0.5);
-            return f / 0.9375;
+            f += 0.35 * (sin(p.x * 3.2 - cos(p.y * 2.7)) * 0.5 + 0.5);
+            return f;
         }
 
-        // Procedural Roaring Audio-Reactive Fire Waveform Shader with Multi-Tier Cinders & Smoke Phase-Out Dissolution
+        // Fast algebraic decay replacing expensive exp(-x) per pixel
+        float fastDecay(float x) {
+            float a = max(0.0, x);
+            return 1.0 / (1.0 + a + 0.48 * a * a);
+        }
+
+        // Procedural Audio-Reactive Waveform Shader (Shared across Hellfire & Christmas Wave via uTheme)
+        // Uses beatPos (always 0..32 across viewport) instead of texU so long tracks NEVER stretch horizontally!
         vec4 renderFireWaveform(
             float texU, 
             float absDeckY, 
@@ -2465,152 +2506,102 @@ export const DJDeckWaveformShader = {
             float smokePhase
         ) {
             if (weight <= 0.002 || smokePhase >= 0.998) return vec4(0.0);
+            if (texU < 0.0 || texU > 1.0) return vec4(0.0);
 
-            if (texU < 0.0 || texU > 1.0) {
-                return vec4(0.0);
-            }
-            vec4 audioSlice = texture2D(uAudioHistory, vec2(texU, vRow));
+            // Multi-tap smooth spectral sample so 512-slice overview waveforms look silky & musical across 32 beats
+            float tapOff = 0.0009;
+            vec4 audioSlice = texture2D(uAudioHistory, vec2(texU, vRow)) * 0.60
+                            + texture2D(uAudioHistory, vec2(clamp(texU - tapOff, 0.0, 1.0), vRow)) * 0.20
+                            + texture2D(uAudioHistory, vec2(clamp(texU + tapOff, 0.0, 1.0), vRow)) * 0.20;
             float rawBass = audioSlice.r;
             float rawMid  = audioSlice.g;
             float rawHigh = audioSlice.b;
             float rawHit  = audioSlice.a;
 
+            // Smooth rounded beat envelope (eliminates ugly vertical sawtooth guillotine cuts!)
             float beatPos = texU * totalBeats;
             float intraBeat = fract(beatPos);
-            float beatEnv = exp(-intraBeat * 3.2) * 0.58 + 0.42;
-            float transSpike = exp(-intraBeat * 12.0);
+            float kickAttack = smoothstep(0.0, 0.06, intraBeat) * fastDecay(intraBeat * 2.6);
+            // Organic musical sub-beat ripple driven by actual mid/high energy of the track
+            float subWave = 0.5 + 0.5 * sin(beatPos * 6.28318 * 2.0 + rawMid * 5.0);
+            float highRipple = 0.5 + 0.5 * cos(beatPos * 6.28318 * 4.0 + rawHigh * 6.0);
+            float beatEnv = 0.64 + 0.36 * kickAttack;
 
-            // 1. Dynamic Convective Fire Updraft & Flame Licking Turbulence
-            // Flames lick upwards and outwards from the center baseline
-            float fireSpeed = 4.2;
-            vec2 fireUV = vec2(texU * 85.0, absDeckY * 9.0 - time * fireSpeed);
-            // Lateral licking flutter modulated by audio
-            fireUV.x += sin(absDeckY * 16.0 - time * 5.8) * (0.35 + transImp * 0.35);
+            // 1. Scale-invariant convective updraft turbulence (always crisp regardless of track length!)
+            vec2 fireUV = vec2(beatPos * 2.4, absDeckY * 6.5 - time * 3.2);
+            fireUV.x += sin(absDeckY * 10.0 - time * 4.2) * (0.18 + transImp * 0.18);
             float turb = fireTurbulenceFbm(fireUV);
 
-            // Secondary high-speed flame tongue turbulence
-            vec2 tongueUV = vec2(texU * 180.0 + sin(time * 7.5) * 2.5, absDeckY * 15.0 - time * 7.2);
-            float tongueTurb = fireTurbulenceFbm(tongueUV);
+            // 2. Authentic musical 3-band waveform height envelope
+            float energyCore = rawBass * 0.62 + rawMid * 0.26 + rawHigh * 0.12;
+            float musicalShape = energyCore * (0.76 + 0.24 * subWave) + rawHigh * highRipple * 0.14;
+            float bassSurge = (musicalShape * 0.92 + rawHit * 0.12 + bassImp * 0.22) * beatEnv;
+            float highCrackle = (rawHigh * 0.55 + transImp * 0.20) * (0.45 + 0.55 * highRipple);
 
-            // 2. Audio-reactive flame envelope with explosive flare attacks
-            float bassSurge = (rawBass * 0.94 + rawHit * 0.14 + bassImp * 0.28) * beatEnv;
-            float midSurge  = (rawMid  * 0.74 + rawHit * 0.08) * (beatEnv * 0.85 + 0.15);
-            float highCrackle = (rawHigh * 0.54 + rawHit * 0.12 + transImp * 0.22) * (transSpike * 0.75 + 0.25);
+            float hLow = clamp(bassSurge + 0.04, 0.03, 0.92);
+            float flameTongues = turb * (0.18 + bassSurge * 0.30 + kickAttack * 0.16);
+            float hFlame = clamp(hLow * (0.86 + flameTongues * 0.55), 0.04, 0.96);
 
-            float hLow  = clamp(bassSurge + 0.04, 0.03, 0.98);
-            float hMid  = clamp(midSurge + 0.02, 0.02, 0.82);
-            float hHigh = clamp(highCrackle + 0.015, 0.01, 0.55);
-
-            // Licking flame tongues extending past base envelope
-            float flameTongues = (turb * 0.65 + tongueTurb * 0.35) * (0.32 + bassSurge * 0.50 + transSpike * 0.25);
-            float hFlame = clamp(hLow * (0.80 + flameTongues * 0.75), 0.03, 1.05);
-
-            // 3. Smoke & Heat Haze Aura beyond flame envelope
-            if (absDeckY > hFlame + 0.04) {
-                float halo = exp(-(absDeckY - hFlame) * 38.0) * (0.18 + bassSurge * 0.20) * weight * (1.0 - smokePhase);
-                vec3 smokeAura = mix(cFlameTip, vec3(0.20, 0.04, 0.01), clamp((absDeckY - hFlame) * 9.0, 0.0, 1.0));
-                return vec4(smokeAura * halo, halo * 0.85);
+            // 3. Razor-sharp outer edge (eliminates cloudy/foggy outer mist halo around wave peaks!)
+            if (absDeckY > hFlame + 0.035) {
+                return vec4(0.0);
+            }
+            if (absDeckY > hFlame) {
+                float edgeRim = 1.0 - smoothstep(hFlame, hFlame + 0.035, absDeckY);
+                return vec4(cFlameTip * edgeRim * 0.45 * weight * (1.0 - smokePhase), edgeRim * 0.45 * weight * (1.0 - smokePhase));
             }
 
             float lobeU = clamp(absDeckY / max(0.01, hFlame), 0.0, 1.0);
 
-            // 4. Blackbody Fire Thermal Spectrum
-            // White-hot plasma core (3400K) -> Molten solar gold -> Blazing fiery amber -> Roaring vermilion fire -> Smoldering flame tips
+            // 4. High-contrast saturated color spectrum (crisp Hellfire Amber/Crimson <-> Christmas Ruby/Emerald — NO milky white wash!)
+            vec3 innerSpineCol = mix(vec3(1.0, 0.90, 0.62), mix(cCore, vec3(1.0, 0.96, 0.90), 0.18), uTheme);
             vec3 fireCol;
-            if (lobeU < 0.16) {
-                float f = lobeU / 0.16;
-                fireCol = mix(vec3(1.0, 1.0, 0.98), cCore, f);
-            } else if (lobeU < 0.48) {
-                float f = (lobeU - 0.16) / 0.32;
-                fireCol = mix(cCore, cMid, f);
-            } else if (lobeU < 0.78) {
-                float f = (lobeU - 0.48) / 0.30;
-                fireCol = mix(cMid, cBass, f);
+            float coreStop = 0.07;
+            if (lobeU < coreStop) {
+                fireCol = mix(innerSpineCol, cCore, lobeU / coreStop);
+            } else if (lobeU < 0.36) {
+                fireCol = mix(cCore, cMid, (lobeU - coreStop) / (0.36 - coreStop));
+            } else if (lobeU < 0.74) {
+                fireCol = mix(cMid, cBass, (lobeU - 0.36) / 0.38);
             } else {
-                float f = (lobeU - 0.78) / 0.22;
-                fireCol = mix(cBass, cFlameTip, f);
+                fireCol = mix(cBass, cFlameTip, (lobeU - 0.74) / 0.26);
             }
 
-            // 5. Fire convection streaks & leaping flame tongues modulation
-            float flameStrand = smoothstep(0.22, 0.92, turb * 0.72 + tongueTurb * 0.48);
-            fireCol *= (0.68 + flameStrand * 0.82);
+            // 5. Crisp texture modulation (rich luminous wave body without wash-out)
+            float flameStrand = smoothstep(0.22, 0.88, turb);
+            fireCol *= (0.78 + flameStrand * 0.36);
 
-            // 6. Realistic Multi-Tier Chunky Flying Cinders & Ember Sparks
-            // Tier 1: Large Chunky Tumbling Cinders (Random sizes, tumbling oblong shapes, molten cores)
+            // 6. Scale-invariant crisp micro-sparkles / fire embers (driven by beatPos so ZERO horizontal stretching!)
             float totalCinderSpill = 0.0;
-            vec2 cinderGrid1 = vec2(texU * 48.0, absDeckY * 14.0 - time * 3.6);
-            vec2 cinderCell1 = floor(cinderGrid1);
-            float cinderHash1 = fireHash(cinderCell1);
-            if (cinderHash1 > 0.80) {
-                vec2 cinderFrac = fract(cinderGrid1) - 0.5;
-                float cinderAngle = time * (2.8 + cinderHash1 * 4.5) + cinderHash1 * 6.28;
-                float cosA = cos(cinderAngle);
-                float sinA = sin(cinderAngle);
-                vec2 rotFrac = vec2(cinderFrac.x * cosA - cinderFrac.y * sinA, cinderFrac.x * sinA + cinderFrac.y * cosA);
-                // Irregular tumbling cinder shape with jagged angular facet
-                float cinderDist = length(rotFrac * vec2(1.0, 1.45)) + sin(cinderAngle * 3.0 + rotFrac.x * 8.0) * 0.04;
-                // Randomized size: chunky coals up to 3.8x
-                float sizeBoost = (cinderHash1 > 0.94) ? 1.65 : 1.0;
-                float cinderRadius = (0.22 + (cinderHash1 - 0.80) * 2.6) * sizeBoost;
-                if (cinderDist < cinderRadius) {
-                    float edge = cinderDist / cinderRadius;
-                    vec3 cinderCol = mix(vec3(1.0, 0.98, 0.88), vec3(1.0, 0.42, 0.04), edge * 0.70);
-                    // Crusty charred coal edge
-                    if (edge > 0.68) {
-                        cinderCol = mix(cinderCol, vec3(0.18, 0.05, 0.02), (edge - 0.68) / 0.32);
-                    }
-                    float cinderGlow = smoothstep(cinderRadius, cinderRadius * 0.15, cinderDist) * (1.2 + bassImp * 1.5);
-                    fireCol += cinderCol * cinderGlow;
-                    totalCinderSpill = max(totalCinderSpill, cinderGlow * 0.85);
-                }
-            }
-
-            // Tier 2: Medium Rising Glowing Flecks
-            vec2 cinderGrid2 = vec2(texU * 110.0 + sin(time * 3.5) * 2.2, absDeckY * 26.0 - time * 5.8);
-            float cinderHash2 = fireHash(floor(cinderGrid2));
-            if (cinderHash2 > 0.88) {
-                vec2 fFrac = fract(cinderGrid2) - 0.5;
-                float fDist = length(fFrac);
-                float fRadius = 0.16 + (cinderHash2 - 0.88) * 2.2;
-                float fGlow = smoothstep(fRadius, fRadius * 0.20, fDist) * (1.0 + highCrackle * 1.6);
-                fireCol += vec3(1.0, 0.76, 0.22) * fGlow;
-                totalCinderSpill = max(totalCinderSpill, fGlow * 0.70);
-            }
-
-            // Tier 3: Transient Audio-Reactive Micro-Sparks
-            vec2 sparkGrid = vec2(texU * 220.0, absDeckY * 42.0 - time * 8.6);
+            vec2 sparkGrid = vec2(beatPos * 4.5, absDeckY * 18.0 - time * 4.8);
             float sparkCell = fireHash(floor(sparkGrid));
-            if (sparkCell > 0.90) {
+            if (sparkCell > 0.89) {
                 vec2 sparkFrac = fract(sparkGrid) - 0.5;
                 float sparkDist = length(sparkFrac);
-                float sparkIntensity = smoothstep(0.42, 0.05, sparkDist) * (1.3 + transImp * 2.4 + highCrackle * 1.8);
-                fireCol += vec3(1.0, 0.98, 0.78) * sparkIntensity;
-                totalCinderSpill = max(totalCinderSpill, sparkIntensity * 0.60);
+                float sparkInt = smoothstep(0.28, 0.04, sparkDist) * (0.65 + transImp * 0.9 + highCrackle * 0.8);
+                vec3 sparkCol = mix(vec3(1.0, 0.86, 0.42), vec3(0.90, 0.97, 1.0), uTheme);
+                fireCol += sparkCol * sparkInt;
+                totalCinderSpill = sparkInt * 0.35;
             }
 
-            // 7. White-Hot Fire Spine at zero baseline
-            float spine = exp(-absDeckY * 90.0);
-            fireCol += vec3(1.0, 0.98, 0.92) * spine * (1.85 + bassImp * 1.35);
+            // 7. Crisp Razor-Thin Center Filament Hairline (sharp contrast, zero white fog band!)
+            float spine = fastDecay(absDeckY * 185.0);
+            vec3 spineCol = mix(vec3(1.0, 0.92, 0.74), cCore, 0.60 * uTheme);
+            fireCol += spineCol * spine * (0.36 + bassImp * 0.18);
 
-            // Anti-aliased outer flame edge mask + leaping cinder spill into air
-            float baseFlameMask = 1.0 - smoothstep(hFlame - 0.012, hFlame + 0.006, absDeckY);
+            float baseFlameMask = 1.0 - smoothstep(hFlame - 0.012, hFlame + 0.004, absDeckY);
             float alpha = clamp(baseFlameMask + totalCinderSpill, 0.0, 1.0);
 
-            // 8. Inactive Deck Smoke Phase-Out Dissolution FX
-            // When a deck is not in play, flame cools into smoldering charcoal & dissolves in convective smoke curls
+            // 8. Inactive Deck Smoke / Winter Frost Dissolution FX
             if (smokePhase > 0.001) {
-                // A. Thermal Extinction: White-hot fire cools into smoldering charcoal & dark ash
-                vec3 ashSootCol = vec3(0.22, 0.12, 0.07);
-                vec3 smokeDustCol = vec3(0.38, 0.32, 0.28);
-                vec3 deadFlame = mix(ashSootCol, smokeDustCol, fireTurbulenceFbm(vec2(texU * 42.0, absDeckY * 11.0 - time * 1.9)));
+                vec3 ashSootCol = mix(vec3(0.22, 0.12, 0.07), vec3(0.28, 0.56, 0.78), uTheme);
+                vec3 smokeDustCol = mix(vec3(0.38, 0.32, 0.28), vec3(0.84, 0.94, 1.0), uTheme);
+                float smokeErosion = fireTurbulenceFbm(vec2(beatPos * 1.3 + sin(absDeckY * 6.0 - time * 2.2) * 0.35, absDeckY * 6.0 - time * 2.8));
+                vec3 deadFlame = mix(ashSootCol, smokeDustCol, smokeErosion);
                 fireCol = mix(fireCol, deadFlame * (0.35 + 0.65 * (1.0 - smokePhase)), smoothstep(0.04, 0.70, smokePhase));
 
-                // B. Convective Smoke Vortex Erosion: Smoke curls dissolve waveform geometry
-                vec2 smokeUV = vec2(texU * 34.0 + sin(absDeckY * 7.5 - time * 2.4) * 0.45, absDeckY * 8.0 - time * 3.4);
-                float smokeErosion = fireTurbulenceFbm(smokeUV);
-                float dissolveCut = smokePhase * 1.18;
+                float dissolveCut = smokePhase * 1.15;
                 float smokeMask = smoothstep(dissolveCut - 0.22, dissolveCut + 0.16, smokeErosion + (1.0 - absDeckY) * 0.42);
-
                 alpha *= smokeMask * (1.0 - smokePhase);
                 fireCol *= smokeMask;
             }
@@ -2620,133 +2611,100 @@ export const DJDeckWaveformShader = {
 
         void main() {
             vec2 uv = vUv;
-            vec3 col = vec3(0.008, 0.012, 0.018);
-            float alpha = 0.0;
-            float playheadDist = abs(uv.x - 0.5);
-
-            // -----------------------------------------------------------------
-            // DENON PRIME 4 MOVING WAVEFORM DISPLAY (Roaring Fire Shader)
-            // (Takes up central region: uv.y from ~0.24 to 0.76)
-            // -----------------------------------------------------------------
             float waveCenterY = 0.500;
             float waveHalfH   = 0.260;
 
-            if (abs(uv.y - waveCenterY) <= waveHalfH) {
-                float normDeckY = (uv.y - waveCenterY) / waveHalfH;
-                float absDeckY = abs(normDeckY);
-                // Deck 1 UV & Beats (Fixed 32-beat hardware window matching Denon Prime 4 display)
-                float bpmVal1 = uBPM;
-                float totalTrackBeats1 = (uDeck1TotalBeats > 10.0) ? uDeck1TotalBeats : ((364.0 / 60.0) * bpmVal1);
-                float zoomU1 = 32.0 / max(32.0, totalTrackBeats1);
-                float texU1 = uDeck1Progress + (uv.x - 0.5) * zoomU1;
-
-                // Deck 2 UV & Beats
-                float bpmVal2 = (uDeck2BPM > 40.0) ? uDeck2BPM : uBPM;
-                float totalTrackBeats2 = (uDeck2TotalBeats > 10.0) ? uDeck2TotalBeats : ((360.0 / 60.0) * bpmVal2);
-                float zoomU2 = 32.0 / max(32.0, totalTrackBeats2);
-                float texU2 = uDeck2Progress + (uv.x - 0.5) * zoomU2;
-
-                // Deck 1 Caribbean Bonfire Fire Palette (Solar White Core -> Blazing Amber -> Roaring Scarlet -> Burnt Ruby Ember)
-                vec3 cCore1     = vec3(1.00, 0.96, 0.78);
-                vec3 cMid1      = vec3(1.00, 0.58, 0.08);
-                vec3 cBass1     = vec3(0.96, 0.24, 0.03);
-                vec3 cFlameTip1 = vec3(0.45, 0.07, 0.01);
-
-                // Deck 2 Volcanic Dragon Fire Palette (Sunset Champagne Core -> Molten Vermilion -> Electric Ruby -> Volcanic Ember)
-                vec3 cCore2     = vec3(1.00, 0.92, 0.82);
-                vec3 cMid2      = vec3(1.00, 0.42, 0.10);
-                vec3 cBass2     = vec3(0.98, 0.15, 0.06);
-                vec3 cFlameTip2 = vec3(0.48, 0.05, 0.02);
-
-                // Compute audio-reactive fire waveforms with smoke phase-out
-                vec4 wave1 = renderFireWaveform(
-                    texU1, absDeckY, 0.25, totalTrackBeats1,
-                    cCore1, cMid1, cBass1, cFlameTip1,
-                    uDeck1Weight, uTime, uBass, uTransient,
-                    uDeck1SmokePhase
-                );
-
-                vec4 wave2 = renderFireWaveform(
-                    texU2, absDeckY, 0.75, totalTrackBeats2,
-                    cCore2, cMid2, cBass2, cFlameTip2,
-                    uDeck2Weight, uTime, uBass, uTransient,
-                    uDeck2SmokePhase
-                );
-
-                vec3 waveCol = vec3(0.0);
-                float waveAlpha = 0.0;
-
-                if (wave1.a > 0.001 && wave2.a > 0.001) {
-                    // Both decks blending into dual fire inferno
-                    waveCol = wave1.rgb + wave2.rgb * 1.15;
-                    waveAlpha = max(wave1.a, wave2.a);
-                } else if (wave2.a > 0.001) {
-                    // Deck 2 active fire
-                    waveCol = wave2.rgb;
-                    waveAlpha = wave2.a;
-                } else {
-                    // Deck 1 active fire
-                    waveCol = wave1.rgb;
-                    waveAlpha = wave1.a;
-                }
-
-                // Dynamic Fire Thermal Flickering
-                float time = uTime;
-                float cycle = fract(time * 0.217);
-                float sag = 0.0;
-                if (cycle > 0.12 && cycle < 0.20) {
-                    sag -= 0.52 * sin(((cycle - 0.12) / 0.08) * 3.14159);
-                } else if (cycle >= 0.20 && cycle < 0.28) {
-                    sag += 0.22 * sin(((cycle - 0.20) / 0.08) * 3.14159);
-                } else if (cycle > 0.38 && cycle < 0.48) {
-                    sag -= 0.68 * sin(((cycle - 0.38) / 0.10) * 3.14159);
-                } else if (cycle >= 0.48 && cycle < 0.58) {
-                    sag += 0.28 * sin(((cycle - 0.48) / 0.10) * 3.14159);
-                } else if (cycle > 0.72 && cycle < 0.80) {
-                    sag -= 0.45 * sin(((cycle - 0.72) / 0.08) * 3.14159);
-                }
-                float hum = sin(time * 314.16) * 0.035 + sin(time * 628.3) * 0.02;
-                float wander = sin(time * 7.3) * 0.04 + sin(time * 19.1) * 0.025;
-                float flicker = clamp(0.96 + sag + hum + wander, 0.25, 1.32);
-                float heat = clamp((flicker - 0.25) / 1.05, 0.0, 1.0);
-
-                // Radiant Center Playhead Pillar of Fire (attenuated when decks are phased out in smoke)
-                float deckActivity = clamp(max(1.0 - uDeck1SmokePhase, 1.0 - uDeck2SmokePhase), 0.0, 1.0);
-                vec3 flameGold = vec3(1.0, 0.75, 0.22);
-                vec3 fireCore = vec3(1.0, 0.98, 0.92);
-                vec3 warmHoneyAmber = (uPrimaryDeck == 2.0) ? vec3(1.0, 0.38, 0.10) : vec3(1.0, 0.52, 0.06);
-
-                float playheadCore = (1.0 - smoothstep(0.0, 0.0035, playheadDist)) * deckActivity;
-                float playheadHalo = exp(-playheadDist * 55.0) * (0.25 + heat * 0.85) * flicker * deckActivity;
-
-                waveCol += fireCore * playheadCore * 2.8 * flicker + mix(warmHoneyAmber, flameGold, playheadCore) * playheadHalo * 2.2;
-
-                // Fire Refraction & Thermal Sheen near boundaries
-                float glassSheen = pow(absDeckY, 12.0) * 0.35 * (0.6 + heat * 0.4) * deckActivity;
-                vec3 glassCol = mix(warmHoneyAmber, flameGold, heat);
-                waveCol += glassCol * glassSheen;
-
-                // Horizontal Window Border Rails: Fiery ember guidelines
-                float windowBorder = (1.0 - smoothstep(0.0, 0.018, abs(absDeckY - 1.0))) * deckActivity;
-                waveCol += mix(warmHoneyAmber, flameGold, heat) * windowBorder * (0.50 + heat * 0.45);
-
-                // Horizontal Zero-Line: Radiant ember guideline
-                float zeroLine = (1.0 - smoothstep(0.0, 0.015, absDeckY)) * deckActivity;
-                waveCol += warmHoneyAmber * zeroLine * (0.18 + heat * 0.26);
-
-                // Smooth horizontal edge fade
-                float edgeFade = smoothstep(0.0, 0.035, uv.x) * smoothstep(1.0, 0.965, uv.x);
-                float finalAlpha = clamp(waveAlpha + playheadCore + playheadHalo * 0.35 + windowBorder * 0.25 + zeroLine * 0.25 + glassSheen * 0.4, 0.0, 1.0);
-                finalAlpha *= edgeFade;
-
-                col = waveCol * edgeFade;
-                alpha = finalAlpha;
-
-                gl_FragColor = vec4(col, alpha);
-                return;
+            // Fast early discard outside central waveform window (skips ~48% of screen pixels immediately!)
+            if (abs(uv.y - waveCenterY) > waveHalfH) {
+                discard;
             }
 
-            gl_FragColor = vec4(0.0, 0.0, 0.0, 0.0);
+            float playheadDist = abs(uv.x - 0.5);
+            float normDeckY = (uv.y - waveCenterY) / waveHalfH;
+            float absDeckY = abs(normDeckY);
+
+            // Deck 1 UV & Beats (Fixed 32-beat hardware window matching Denon Prime 4 display)
+            float bpmVal1 = uBPM;
+            float totalTrackBeats1 = (uDeck1TotalBeats > 10.0) ? uDeck1TotalBeats : ((364.0 / 60.0) * bpmVal1);
+            float zoomU1 = 32.0 / max(32.0, totalTrackBeats1);
+            float texU1 = uDeck1Progress + (uv.x - 0.5) * zoomU1;
+
+            // Deck 2 UV & Beats
+            float bpmVal2 = (uDeck2BPM > 40.0) ? uDeck2BPM : uBPM;
+            float totalTrackBeats2 = (uDeck2TotalBeats > 10.0) ? uDeck2TotalBeats : ((360.0 / 60.0) * bpmVal2);
+            float zoomU2 = 32.0 / max(32.0, totalTrackBeats2);
+            float texU2 = uDeck2Progress + (uv.x - 0.5) * zoomU2;
+
+            // Deck 1 Palette: Hellfire Bonfire Amber/Gold <-> Christmas Holly Ruby Crimson (rich deep garnet tips, NO inverted yellow!)
+            vec3 cCore1     = mix(vec3(1.00, 0.96, 0.78), vec3(1.00, 0.48, 0.42), uTheme);
+            vec3 cMid1      = mix(vec3(1.00, 0.58, 0.08), vec3(0.94, 0.09, 0.22), uTheme);
+            vec3 cBass1     = mix(vec3(0.96, 0.24, 0.03), vec3(0.60, 0.02, 0.10), uTheme);
+            vec3 cFlameTip1 = mix(vec3(0.45, 0.07, 0.01), vec3(0.28, 0.01, 0.06), uTheme);
+
+            // Deck 2 Palette: Hellfire Volcanic Dragon <-> Christmas Frosted Pine Emerald & Deep Winter Teal
+            vec3 cCore2     = mix(vec3(1.00, 0.92, 0.82), vec3(0.38, 1.00, 0.76), uTheme);
+            vec3 cMid2      = mix(vec3(1.00, 0.42, 0.10), vec3(0.04, 0.84, 0.46), uTheme);
+            vec3 cBass2     = mix(vec3(0.98, 0.15, 0.06), vec3(0.02, 0.42, 0.62), uTheme);
+            vec3 cFlameTip2 = mix(vec3(0.48, 0.05, 0.02), vec3(0.01, 0.16, 0.30), uTheme);
+
+            vec4 wave1 = renderFireWaveform(
+                texU1, absDeckY, 0.25, totalTrackBeats1,
+                cCore1, cMid1, cBass1, cFlameTip1,
+                uDeck1Weight, uTime, uBass, uTransient,
+                uDeck1SmokePhase
+            );
+
+            vec4 wave2 = renderFireWaveform(
+                texU2, absDeckY, 0.75, totalTrackBeats2,
+                cCore2, cMid2, cBass2, cFlameTip2,
+                uDeck2Weight, uTime, uBass, uTransient,
+                uDeck2SmokePhase
+            );
+
+            vec3 waveCol = vec3(0.0);
+            float waveAlpha = 0.0;
+
+            if (wave1.a > 0.001 && wave2.a > 0.001) {
+                // High-contrast color-preserving blend (ZERO foggy white additive washout when both decks overlap!)
+                waveCol = min(vec3(1.05), max(wave1.rgb, wave2.rgb) + min(wave1.rgb, wave2.rgb) * 0.24);
+                waveAlpha = max(wave1.a, wave2.a);
+            } else if (wave2.a > 0.001) {
+                waveCol = wave2.rgb;
+                waveAlpha = wave2.a;
+            } else {
+                waveCol = wave1.rgb;
+                waveAlpha = wave1.a;
+            }
+
+            // Dynamic Thermal Flickering
+            float time = uTime;
+            float flicker = clamp(0.95 + sin(time * 7.3) * 0.05 + sin(time * 19.1) * 0.03, 0.78, 1.15);
+            float heat = clamp((flicker - 0.78) / 0.37, 0.0, 1.0);
+
+            // Radiant Center Playhead Pillar (Fire Pillar <-> Christmas Star-Gold & Frost-Emerald Pillar)
+            float deckActivity = clamp(max(1.0 - uDeck1SmokePhase, 1.0 - uDeck2SmokePhase), 0.0, 1.0);
+            vec3 flameGold = mix(vec3(1.0, 0.75, 0.22), vec3(1.0, 0.86, 0.34), uTheme);
+            vec3 fireCore = mix(vec3(1.0, 0.98, 0.92), vec3(0.96, 1.0, 1.0), uTheme);
+            vec3 hellAccent = (uPrimaryDeck == 2.0) ? vec3(1.0, 0.38, 0.10) : vec3(1.0, 0.52, 0.06);
+            vec3 xmasAccent = (uPrimaryDeck == 2.0) ? vec3(0.10, 0.92, 0.56) : vec3(1.0, 0.20, 0.30);
+            vec3 warmHoneyAmber = mix(hellAccent, xmasAccent, uTheme);
+
+            float playheadCore = (1.0 - smoothstep(0.0, 0.0032, playheadDist)) * deckActivity;
+            float playheadHalo = fastDecay(playheadDist * 48.0) * (0.22 + heat * 0.55) * flicker * deckActivity;
+            waveCol += fireCore * playheadCore * 2.2 * flicker + mix(warmHoneyAmber, flameGold, playheadCore) * playheadHalo * 1.6;
+
+            // Window Border Rails & Zero-Line
+            float windowBorder = (1.0 - smoothstep(0.0, 0.018, abs(absDeckY - 1.0))) * deckActivity;
+            waveCol += mix(warmHoneyAmber, flameGold, heat) * windowBorder * (0.45 + heat * 0.35);
+
+            float zeroLine = (1.0 - smoothstep(0.0, 0.012, absDeckY)) * deckActivity;
+            waveCol += warmHoneyAmber * zeroLine * (0.14 + heat * 0.20);
+
+            float edgeFade = smoothstep(0.0, 0.035, uv.x) * smoothstep(1.0, 0.965, uv.x);
+            float finalAlpha = clamp(waveAlpha + playheadCore + playheadHalo * 0.32 + windowBorder * 0.25 + zeroLine * 0.20, 0.0, 1.0) * edgeFade;
+            if (finalAlpha < 0.005) discard;
+
+            gl_FragColor = vec4(waveCol * edgeFade, finalAlpha);
         }
     `
 };

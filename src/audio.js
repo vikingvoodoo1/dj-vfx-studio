@@ -212,9 +212,10 @@ export async function setupAudio(onDeviceListChange) {
 
         try {
             currentStream = stream;
-            currentDeviceId = deviceId;
 
             const audioTrack = stream.getAudioTracks()[0];
+            const trackSettings = (audioTrack && typeof audioTrack.getSettings === 'function') ? audioTrack.getSettings() : null;
+            currentDeviceId = (trackSettings && trackSettings.deviceId) ? trackSettings.deviceId : deviceId;
             currentDeviceLabel = audioTrack?.label || (deviceId === 'default' ? 'Default Audio Input' : 'Deck Audio Line-In');
 
             if (audioTrack) {

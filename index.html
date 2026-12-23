@@ -5,6 +5,7 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>DJ VFX Studio - Nightclub Visual Engine, Categorized FX Bank & Branding</title>
+    <link rel="icon" type="image/png" href="/favicon.png" />
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;600;800;900&family=JetBrains+Mono:wght@400;600;800&family=Share+Tech+Mono&display=swap" rel="stylesheet">
@@ -399,10 +400,25 @@
                         </div>
                     </div>
                     <div class="active-scene-banner-actions">
+                        <button class="btn-micro" id="btn-master-lighting-toggle" style="padding:2px 6px; font-size:7.5px; font-weight:800; background:rgba(255,255,255,0.06); border:1px solid rgba(255,255,255,0.18); color:rgba(255,255,255,0.55); border-radius:3px; cursor:pointer;" title="Master Lighting ON/OFF (Default OFF — click to enable/disable Philips Hue &amp; DMX lighting)">💡 OFF</button>
                         <button class="btn-micro" id="btn-open-pad-deck" style="padding:2px 6px; font-size:7.5px; font-weight:800; background:rgba(0,255,204,0.14); border:1px solid rgba(0,255,204,0.42); color:#00ffcc; border-radius:3px; cursor:pointer;" title="Open 16-Pad Touch Deck &amp; Stream Deck Configurator">📱 PADS</button>
                         <button class="btn-micro" id="btn-open-video-manager" style="display:none; padding:2px 6px; font-size:7.5px; font-weight:700; background:rgba(0,229,255,0.15); border:1px solid rgba(0,229,255,0.35); color:#00e5ff; border-radius:3px; cursor:pointer;" title="Open 10-Bank Video Loops &amp; Library Console">📁 VIDEOS</button>
-                        <button class="btn-micro" id="btn-active-scene-fxbank" style="padding:2px 6px; font-size:7.5px; font-weight:700; background:rgba(255,255,255,0.06); border:1px solid rgba(255,255,255,0.18); color:#d8dbe4; border-radius:3px; cursor:pointer;" title="Open Visual FX Bank to browse all 23 scenes [Alt+2]">✨ FX</button>
+                        <button class="btn-micro" id="btn-active-scene-fxbank" style="padding:2px 6px; font-size:7.5px; font-weight:700; background:rgba(255,255,255,0.06); border:1px solid rgba(255,255,255,0.18); color:#d8dbe4; border-radius:3px; cursor:pointer;" title="Open Visual FX Bank to browse all 26 scenes [Alt+2]">✨ FX</button>
                         <button class="active-scene-cog-btn" id="btn-active-scene-cog" type="button" onclick="event.stopPropagation(); if(window.openSceneConfigModal) window.openSceneConfigModal();" title="Configure Active Scene Settings (Speed, Branding Memory, Macro &amp; Lighting)">⚙️</button>
+                    </div>
+                </div>
+
+                <!-- Live Per-Scene / Per-Video Speed Strip (Persists automatically for Graphic & Video scenes) -->
+                <div class="active-scene-speed-bar" id="active-scene-speed-bar" title="Adjust animation or video playback speed for the active scene (saved automatically per scene/video)">
+                    <span class="active-speed-label" id="active-speed-bar-label">⚡ SPEED</span>
+                    <input type="range" id="slider-active-scene-speed" min="0.1" max="3.0" step="0.05" value="1.0" />
+                    <span class="active-speed-val" id="active-scene-speed-bar-val">1.00x</span>
+                    <div class="active-speed-presets" id="active-scene-speed-presets">
+                        <button type="button" class="active-speed-preset-btn" data-quick-speed="0.25" title="0.25x Chill Slow-Mo">0.25x</button>
+                        <button type="button" class="active-speed-preset-btn" data-quick-speed="0.5" title="0.5x Half Speed">0.5x</button>
+                        <button type="button" class="active-speed-preset-btn" data-quick-speed="0.75" title="0.75x Smooth Slow">0.75x</button>
+                        <button type="button" class="active-speed-preset-btn active" data-quick-speed="1.0" title="1.0x Normal Speed">1x</button>
+                        <button type="button" class="active-speed-preset-btn" data-quick-speed="1.5" title="1.5x Fast">1.5x</button>
                     </div>
                 </div>
 
@@ -619,14 +635,21 @@
                         <span class="hud-label">AUDIO INPUT</span>
                         <span class="hud-val" id="audio-status"><span class="click-prompt">Click to Enable Audio</span></span>
                     </div>
-                    <div id="audio-device-fallback-banner" class="audio-fallback-banner" style="display:none; cursor:pointer;" title="Audio interface not detected. Click to open Audio Preferences or plug in your USB interface.">
+                    <div id="audio-device-fallback-banner" class="audio-fallback-banner" style="display:none; cursor:pointer;" title="Preferred audio interface not active. Click to open Setup → Audio Input Preferences.">
                         <span>⚠️</span>
-                        <span style="flex:1;">Fallback: Built-in Mic (Audio Interface Not Detected)</span>
+                        <span id="audio-device-fallback-text" style="flex:1;">Fallback: Built-in Mic (UMC404HD Not Detected)</span>
                         <span style="font-size:7.5px; font-weight:800; padding:2px 6px; border-radius:3px; background:rgba(255,170,0,0.25); border:1px solid rgba(255,170,0,0.6); color:#ffcc00;">⚙️ PREFS</span>
                     </div>
                     <select id="audio-device-select" class="hud-select" title="Select DJ Deck Sound Card / USB Audio / Line-In">
                         <option value="default">Default Audio Input</option>
                     </select>
+                    <div style="display:flex; align-items:center; justify-content:space-between; gap:6px; margin-top:4px; margin-bottom:2px; padding:3px 6px; background:rgba(0,255,204,0.06); border:1px solid rgba(0,255,204,0.22); border-radius:4px;">
+                        <label for="console-prefer-umc404hd" style="display:inline-flex; align-items:center; gap:5px; font-size:8px; font-weight:700; color:#c8f8ef; cursor:pointer; font-family:'JetBrains Mono',monospace;">
+                            <input type="checkbox" id="console-prefer-umc404hd" checked style="width:12px; height:12px; accent-color:#00ffcc; cursor:pointer; margin:0;">
+                            <span>🔌 PREFER UMC404HD DEFAULT</span>
+                        </label>
+                        <button type="button" id="btn-open-audio-prefs-inline" style="font-size:7px; font-weight:800; padding:1px 5px; background:rgba(0,255,204,0.12); border:1px solid rgba(0,255,204,0.35); color:#00ffcc; border-radius:3px; cursor:pointer; font-family:'JetBrains Mono',monospace;" title="Open Setup → Audio Input Preferences">⚙️ AUDIO PREFS</button>
+                    </div>
                     <!-- 🎛️ Real-Time Particle Spectrum EQ across all frequency bands -->
                     <div class="pro-eq-card">
                         <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:5px; height:18px; min-height:18px; max-height:18px; flex-wrap:nowrap; overflow:hidden;">
@@ -730,6 +753,10 @@
                         <span class="power-btn-label">DJ LOGO [L]</span>
                         <span class="power-btn-status"><span class="power-led"></span> <span id="dj-power-status-text">ACTIVE ON</span></span>
                     </button>
+                    <button class="logo-power-btn" id="btn-toggle-guest-logo-top" title="Turn Guest DJ Logo Layer ON/OFF [G]">
+                        <span class="power-btn-label">GUEST DJ [G]</span>
+                        <span class="power-btn-status"><span class="power-led"></span> <span id="guest-power-status-text">OFF</span></span>
+                    </button>
                     <button class="logo-power-btn" id="btn-toggle-station-logo-top" title="Turn Station Logo Layer ON/OFF [S]">
                         <span class="power-btn-label">STATION LOGO [S]</span>
                         <span class="power-btn-status"><span class="power-led"></span> <span id="station-power-status-text">OFF</span></span>
@@ -785,6 +812,9 @@
                     <button class="auto-btn" id="btn-auto-vj-panel" style="flex:1; padding:7px 10px; font-size:10px; justify-content:center;">⚡ AUTO VJ TOGGLE</button>
                     <button class="flash-btn" id="btn-flash-panel" style="flex:1; padding:7px 10px; font-size:10px;">💥 STROBE BURST</button>
                 </div>
+
+                <!-- Modular New Year Show Controller (Energy Presets, Drop/Build-Up Tension + MIDI, Alpha Overlays) -->
+                <div id="newyear-show-controller-mount" style="margin-top:10px;"></div>
             </div>
 
             <!-- ========================================================================= -->
@@ -825,22 +855,22 @@
                         <input type="text" id="fx-search-input" class="fx-search-input" placeholder="Search 24 shaders (e.g. laser, disco, pumpkin, grid, eq, vhs)..." autocomplete="off" spellcheck="false">
                         <button class="fx-search-clear" id="btn-fx-search-clear" title="Clear Search">✕</button>
                     </div>
-                    <span class="fx-search-count" id="fx-search-count">25 / 25</span>
+                    <span class="fx-search-count" id="fx-search-count">39 / 39</span>
                 </div>
 
                 <!-- Category Filter Segmented Tabs (Browser-Style Multi-Row) -->
                 <div class="fx-category-bar" id="fx-pane-cat-pills">
-                    <button class="fx-category-btn active" data-fxcat="all" title="View all 25 visual scenes">
+                    <button class="fx-category-btn active" data-fxcat="all" title="View all 39 visual scenes">
                         <span class="tab-led"></span>
-                        <span>⚡ ALL (25)</span>
+                        <span>⚡ ALL (39)</span>
                     </button>
                     <button class="fx-category-btn" data-fxcat="eq" title="Equalizers &amp; Audio Decks">
                         <span class="tab-led"></span>
-                        <span>📊 EQ (4)</span>
+                        <span>📊 EQ (5)</span>
                     </button>
                     <button class="fx-category-btn" data-fxcat="disco" title="Disco Balls &amp; Stage Lights">
                         <span class="tab-led"></span>
-                        <span>🪩 DISCO (4)</span>
+                        <span>🪩 DISCO (5)</span>
                     </button>
                     <button class="fx-category-btn" data-fxcat="laser" title="Concert Lasers &amp; Beams">
                         <span class="tab-led"></span>
@@ -862,6 +892,14 @@
                         <span class="tab-led"></span>
                         <span>🎃 SPOOKY (3)</span>
                     </button>
+                    <button class="fx-category-btn" data-fxcat="christmas" title="🎄 Christmas &amp; Festive Special">
+                        <span class="tab-led"></span>
+                        <span>🎄 CHRISTMAS (8)</span>
+                    </button>
+                    <button class="fx-category-btn" data-fxcat="newyear" title="🎆 New Year's Eve Show &amp; Midnight Countdown">
+                        <span class="tab-led"></span>
+                        <span>🎆 NEW YEAR (5)</span>
+                    </button>
                     <button class="fx-category-btn" id="btn-fxcat-video" data-fxcat="video" title="🎬 Video Loops &amp; Cyber Cinema 3D Scene">
                         <span class="tab-led"></span>
                         <span>🎬 VIDEO (1)</span>
@@ -882,16 +920,17 @@
                 </div>
 
                 <!-- Video Category Action Helper Banner -->
-                <div class="fx-video-cat-action-banner" id="fx-video-cat-action-banner" style="display:none; background:linear-gradient(135deg, rgba(0,255,204,0.1), rgba(122,51,255,0.1)); border:1px solid rgba(0,255,204,0.35); border-radius:6px; padding:8px 12px; margin-bottom:10px; align-items:center; justify-content:space-between; gap:10px;">
+                <div class="fx-video-cat-action-banner" id="fx-video-cat-action-banner" style="display:none; background:linear-gradient(135deg, rgba(0,255,204,0.1), rgba(122,51,255,0.1)); border:1px solid rgba(0,255,204,0.35); border-radius:6px; padding:8px 12px; margin-bottom:10px; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap;">
                     <div style="display:flex; align-items:center; gap:8px;">
                         <span style="font-size:16px;">🎬</span>
                         <div>
                             <div style="font-size:11px; font-weight:800; color:#ffffff;">Scene 23: Cyber Cinema 3D Visualizer</div>
-                            <div style="font-size:8.5px; color:#8c98b2;">Curved IMAX 3D display with live audio-reactive oscilloscope &amp; video loops</div>
+                            <div style="font-size:8.5px; color:#8c98b2;">Curved IMAX 3D display with live audio-reactive oscilloscope &amp; video loops • <span id="fx-banner-video-count" style="color:#00ffcc; font-weight:700;">Scanning banks...</span></div>
                         </div>
                     </div>
-                    <div style="display:flex; gap:6px;">
+                    <div style="display:flex; gap:6px; flex-wrap:wrap;">
                         <button id="btn-fx-banner-go-live" style="background:#00ffcc; color:#050810; border:none; border-radius:3px; font-size:9px; font-weight:800; padding:4px 10px; cursor:pointer;" title="Switch 3D visualizer to Scene 23 [V]">▶ SWITCH 3D STAGE [V]</button>
+                        <button id="btn-fx-banner-rescan-videos" style="background:rgba(255,170,0,0.18); border:1px solid rgba(255,170,0,0.55); color:#ffcc44; border-radius:3px; font-size:9px; font-weight:800; padding:4px 10px; cursor:pointer;" title="Rescan all 10 local video loop folders for clips">🔄 RESCAN VIDEOS</button>
                         <button id="btn-fx-banner-open-console" style="background:rgba(255,255,255,0.08); border:1px solid rgba(255,255,255,0.2); color:#fff; border-radius:3px; font-size:9px; font-weight:700; padding:4px 10px; cursor:pointer;" title="Open full 10-Bank Video Loops Library Console [Alt+7]">📂 OPEN VIDEO CONSOLE</button>
                     </div>
                 </div>
@@ -1303,6 +1342,230 @@
                         </div>
                         <div class="fx-pane-card-title">❤️ 25: Another Chance</div>
                     </div>
+
+                    <!-- Scene 26: Retro Glitch Xmas (Christmas) -->
+                    <div class="fx-pane-card" data-fx="25" data-fxcat="christmas" title="Hot key: ; • Scene 26: Retro Glitch Xmas">
+                        <div class="fx-card-thumb-wrap">
+                            <canvas class="fx-card-thumb-canvas" width="140" height="44" data-fx-thumb="25"></canvas>
+                            <div class="fx-card-thumb-overlay"></div>
+                        </div>
+                        <div class="fx-pane-card-top">
+                            <div style="display:flex; align-items:center; gap:4px;">
+                                <span class="fx-pane-scene-badge">SCENE 26</span>
+                                <span class="fx-pane-key" title="Keyboard Shortcut">;</span>
+                            </div>
+                            <span class="fx-pane-cat-tag">🎄 Christmas</span>
+                        </div>
+                        <div class="fx-pane-card-title">🎄 26: Retro Glitch Xmas</div>
+                    </div>
+
+                    <!-- Scene 27: Spinning Xmas Bauble (Christmas) -->
+                    <div class="fx-pane-card" data-fx="26" data-fxcat="christmas" title="Hot key: , • Scene 27: Spinning Xmas Bauble">
+                        <div class="fx-card-thumb-wrap">
+                            <canvas class="fx-card-thumb-canvas" width="140" height="44" data-fx-thumb="26"></canvas>
+                            <div class="fx-card-thumb-overlay"></div>
+                        </div>
+                        <div class="fx-pane-card-top">
+                            <div style="display:flex; align-items:center; gap:4px;">
+                                <span class="fx-pane-scene-badge">SCENE 27</span>
+                                <span class="fx-pane-key" title="Keyboard Shortcut">,</span>
+                            </div>
+                            <span class="fx-pane-cat-tag">🎄 Christmas</span>
+                        </div>
+                        <div class="fx-pane-card-title">🔴 27: Spinning Xmas Bauble</div>
+                    </div>
+
+                    <!-- Scene 28: Hanging Xmas Baubles (Christmas) -->
+                    <div class="fx-pane-card" data-fx="27" data-fxcat="christmas" title="Hot key: . • Scene 28: Hanging Xmas Baubles (Gold &amp; Red)">
+                        <div class="fx-card-thumb-wrap">
+                            <canvas class="fx-card-thumb-canvas" width="140" height="44" data-fx-thumb="27"></canvas>
+                            <div class="fx-card-thumb-overlay"></div>
+                        </div>
+                        <div class="fx-pane-card-top">
+                            <div style="display:flex; align-items:center; gap:4px;">
+                                <span class="fx-pane-scene-badge">SCENE 28</span>
+                                <span class="fx-pane-key" title="Keyboard Shortcut">.</span>
+                            </div>
+                            <span class="fx-pane-cat-tag">🎄 Christmas</span>
+                        </div>
+                        <div class="fx-pane-card-title">✨ 28: Hanging Xmas Baubles</div>
+                    </div>
+
+                    <!-- Scene 29: Christmas Ski Village (Christmas) -->
+                    <div class="fx-pane-card" data-fx="28" data-fxcat="christmas" title="Hot key: K • Scene 29: Christmas Ski Village (Alpine Resort &amp; Ski Slope)">
+                        <div class="fx-card-thumb-wrap">
+                            <canvas class="fx-card-thumb-canvas" width="140" height="44" data-fx-thumb="28"></canvas>
+                            <div class="fx-card-thumb-overlay"></div>
+                        </div>
+                        <div class="fx-pane-card-top">
+                            <div style="display:flex; align-items:center; gap:4px;">
+                                <span class="fx-pane-scene-badge">SCENE 29</span>
+                                <span class="fx-pane-key" title="Keyboard Shortcut">K</span>
+                            </div>
+                            <span class="fx-pane-cat-tag">🎄 Christmas</span>
+                        </div>
+                        <div class="fx-pane-card-title">🎿 29: Christmas Ski Village</div>
+                    </div>
+
+                    <!-- Scene 30: Cosy Realistic Fireplace (Christmas) -->
+                    <div class="fx-pane-card" data-fx="29" data-fxcat="christmas" title="Hot key: J • Scene 30: Cosy Realistic Fireplace (Stone Hearth &amp; Optional FLIR Modes)">
+                        <div class="fx-card-thumb-wrap">
+                            <canvas class="fx-card-thumb-canvas" width="140" height="44" data-fx-thumb="29"></canvas>
+                            <div class="fx-card-thumb-overlay"></div>
+                        </div>
+                        <div class="fx-pane-card-top">
+                            <div style="display:flex; align-items:center; gap:4px;">
+                                <span class="fx-pane-scene-badge">SCENE 30</span>
+                                <span class="fx-pane-key" title="Keyboard Shortcut">J</span>
+                            </div>
+                            <span class="fx-pane-cat-tag">🎄 Christmas</span>
+                        </div>
+                        <div class="fx-pane-card-title">🔥 30: Cosy Fireplace</div>
+                    </div>
+
+                    <!-- Scene 31: 8-Bit Winter Arcade (Christmas) -->
+                    <div class="fx-pane-card" data-fx="30" data-fxcat="christmas" title="Hot key: B • Scene 31: Old-School 8-Bit / Arcade Winter Level (Pixel Side-Scroller)">
+                        <div class="fx-card-thumb-wrap">
+                            <canvas class="fx-card-thumb-canvas" width="140" height="44" data-fx-thumb="30"></canvas>
+                            <div class="fx-card-thumb-overlay"></div>
+                        </div>
+                        <div class="fx-pane-card-top">
+                            <div style="display:flex; align-items:center; gap:4px;">
+                                <span class="fx-pane-scene-badge">SCENE 31</span>
+                                <span class="fx-pane-key" title="Keyboard Shortcut">B</span>
+                            </div>
+                            <span class="fx-pane-cat-tag">🎄 Christmas</span>
+                        </div>
+                        <div class="fx-pane-card-title">🕹️ 31: 8-Bit Winter Arcade</div>
+                    </div>
+
+                    <!-- Scene 32: Cyber-Reindeer Herd (Christmas) -->
+                    <div class="fx-pane-card" data-fx="31" data-fxcat="christmas" title="Hot key: X • Scene 32: Cyber-Reindeer Wireframe Herd (Outrun Neon Horizon)">
+                        <div class="fx-card-thumb-wrap">
+                            <canvas class="fx-card-thumb-canvas" width="140" height="44" data-fx-thumb="31"></canvas>
+                            <div class="fx-card-thumb-overlay"></div>
+                        </div>
+                        <div class="fx-pane-card-top">
+                            <div style="display:flex; align-items:center; gap:4px;">
+                                <span class="fx-pane-scene-badge">SCENE 32</span>
+                                <span class="fx-pane-key" title="Keyboard Shortcut">X</span>
+                            </div>
+                            <span class="fx-pane-cat-tag">🎄 Christmas</span>
+                        </div>
+                        <div class="fx-pane-card-title">🦌 32: Cyber-Reindeer Herd</div>
+                    </div>
+
+                    <!-- Scene 33: London NYE: Big Ben & London Eye (New Year) -->
+                    <div class="fx-pane-card" data-fx="32" data-fxcat="newyear" title="Hot key: F6 • Scene 33: London NYE — Animated Big Ben &amp; London Eye Fireworks">
+                        <div class="fx-card-thumb-wrap">
+                            <canvas class="fx-card-thumb-canvas" width="140" height="44" data-fx-thumb="32"></canvas>
+                            <div class="fx-card-thumb-overlay"></div>
+                        </div>
+                        <div class="fx-pane-card-top">
+                            <div style="display:flex; align-items:center; gap:4px;">
+                                <span class="fx-pane-scene-badge">SCENE 33</span>
+                                <span class="fx-pane-key" title="Keyboard Shortcut">F6</span>
+                            </div>
+                            <span class="fx-pane-cat-tag">🎆 New Year</span>
+                        </div>
+                        <div class="fx-pane-card-title">🎡 33: London Big Ben &amp; Eye</div>
+                    </div>
+
+                    <!-- Scene 34: Beat-Synced Pyrotechnics (New Year) -->
+                    <div class="fx-pane-card" data-fx="33" data-fxcat="newyear" title="Hot key: F7 • Scene 34: Beat-Synced Pyrotechnics (4-Bar Build-Up to Drop Fireworks)">
+                        <div class="fx-card-thumb-wrap">
+                            <canvas class="fx-card-thumb-canvas" width="140" height="44" data-fx-thumb="33"></canvas>
+                            <div class="fx-card-thumb-overlay"></div>
+                        </div>
+                        <div class="fx-pane-card-top">
+                            <div style="display:flex; align-items:center; gap:4px;">
+                                <span class="fx-pane-scene-badge">SCENE 34</span>
+                                <span class="fx-pane-key" title="Keyboard Shortcut">F7</span>
+                            </div>
+                            <span class="fx-pane-cat-tag">🎆 New Year</span>
+                        </div>
+                        <div class="fx-pane-card-title">🎆 34: Beat Pyrotechnics</div>
+                    </div>
+
+                    <!-- Scene 35: Liquid Gold & Champagne (New Year) -->
+                    <div class="fx-pane-card" data-fx="34" data-fxcat="newyear" title="Hot key: F8 • Scene 35: Liquid Gold &amp; Champagne Effervescence">
+                        <div class="fx-card-thumb-wrap">
+                            <canvas class="fx-card-thumb-canvas" width="140" height="44" data-fx-thumb="34"></canvas>
+                            <div class="fx-card-thumb-overlay"></div>
+                        </div>
+                        <div class="fx-pane-card-top">
+                            <div style="display:flex; align-items:center; gap:4px;">
+                                <span class="fx-pane-scene-badge">SCENE 35</span>
+                                <span class="fx-pane-key" title="Keyboard Shortcut">F8</span>
+                            </div>
+                            <span class="fx-pane-cat-tag">🎆 New Year</span>
+                        </div>
+                        <div class="fx-pane-card-title">🥂 35: Liquid Champagne</div>
+                    </div>
+
+                    <!-- Scene 36: Laser Tunnel & Mirrorball (New Year) -->
+                    <div class="fx-pane-card" data-fx="35" data-fxcat="newyear" title="Hot key: F9 • Scene 36: Laser Tunnel &amp; Mirrorball Refraction">
+                        <div class="fx-card-thumb-wrap">
+                            <canvas class="fx-card-thumb-canvas" width="140" height="44" data-fx-thumb="35"></canvas>
+                            <div class="fx-card-thumb-overlay"></div>
+                        </div>
+                        <div class="fx-pane-card-top">
+                            <div style="display:flex; align-items:center; gap:4px;">
+                                <span class="fx-pane-scene-badge">SCENE 36</span>
+                                <span class="fx-pane-key" title="Keyboard Shortcut">F9</span>
+                            </div>
+                            <span class="fx-pane-cat-tag">🎆 New Year</span>
+                        </div>
+                        <div class="fx-pane-card-title">🪩 36: Mirrorball Lasers</div>
+                    </div>
+
+                    <!-- Scene 37: 2026 -> 2027 Year Morph (New Year) -->
+                    <div class="fx-pane-card" data-fx="36" data-fxcat="newyear" title="Hot key: F10 • Scene 37: Kinetic Typography &amp; 2026→2027 Year Morph">
+                        <div class="fx-card-thumb-wrap">
+                            <canvas class="fx-card-thumb-canvas" width="140" height="44" data-fx-thumb="36"></canvas>
+                            <div class="fx-card-thumb-overlay"></div>
+                        </div>
+                        <div class="fx-pane-card-top">
+                            <div style="display:flex; align-items:center; gap:4px;">
+                                <span class="fx-pane-scene-badge">SCENE 37</span>
+                                <span class="fx-pane-key" title="Keyboard Shortcut">F10</span>
+                            </div>
+                            <span class="fx-pane-cat-tag">🎆 New Year</span>
+                        </div>
+                        <div class="fx-pane-card-title">✨ 37: 2026→2027 Morph</div>
+                    </div>
+
+                    <!-- Scene 38: Laser Mirrorball (Disco — Pure Hero Hanging Mirrorball & Volumetric Lasers) -->
+                    <div class="fx-pane-card" data-fx="37" data-fxcat="disco" title="Hot key: D • Scene 38: Laser Mirrorball (Oversized Hanging Disco Ball with Volumetric Laser Lighting)">
+                        <div class="fx-card-thumb-wrap">
+                            <canvas class="fx-card-thumb-canvas" width="140" height="44" data-fx-thumb="37"></canvas>
+                            <div class="fx-card-thumb-overlay"></div>
+                        </div>
+                        <div class="fx-pane-card-top">
+                            <div style="display:flex; align-items:center; gap:4px;">
+                                <span class="fx-pane-scene-badge">SCENE 38</span>
+                                <span class="fx-pane-key" title="Keyboard Shortcut">D</span>
+                            </div>
+                            <span class="fx-pane-cat-tag">🪩 Disco &amp; Lights</span>
+                        </div>
+                        <div class="fx-pane-card-title">🪩 38: Laser Mirrorball</div>
+                    </div>
+
+                    <!-- Scene 39: Christmas Wave (Shared Deck Wave Engine — Festive Dual-Deck Waveforms, Blizzard Transitions & Aurora EQ) -->
+                    <div class="fx-pane-card" data-fx="38" data-fxcat="eq christmas" title="Hot key: Z • Scene 39: Christmas Wave (Festive Dual-Deck Moving Waveforms, Winter Blizzard Smoke Transitions &amp; Northern-Lights EQ)">
+                        <div class="fx-card-thumb-wrap">
+                            <canvas class="fx-card-thumb-canvas" width="140" height="44" data-fx-thumb="38"></canvas>
+                            <div class="fx-card-thumb-overlay"></div>
+                        </div>
+                        <div class="fx-pane-card-top">
+                            <div style="display:flex; align-items:center; gap:4px;">
+                                <span class="fx-pane-scene-badge">SCENE 39</span>
+                                <span class="fx-pane-key" title="Keyboard Shortcut">Z</span>
+                            </div>
+                            <span class="fx-pane-cat-tag">🎄 Christmas EQ</span>
+                        </div>
+                        <div class="fx-pane-card-title">🎄 39: Christmas Wave</div>
+                    </div>
                 </div>
             </div>
 
@@ -1311,9 +1574,10 @@
             <!-- ========================================================================= -->
             <div class="ide-tab-pane" id="pane-branding">
                 <div class="pane-section-title">
-                    <span>⚡ DJ, Station & Promo Branding</span>
-                    <div style="display:flex; gap:4px;">
+                    <span>⚡ DJ, Guest, Station & Promo Branding</span>
+                    <div style="display:flex; gap:4px; flex-wrap:wrap; justify-content:flex-end;">
                         <span id="logo-badge" class="hud-badge" style="cursor:pointer;" title="Toggle DJ Logo Layer [L]">DJ: ON</span>
+                        <span id="guest-logo-badge" class="hud-badge" style="cursor:pointer; color:rgba(255,255,255,0.4); border-color:#323542;" title="Toggle Guest DJ Logo Layer [G]">GUEST: OFF</span>
                         <span id="station-logo-badge" class="hud-badge" style="cursor:pointer; color:rgba(255,255,255,0.4); border-color:#323542;" title="Toggle Station Logo Layer [S]">STATION: OFF</span>
                         <span id="flyer-badge" class="hud-badge" style="cursor:pointer; color:rgba(255,255,255,0.4); border-color:#323542;" title="Toggle Event Flyer Layer [F]">FLYER: OFF</span>
                     </div>
@@ -1325,13 +1589,17 @@
                         <span class="tab-led"></span>
                         <span>🎧 DJ LOGO</span>
                     </button>
+                    <button class="logos-nav-tab" id="subtab-btn-guest" data-subtab="guest" title="Switch to Guest DJ Logo Bank & Follow-DJ Controls">
+                        <span class="tab-led"></span>
+                        <span>🎤 GUEST DJ</span>
+                    </button>
                     <button class="logos-nav-tab" id="subtab-btn-station" data-subtab="station" title="Switch to Radio & Station Watermark Layer">
                         <span class="tab-led"></span>
-                        <span>📡 STATION LOGO</span>
+                        <span>📡 STATION</span>
                     </button>
                     <button class="logos-nav-tab" id="subtab-btn-flyer" data-subtab="flyer" title="Switch to Event Flyer & Promo Graphic Layer">
                         <span class="tab-led"></span>
-                        <span>🖼️ EVENT FLYER</span>
+                        <span>🖼️ FLYER</span>
                     </button>
                 </div>
 
@@ -1546,6 +1814,272 @@
                         <span class="hud-label">CONTRAST SHIELD</span>
                         <label style="cursor:pointer; display:flex; align-items:center; gap:4px; font-size:10px; color:#ffaa00;">
                             <input type="checkbox" id="check-logo-shield" checked style="accent-color:#ffaa00; cursor:pointer;"> Active
+                        </label>
+                    </div>
+                </div>
+
+                <!-- SUB-SECTION 1B: GUEST DJ LOGO CONTROLS -->
+                <div id="subtab-content-guest" class="subtab-content" style="display:none;">
+                    <!-- Active Guest DJ Logo Preview Monitor -->
+                    <div class="media-preview-card">
+                        <div class="media-preview-thumb-box" style="background:#090b12;">
+                            <img id="guest-media-preview-img" src="/images/guest_logos/grantmac_wordmark.png" alt="Guest DJ Logo Preview">
+                            <video id="guest-media-preview-video" style="display:none;" autoplay loop muted playsinline></video>
+                        </div>
+                        <div class="media-preview-meta">
+                            <span class="media-preview-name" id="guest-logo-active-name">GrantMac Wordmark</span>
+                            <div class="media-preview-badges">
+                                <span class="media-badge-tag" id="guest-media-preview-type">🖼️ PNG LOGO</span>
+                                <span class="media-badge-tag" id="guest-media-live-badge" style="background:rgba(255,255,255,0.08); color:#9aa4ba; border-color:rgba(255,255,255,0.18);">○ STANDBY (OFF)</span>
+                            </div>
+                        </div>
+                        <button class="btn-mini" id="btn-reset-guest-default" style="font-size:9px; padding:3px 6px;" title="Reset Guest DJ Logo settings to defaults">↺ Reset</button>
+                    </div>
+
+                    <!-- Guest DJ Media Library Selector Grid -->
+                    <div class="hud-row" style="margin-bottom:4px; align-items:center;">
+                        <span class="hud-label">GUEST DJ LOGO BANK</span>
+                        <button class="btn-mini" id="btn-upload-guest-logo" style="font-size:9.5px; font-weight:700; padding:3px 8px; background:rgba(168,85,247,0.18); border:1px solid rgba(168,85,247,0.5); color:#d8b4fe; cursor:pointer;" title="Upload custom Guest DJ logo or video (PNG, JPG, SVG, MP4, WebM)">📁 + ADD GUEST LOGO</button>
+                        <input type="file" id="file-guest-logo" accept="image/*,video/mp4,video/webm" style="display:none;">
+                    </div>
+
+                    <div class="station-card-grid" id="guest-logos-container">
+                        <!-- Preloaded Guest DJ Logo 1: GrantMac Wordmark -->
+                        <div class="station-card guest-card active" data-guest-url="/images/guest_logos/grantmac_wordmark.png" data-guest-title="GrantMac Wordmark" data-guest-type="img">
+                            <img class="station-card-thumb" src="/images/guest_logos/grantmac_wordmark.png" alt="GrantMac Wordmark" style="background:#080a10; object-fit:contain; padding:3px;">
+                            <div class="station-card-info">
+                                <span class="station-card-title">GrantMac</span>
+                                <span class="station-card-sub">Wordmark PNG</span>
+                            </div>
+                        </div>
+
+                        <!-- Preloaded Guest DJ Logo 2: GrantMac GM Monogram -->
+                        <div class="station-card guest-card" data-guest-url="/images/guest_logos/grantmac_gm_logo.png" data-guest-title="GrantMac GM Emblem" data-guest-type="img">
+                            <img class="station-card-thumb" src="/images/guest_logos/grantmac_gm_logo.png" alt="GrantMac GM Emblem" style="background:#080a10; object-fit:contain; padding:3px;">
+                            <div class="station-card-info">
+                                <span class="station-card-title">GrantMac GM</span>
+                                <span class="station-card-sub">Monogram PNG</span>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- FOLLOW ACTIVE DJ LOGO LOCKUP SECTION -->
+                    <div class="hud-section" style="background:linear-gradient(135deg, rgba(168,85,247,0.12) 0%, rgba(14,18,28,0.96) 100%); border:1px solid rgba(168,85,247,0.42); border-radius:6px; padding:8px 10px; margin-top:8px; margin-bottom:8px;">
+                        <div class="hud-row" style="margin-bottom:6px; align-items:center;">
+                            <span class="hud-label" style="color:#d8b4fe; font-weight:800;">🔗 FOLLOW ACTIVE DJ LOGO</span>
+                            <button type="button" class="btn-mini" id="btn-guest-follow-dj" style="font-size:8.5px; font-weight:800; padding:3px 8px; background:rgba(168,85,247,0.28); border:1px solid #c084fc; color:#ffffff; border-radius:4px; cursor:pointer;" title="Attach Guest DJ Logo below any active DJ Logo and follow it across the screen">🔗 FOLLOW: ON (BELOW DJ)</button>
+                        </div>
+                        <div style="font-size:8px; color:#a8b2c8; margin-bottom:6px; line-height:1.35;">
+                            Automatically tracks directly below your active DJ Logo (including Center Spin, 3D Orbit &amp; Free Roam). Adjust offsets below:
+                        </div>
+
+                        <div class="slider-row" style="margin-bottom:4px;">
+                            <div class="slider-header">
+                                <span>FOLLOW VERTICAL OFFSET (Y)</span>
+                                <span class="val" id="guest-follow-y-val">-1.5</span>
+                            </div>
+                            <input type="range" id="slider-guest-follow-y" min="-6.0" max="6.0" step="0.1" value="-1.55">
+                        </div>
+
+                        <div class="slider-row" style="margin-bottom:6px;">
+                            <div class="slider-header">
+                                <span>FOLLOW HORIZONTAL OFFSET (X)</span>
+                                <span class="val" id="guest-follow-x-val">0.0</span>
+                            </div>
+                            <input type="range" id="slider-guest-follow-x" min="-6.0" max="6.0" step="0.1" value="0.0">
+                        </div>
+
+                        <div class="hud-row" style="align-items:center; justify-content:space-between; gap:6px;">
+                            <label style="display:flex; align-items:center; gap:5px; font-size:8.5px; color:#d8dbe2; cursor:pointer;">
+                                <input type="checkbox" id="check-guest-follow-spin" checked style="accent-color:#a855f7; cursor:pointer;"> Match DJ Logo Spin
+                            </label>
+                            <div style="display:flex; gap:3px;">
+                                <button type="button" class="btn-mini guest-follow-preset" data-fx="0" data-fy="-1.5" style="font-size:7.5px; padding:2px 5px;">Close</button>
+                                <button type="button" class="btn-mini guest-follow-preset" data-fx="0" data-fy="-2.2" style="font-size:7.5px; padding:2px 5px;">Below</button>
+                                <button type="button" class="btn-mini guest-follow-preset" data-fx="0" data-fy="-3.2" style="font-size:7.5px; padding:2px 5px;">Wide</button>
+                                <button type="button" class="btn-mini guest-follow-preset" data-fx="0" data-fy="2.2" style="font-size:7.5px; padding:2px 5px;">Above</button>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- AUTOMATION & POP-UP SCHEDULE -->
+                    <div class="hud-section" style="background:#0e121a; border:1px solid #2b2242; border-radius:6px; padding:8px 10px; margin-top:6px; margin-bottom:8px;">
+                        <div class="hud-row" style="margin-bottom:6px; align-items:center;">
+                            <span class="hud-label" style="color:#c084fc; font-weight:800;">⏱️ AUTOMATION &amp; POP-UP SCHEDULE</span>
+                            <span class="hud-badge" id="guest-sched-status-badge" style="font-size:7.5px;">ALWAYS ON</span>
+                        </div>
+
+                        <div class="mode-pills" id="guest-sched-mode-pills" style="margin-bottom:6px;">
+                            <button class="mode-pill active" data-guest-sched="always" title="Always visible when Guest DJ layer is turned on">Always Visible</button>
+                            <button class="mode-pill" data-guest-sched="interval" title="Pops up periodically on a scheduled frequency timer">Periodic Pop-Up</button>
+                        </div>
+
+                        <div style="display:grid; grid-template-columns:1fr 1fr; gap:6px; margin-bottom:6px;">
+                            <div>
+                                <div class="hud-label" style="font-size:8px; margin-bottom:2px;">HOW OFTEN (FREQ):</div>
+                                <select id="select-guest-freq" class="obs-url-input" style="width:100%; font-size:9.5px; padding:4px 6px; background:#090a0d;">
+                                    <option value="30">Every 30s</option>
+                                    <option value="60">Every 1 min</option>
+                                    <option value="120">Every 2 mins</option>
+                                    <option value="180">Every 3 mins</option>
+                                    <option value="300" selected>Every 5 mins</option>
+                                    <option value="600">Every 10 mins</option>
+                                    <option value="900">Every 15 mins</option>
+                                    <option value="1800">Every 30 mins</option>
+                                </select>
+                            </div>
+                            <div>
+                                <div class="hud-label" style="font-size:8px; margin-bottom:2px;">HOW LONG (STAY):</div>
+                                <select id="select-guest-dur" class="obs-url-input" style="width:100%; font-size:9.5px; padding:4px 6px; background:#090a0d;">
+                                    <option value="5">Stay 5s</option>
+                                    <option value="10">Stay 10s</option>
+                                    <option value="15">Stay 15s</option>
+                                    <option value="20" selected>Stay 20s</option>
+                                    <option value="30">Stay 30s</option>
+                                    <option value="45">Stay 45s</option>
+                                    <option value="60">Stay 60s</option>
+                                </select>
+                            </div>
+                        </div>
+
+                        <div style="margin-bottom:6px;">
+                            <div class="hud-label" style="font-size:8px; margin-bottom:2px;">TRANSITION &amp; REVEAL EFFECT:</div>
+                            <select id="select-guest-trans" class="obs-url-input" style="width:100%; font-size:9.5px; padding:4px 6px; background:#090a0d;">
+                                <option value="smooth_fade" selected>✨ Smooth Exponential Fade</option>
+                                <option value="zoom_pop">🎯 Scale Zoom &amp; Spring Pop</option>
+                                <option value="slide_top">⬇️ Slide Down from Top</option>
+                                <option value="slide_bottom">⬆️ Slide Up from Bottom</option>
+                                <option value="slide_left">➡️ Slide In from Left</option>
+                                <option value="slide_right">⬅️ Slide In from Right</option>
+                                <option value="neon_strobe">⚡ Neon Strobe Multi-Burst</option>
+                                <option value="cyber_glitch">👾 Cyber Hologram Glitch</option>
+                                <option value="spin_vortex">🌀 3D Spin &amp; Zoom Vortex</option>
+                                <option value="flip_card">🃏 3D Perspective Flip Card</option>
+                                <option value="instant">⚡ Instant Cut</option>
+                            </select>
+                        </div>
+
+                        <div style="display:flex; gap:4px;">
+                            <button class="btn-mini" id="btn-pop-guest-now" style="flex:1; font-size:9.5px; font-weight:800; padding:5px; background:linear-gradient(180deg, #9333ea 0%, #6b21a8 100%); border:1px solid #c084fc; color:#fff; cursor:pointer;" title="Manually pop Guest DJ logo now with chosen transition and duration">⚡ POP NOW</button>
+                            <button class="btn-mini" id="btn-pop-off-guest-now" style="font-size:9px; padding:5px 8px; background:rgba(255,255,255,0.06); border:1px solid rgba(255,255,255,0.2); color:#fff; cursor:pointer;" title="Dismiss Guest DJ logo now">⏹️ POP OFF</button>
+                        </div>
+                    </div>
+
+                    <!-- 1. Display Layer Mode -->
+                    <div class="hud-label" style="margin-top:6px; margin-bottom:3px;">DISPLAY LAYER MODE:</div>
+                    <div class="mode-pills" id="guest-mode-pills" style="margin-bottom:6px;">
+                        <button class="mode-pill active" data-guest-mode="hologram" title="Floating 3D Hologram in stage space">3D Front</button>
+                        <button class="mode-pill" data-guest-mode="backdrop" title="Gigantic Stadium Backdrop Wall">Backdrop</button>
+                        <button class="mode-pill" data-guest-mode="overlay" title="Crisp overlay watermark in front of 3D scene">Watermark</button>
+                    </div>
+
+                    <!-- 2. Blend & Cutout -->
+                    <div class="hud-label" style="margin-top:4px; margin-bottom:3px;">BLEND &amp; CUTOUT:</div>
+                    <div class="mode-pills" id="guest-blend-pills" style="margin-bottom:6px;">
+                        <button class="mode-pill" data-guest-blend="0" title="Knocks out black background with razor-sharp solid colors">Crisp Cutout</button>
+                        <button class="mode-pill" data-guest-blend="1" title="Additive neon glow hologram">Holo Glow</button>
+                        <button class="mode-pill active" data-guest-blend="2" title="Direct solid render with full colors & alpha">Direct Solid</button>
+                    </div>
+
+                    <!-- 3. 9-Way Directional Position (3x3 D-Pad) -->
+                    <div class="hud-label" style="margin-top:6px; margin-bottom:3px;">DIRECTIONAL POSITION (WHEN NOT FOLLOWING DJ):</div>
+                    <div class="mode-pills" id="guest-pos-pills" style="display:grid; grid-template-columns:repeat(3, 1fr); gap:3px; margin-bottom:6px;">
+                        <button class="mode-pill" data-guest-pos="top-left" title="Top Left">↖ TOP-L</button>
+                        <button class="mode-pill" data-guest-pos="top" title="Top Center">⬆ TOP</button>
+                        <button class="mode-pill" data-guest-pos="top-right" title="Top Right">↗ TOP-R</button>
+                        <button class="mode-pill" data-guest-pos="left" title="Left Center">⬅ LEFT</button>
+                        <button class="mode-pill" data-guest-pos="center" title="Screen Center">⏺ CENTER</button>
+                        <button class="mode-pill" data-guest-pos="right" title="Right Center">➡ RIGHT</button>
+                        <button class="mode-pill" data-guest-pos="bottom-left" title="Bottom Left">↙ BOT-L</button>
+                        <button class="mode-pill active" data-guest-pos="bottom" title="Bottom Center">⬇ BOTTOM</button>
+                        <button class="mode-pill" data-guest-pos="bottom-right" title="Bottom Right">↘ BOT-R</button>
+                    </div>
+
+                    <!-- 4. 3D Rotation & Spin (2x2 Grid) -->
+                    <div class="hud-label" style="margin-top:6px; margin-bottom:3px;">3D ROTATION &amp; SPIN:</div>
+                    <div class="mode-pills" id="guest-spin-pills" style="margin-top:2px; margin-bottom:6px; display:grid; grid-template-columns:repeat(2, 1fr); gap:3px;">
+                        <button class="mode-pill active" data-guest-spin="off" title="Static facing camera (or mirrors DJ spin when Following)">STATIC</button>
+                        <button class="mode-pill" data-guest-spin="center" title="Pure horizontal spin on local center point">CENTER SPIN</button>
+                        <button class="mode-pill" data-guest-spin="orbit" title="3D perspective depth offset orbit">3D ORBIT</button>
+                        <button class="mode-pill" data-guest-spin="freeroam" title="Drift and rotate freely across the entire screen">FREE ROAM</button>
+                    </div>
+
+                    <!-- 5. Sliders -->
+                    <div class="slider-row">
+                        <div class="slider-header">
+                            <span>SPIN / ROAM SPEED</span>
+                            <span class="val" id="guest-spin-speed-val">0.2x</span>
+                        </div>
+                        <input type="range" id="slider-guest-spin-speed" min="0.1" max="5.0" step="0.1" value="0.2">
+                    </div>
+
+                    <div class="slider-row">
+                        <div class="slider-header">
+                            <span>SIZE SCALE</span>
+                            <span class="val" id="guest-scale-val">0.58x of DJ</span>
+                        </div>
+                        <input type="range" id="slider-guest-scale" min="0.2" max="2.5" step="0.02" value="0.58">
+                    </div>
+
+                    <div class="hud-row" style="margin-top:2px; margin-bottom:6px; align-items:center; justify-content:space-between;">
+                        <span class="hud-label">📐 AUTO-SCALE TO MAIN DJ LOGO</span>
+                        <label style="display:flex; align-items:center; gap:5px; font-size:8.5px; color:#d8dbe2; cursor:pointer;" title="Automatically sizes Guest DJ Logo as a clean proportion of your active Main DJ Logo">
+                            <input type="checkbox" id="check-guest-match-dj-scale" checked style="accent-color:#a855f7; cursor:pointer;"> Proportional
+                        </label>
+                    </div>
+
+                    <div class="slider-row">
+                        <div class="slider-header">
+                            <span>CORNER / EDGE MARGIN</span>
+                            <span class="val" id="guest-edge-margin-val">16%</span>
+                        </div>
+                        <input type="range" id="slider-guest-edge-margin" min="0" max="25" step="1" value="16">
+                    </div>
+
+                    <div class="slider-row">
+                        <div class="slider-header">
+                            <span>VERTICAL NUDGE (Y-POS)</span>
+                            <span class="val" id="guest-offset-y-val">0%</span>
+                        </div>
+                        <input type="range" id="slider-guest-offset-y" min="-100" max="100" step="1" value="0">
+                    </div>
+
+                    <div class="slider-row">
+                        <div class="slider-header">
+                            <span>HORIZONTAL NUDGE (X-POS)</span>
+                            <span class="val" id="guest-offset-x-val">0%</span>
+                        </div>
+                        <input type="range" id="slider-guest-offset-x" min="-100" max="100" step="1" value="0">
+                    </div>
+
+                    <div class="slider-row">
+                        <div class="slider-header">
+                            <span>BASS PULSE IMPACT</span>
+                            <span class="val" id="guest-pulse-val">25%</span>
+                        </div>
+                        <input type="range" id="slider-guest-pulse" min="0" max="150" step="5" value="25">
+                    </div>
+
+                    <div class="slider-row">
+                        <div class="slider-header">
+                            <span>CONTRAST BOOSTER</span>
+                            <span class="val" id="guest-contrast-val">1.25x</span>
+                        </div>
+                        <input type="range" id="slider-guest-contrast" min="0.8" max="2.5" step="0.05" value="1.25">
+                    </div>
+
+                    <div class="slider-row">
+                        <div class="slider-header">
+                            <span>BRIGHTNESS MULTIPLIER</span>
+                            <span class="val" id="guest-bright-val">1.05x</span>
+                        </div>
+                        <input type="range" id="slider-guest-bright" min="0.5" max="2.5" step="0.05" value="1.05">
+                    </div>
+
+                    <div class="hud-row" style="margin-top:4px; align-items:center; justify-content:space-between;">
+                        <span class="hud-label">DARK CONTRAST SHIELD</span>
+                        <label style="display:flex; align-items:center; gap:5px; font-size:9px; color:#d8dbe2; cursor:pointer;">
+                            <input type="checkbox" id="check-guest-shield" checked style="accent-color:#a855f7; cursor:pointer;"> Active
                         </label>
                     </div>
                 </div>
@@ -2098,13 +2632,15 @@
                                 <!-- Populated with 10 user banks -->
                             </select>
                         </div>
+                        <button class="btn-mini" id="btn-rescan-video-bank" style="font-size:8.5px; font-weight:800; padding:4px 8px; background:rgba(255,170,0,0.16); border:1px solid rgba(255,170,0,0.55); color:#ffcc44; white-space:nowrap; display:inline-flex; align-items:center; gap:3px; cursor:pointer;" title="Rescan current video bank folder (and fill any empty banks)">🔄 RESCAN</button>
                         <button class="btn-mini" id="btn-reveal-finder" style="font-size:8.5px; font-weight:700; padding:4px 7px; background:rgba(255,255,255,0.06); border:1px solid rgba(255,255,255,0.18); color:#e5e7ec; white-space:nowrap; display:inline-flex; align-items:center; gap:3px;" title="Reveal current bank folder in macOS Finder">📂 FINDER</button>
                     </div>
                     <div class="video-bank-actions-row">
                         <button class="btn-mini" id="btn-choose-video-folder" style="flex:1; min-width:85px; font-size:9px; font-weight:800; padding:5px 6px; background:rgba(0,255,204,0.15); border:1px solid rgba(0,255,204,0.45); color:#00ffcc; white-space:nowrap; text-align:center;" title="Choose local folder containing video files (.mp4, .webm, .mov)">📁 OPEN FOLDER</button>
-                        <button class="btn-mini" id="btn-choose-video-files" style="flex:1; min-width:62px; font-size:9px; font-weight:700; padding:5px 6px; background:rgba(0,170,255,0.15); border:1px solid rgba(0,170,255,0.45); color:#00aaff; white-space:nowrap; text-align:center;" title="Select individual video files (.mp4, .webm, .mov)">🎞️ FILES</button>
-                        <button class="btn-mini" id="btn-scan-mac-path" style="flex:1; min-width:58px; font-size:9px; font-weight:700; padding:5px 6px; background:rgba(255,255,255,0.06); border:1px solid rgba(255,255,255,0.18); color:#e5e7ec; white-space:nowrap; text-align:center;" title="Enter direct Mac folder path">🔍 PATH</button>
-                        <button class="btn-mini" id="btn-load-demo-videos" style="flex:1; min-width:58px; font-size:9px; font-weight:700; padding:5px 6px; background:rgba(255,0,85,0.12); border:1px solid rgba(255,0,85,0.35); color:#ff3377; white-space:nowrap; text-align:center;" title="Load high-res Demo VJ Clips instantly">✨ DEMO</button>
+                        <button class="btn-mini" id="btn-choose-video-files" style="flex:1; min-width:58px; font-size:9px; font-weight:700; padding:5px 6px; background:rgba(0,170,255,0.15); border:1px solid rgba(0,170,255,0.45); color:#00aaff; white-space:nowrap; text-align:center;" title="Select individual video files (.mp4, .webm, .mov)">🎞️ FILES</button>
+                        <button class="btn-mini" id="btn-scan-mac-path" style="flex:1; min-width:54px; font-size:9px; font-weight:700; padding:5px 6px; background:rgba(255,255,255,0.06); border:1px solid rgba(255,255,255,0.18); color:#e5e7ec; white-space:nowrap; text-align:center;" title="Enter direct Mac folder path">🔍 PATH</button>
+                        <button class="btn-mini" id="btn-rescan-all-video-banks" style="flex:1; min-width:74px; font-size:9px; font-weight:800; padding:5px 6px; background:rgba(255,170,0,0.14); border:1px solid rgba(255,170,0,0.45); color:#ffcc44; white-space:nowrap; text-align:center;" title="Rescan all 10 video bank folders from disk">🔄 ALL BANKS</button>
+                        <button class="btn-mini" id="btn-load-demo-videos" style="flex:1; min-width:54px; font-size:9px; font-weight:700; padding:5px 6px; background:rgba(255,0,85,0.12); border:1px solid rgba(255,0,85,0.35); color:#ff3377; white-space:nowrap; text-align:center;" title="Load high-res Demo VJ Clips instantly">✨ DEMO</button>
                         <input type="file" id="file-video-folder" webkitdirectory directory multiple style="opacity:0; position:absolute; z-index:-1; width:1px; height:1px; pointer-events:none;">
                         <input type="file" id="file-video-files" multiple accept="video/mp4,video/webm,video/quicktime,video/ogg,.mp4,.webm,.mov,.m4v" style="opacity:0; position:absolute; z-index:-1; width:1px; height:1px; pointer-events:none;">
                     </div>
@@ -2127,9 +2663,10 @@
                     <div class="video-setup-icon">📁</div>
                     <div class="video-setup-title">NO VIDEOS IN ACTIVE BANK</div>
                     <div class="video-setup-desc">
-                        Select a folder on your Mac containing your video files (<code style="color:#00ffcc;">.mp4, .webm, .mov</code>), pick video files directly, or load the instant Demo VJ Loops. Details of your folder locations are remembered for 1-click selection across banks!
+                        Click <strong>🔄 RESCAN VIDEO BANKS</strong> to reload your saved Mac video folders, select a folder containing your video files (<code style="color:#00ffcc;">.mp4, .webm, .mov</code>), or load the instant Demo VJ Loops.
                     </div>
                     <div class="video-setup-actions" style="justify-content:center; display:flex; flex-wrap:wrap; gap:8px;">
+                        <button class="video-btn-primary" id="btn-setup-rescan-videos" style="font-size:11px; padding:10px 18px; background:linear-gradient(135deg, rgba(255,170,0,0.3), rgba(255,120,0,0.2)); border-color:#ffaa00; color:#ffcc44;">🔄 RESCAN VIDEO BANKS</button>
                         <button class="video-btn-primary" id="btn-setup-choose-folder" style="font-size:11px; padding:10px 18px;">📁 SELECT VIDEO FOLDER</button>
                         <button class="video-btn-primary" id="btn-setup-choose-files" style="font-size:11px; padding:10px 18px; background:linear-gradient(135deg, rgba(0,170,255,0.3), rgba(0,255,204,0.2)); border-color:#00aaff; color:#00aaff;">🎞️ SELECT VIDEO FILES</button>
                         <button class="video-btn-primary" id="btn-setup-load-demo" style="font-size:11px; padding:10px 18px; background:linear-gradient(135deg, rgba(255,0,85,0.3), rgba(255,100,0,0.2)); border-color:#ff0055; color:#ff3377;">✨ LOAD DEMO VJ CLIPS</button>
@@ -2691,11 +3228,19 @@
                             <span id="setup-audio-mode-badge" class="hud-badge" style="border-color: #00ffcc; color: #00ffcc; font-size: 7.5px;">AUTO-INTERFACE</span>
                         </div>
                         <p style="font-size: 8.5px; color: #9aa0b0; margin: 0 0 10px 0; line-height: 1.4;">
-                            Auto-prioritizes and connects to your USB / Thunderbolt audio interface (Behringer UMC, Focusrite Scarlett, Pioneer, Denon) immediately upon plug-in. Remembers your preferred device name across disconnects.
+                            Defaults to your <strong style="color:#00ffcc;">Behringer UMC404HD</strong> USB audio interface on startup and plug-in, with automatic fallback to other studio interfaces or system input.
                         </p>
                         <div style="display: flex; flex-direction: column; gap: 6px;">
+                            <label for="setup-prefer-umc404hd" style="display: flex; align-items: center; gap: 8px; padding: 7px 9px; background: rgba(0,255,204,0.08); border: 1px solid rgba(0,255,204,0.35); border-radius: 5px; cursor: pointer;">
+                                <input type="checkbox" id="setup-prefer-umc404hd" checked style="width: 14px; height: 14px; accent-color: #00ffcc; cursor: pointer; flex-shrink: 0;">
+                                <span style="display: flex; flex-direction: column; gap: 1px;">
+                                    <span style="font-size: 9.5px; font-weight: 800; color: #ffffff; letter-spacing: 0.2px;">🔌 Prefer Behringer UMC404HD as Default</span>
+                                    <span style="font-size: 7.5px; color: #9aa0b0;">Auto-locks onto UMC404HD 192k on launch &amp; USB reconnect</span>
+                                </span>
+                            </label>
                             <select id="setup-preferred-audio-device" class="hud-select" style="width: 100%; font-size: 9.5px; padding: 6px 8px;">
-                                <option value="auto">⚡ Auto-Prioritize External Audio Interface (Recommended)</option>
+                                <option value="umc404hd">🔌 Behringer UMC404HD (Default Preferred)</option>
+                                <option value="auto">⚡ Auto-Prioritize Any External Audio Interface</option>
                                 <option value="default">Default System Audio Input</option>
                             </select>
                             <div style="display: flex; gap: 6px;">
@@ -2704,7 +3249,7 @@
                                 </button>
                             </div>
                             <div id="setup-audio-fallback-notice" style="font-size: 8px; color: #ffaa00; font-family: 'JetBrains Mono', monospace; display: none;">
-                                ⚠️ External interface not detected. Operating in ambient MacBook mic mode.
+                                ⚠️ UMC404HD not detected. Using fallback audio input.
                             </div>
                         </div>
                     </div>
@@ -3254,15 +3799,17 @@
         <!-- Category Filter Tabs -->
         <div class="category-tabs">
             <div class="cat-tab-group">
-                <button class="cat-tab active" data-category="all">⚡ All (25)</button>
-                <button class="cat-tab" data-category="eq">📊 Equalizers &amp; Decks</button>
-                <button class="cat-tab" data-category="disco">🪩 Disco &amp; Stage</button>
+                <button class="cat-tab active" data-category="all">⚡ All (39)</button>
+                <button class="cat-tab" data-category="eq">📊 EQ</button>
+                <button class="cat-tab" data-category="disco">🪩 Disco</button>
                 <button class="cat-tab" data-category="laser">⚡ Lasers</button>
-                <button class="cat-tab" data-category="wire">🕸️ Cyber &amp; Retro</button>
-                <button class="cat-tab" data-category="anthems">🎵 Track Anthems</button>
-                <button class="cat-tab" data-category="space">🌌 Space &amp; Galaxy</button>
-                <button class="cat-tab" data-category="spooky">🎃 Halloween Spooky</button>
-                <button class="cat-tab" data-category="video">🎬 Video Loops</button>
+                <button class="cat-tab" data-category="wire">🕸️ Cyber</button>
+                <button class="cat-tab" data-category="anthems">🎵 Anthems</button>
+                <button class="cat-tab" data-category="space">🌌 Space</button>
+                <button class="cat-tab" data-category="spooky">🎃 Spooky</button>
+                <button class="cat-tab" data-category="christmas">🎄 Christmas</button>
+                <button class="cat-tab" data-category="newyear">🎆 New Year</button>
+                <button class="cat-tab" data-category="video">🎬 Video</button>
             </div>
             <div class="vj-actions">
                 <button class="matrix-btn" id="btn-open-scene-matrix" title="Open Scene Configuration, Parameter Memory &amp; Reactive Matrix [Hot key: M]" style="background:linear-gradient(135deg, rgba(0,255,204,0.18), rgba(255,170,0,0.18)); border:1px solid rgba(0,255,204,0.5); color:#00ffcc; font-size:11px; font-weight:800; padding:4px 10px; border-radius:5px; cursor:pointer; display:inline-flex; align-items:center; gap:6px;"><span class="fx-key" style="background:#000; color:#ffaa00; border:1px solid #ffaa00; font-size:9px; padding:1px 4px; border-radius:3px; font-weight:800;">M</span> ⚙️ SCENE CONFIG</button>
@@ -3298,6 +3845,20 @@
             <button class="fx-btn" data-fx="22" data-cat="video" title="Scene 23: Cyber Cinema 3D Video Arena [Hotkey: V]"><span class="fx-key">V</span> 🎬 23: Cyber Cinema</button>
             <button class="fx-btn" data-fx="23" data-cat="wire" title="Scene 24: Retro VHS Text [\]"><span class="fx-key">\</span> 📼 24: Retro VHS Text</button>
             <button class="fx-btn" data-fx="24" data-cat="anthems" title="Scene 25: Another Chance [']"><span class="fx-key">'</span> ❤️ 25: Another Chance</button>
+            <button class="fx-btn" data-fx="25" data-cat="christmas" title="Scene 26: Retro Glitch Xmas [;]"><span class="fx-key">;</span> 🎄 26: Retro Glitch Xmas</button>
+            <button class="fx-btn" data-fx="26" data-cat="christmas" title="Scene 27: Spinning Xmas Bauble [,]"><span class="fx-key">,</span> 🔴 27: Xmas Bauble</button>
+            <button class="fx-btn" data-fx="27" data-cat="christmas" title="Scene 28: Hanging Xmas Baubles [.]"><span class="fx-key">.</span> ✨ 28: Hanging Baubles</button>
+            <button class="fx-btn" data-fx="28" data-cat="christmas" title="Scene 29: Christmas Ski Village [K]"><span class="fx-key">K</span> 🎿 29: Ski Village</button>
+            <button class="fx-btn" data-fx="29" data-cat="christmas" title="Scene 30: Cosy Realistic Fireplace [J]"><span class="fx-key">J</span> 🔥 30: Cosy Fireplace</button>
+            <button class="fx-btn" data-fx="30" data-cat="christmas" title="Scene 31: 8-Bit Winter Arcade [B]"><span class="fx-key">B</span> 🕹️ 31: 8-Bit Winter</button>
+            <button class="fx-btn" data-fx="31" data-cat="christmas" title="Scene 32: Cyber-Reindeer Wireframe Herd [X]"><span class="fx-key">X</span> 🦌 32: Cyber-Reindeer</button>
+            <button class="fx-btn" data-fx="32" data-cat="newyear" title="Scene 33: London NYE: Big Ben &amp; London Eye [F6]"><span class="fx-key">F6</span> 🎡 33: London Big Ben</button>
+            <button class="fx-btn" data-fx="33" data-cat="newyear" title="Scene 34: Beat-Synced Pyrotechnics [F7]"><span class="fx-key">F7</span> 🎆 34: Beat Pyro</button>
+            <button class="fx-btn" data-fx="34" data-cat="newyear" title="Scene 35: Liquid Gold &amp; Champagne [F8]"><span class="fx-key">F8</span> 🥂 35: Liquid Gold</button>
+            <button class="fx-btn" data-fx="35" data-cat="newyear" title="Scene 36: Laser Tunnel &amp; Mirrorball [F9]"><span class="fx-key">F9</span> 🪩 36: Mirrorball Lasers</button>
+            <button class="fx-btn" data-fx="36" data-cat="newyear" title="Scene 37: 2026 → 2027 Year Morph [F10]"><span class="fx-key">F10</span> ✨ 37: 2026→2027</button>
+            <button class="fx-btn" data-fx="37" data-cat="disco" title="Scene 38: Laser Mirrorball [D]"><span class="fx-key">D</span> 🪩 38: Laser Mirrorball</button>
+            <button class="fx-btn" data-fx="38" data-cat="eq christmas" title="Scene 39: Christmas Wave [Z]"><span class="fx-key">Z</span> 🎄 39: Christmas Wave</button>
         </div></div>
     </div>
 
@@ -3507,13 +4068,17 @@
                 </div>
 
                 <div class="matrix-category-chips" id="matrix-category-chips">
-                    <button class="matrix-chip active" data-cat="all">⚡ All (22)</button>
-                    <button class="matrix-chip" data-cat="eq">📊 Equalizers &amp; Decks</button>
-                    <button class="matrix-chip" data-cat="laser">⚡ Lasers</button>
+                    <button class="matrix-chip active" data-cat="all">⚡ All (39)</button>
+                    <button class="matrix-chip" data-cat="eq">📊 EQ</button>
                     <button class="matrix-chip" data-cat="disco">🪩 Disco</button>
+                    <button class="matrix-chip" data-cat="laser">⚡ Lasers</button>
+                    <button class="matrix-chip" data-cat="wire">🕸️ Cyber</button>
+                    <button class="matrix-chip" data-cat="anthems">🎵 Anthems</button>
+                    <button class="matrix-chip" data-cat="space">🌌 Space</button>
                     <button class="matrix-chip" data-cat="spooky">🎃 Spooky</button>
-                    <button class="matrix-chip" data-cat="wire">🕸️ Cyber &amp; Retro</button>
-                    <button class="matrix-chip" data-cat="space">🌌 Space &amp; Galaxy</button>
+                    <button class="matrix-chip" data-cat="christmas">🎄 Christmas</button>
+                    <button class="matrix-chip" data-cat="newyear">🎆 New Year</button>
+                    <button class="matrix-chip" data-cat="video">🎬 Video</button>
                 </div>
 
                 <label class="matrix-checkbox-label">

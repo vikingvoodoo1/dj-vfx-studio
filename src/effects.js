@@ -96,6 +96,23 @@ import {
 } from './vfx/deck-hud-renderer.js';
 import { createRetroVhsTextScene } from './vfx/retro-vhs-text.js';
 import { createAnotherChanceScene } from './vfx/another-chance.js';
+import { createRetroXmasGlitchScene } from './vfx/retro-xmas-glitch.js';
+import { createChristmasBaubleScene } from './vfx/christmas-bauble.js';
+import { createHangingXmasBaublesScene } from './vfx/hanging-xmas-baubles.js';
+import { createChristmasSkiVillageScene } from './vfx/christmas-ski-village.js';
+import { createThermalFireplaceScene } from './vfx/thermal-fireplace.js';
+import { createArcadeWinter8BitScene } from './vfx/arcade-winter-8bit.js';
+import { createCyberReindeerHerdScene } from './vfx/cyber-reindeer-herd.js';
+import { createNyeClockworkCountdownScene } from './vfx/nye-clockwork-countdown.js';
+import { createNyePyroBurstsScene } from './vfx/nye-pyro-bursts.js';
+import { createNyeLiquidChampagneScene } from './vfx/nye-liquid-champagne.js';
+import { createNyeMirrorballLasersScene } from './vfx/nye-mirrorball-lasers.js';
+import { createNyeKineticYearMorphScene } from './vfx/nye-kinetic-year-morph.js';
+import { createDiscoLaserMirrorballScene } from './vfx/disco-laser-mirrorball.js';
+import { createDeckWaveCore, createDeckWaveScene } from './vfx/deck-wave-engine.js';
+import { createLogoSantaHatRig, isChristmasSceneIndex } from './vfx/christmas-santa-hat.js';
+import { createNewYearOverlaysRig } from './vfx/newyear-overlays-rig.js';
+import { createGuestLogoRig } from './vfx/guest-logo-rig.js';
 
 export function createVFXScene(container) {
     const roundStarTex = createRoundStarTexture();
@@ -114,6 +131,21 @@ export function createVFXScene(container) {
     const camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.1, 1000);
     camera.position.set(0, 0, 16);
 
+    // Aspect-adaptive horizontal FOV guard: prevents 3D scenes (Ski Village, London Big Ben,
+    // Cyber-Reindeer, Haunted Manor, etc.) from zooming in / cropping left & right subjects when
+    // Chrome goes full-screen on 16:9 TVs (aspect=1.78) or 16:10 displays vs wide windowed Chrome (~2.0).
+    const REF_WIDE_ASPECT = 1.98;
+    const REF_HALF_TAN_H = Math.tan(THREE.MathUtils.degToRad(30.0)) * REF_WIDE_ASPECT;
+    let lastAdaptiveFov = 60.0;
+    function getAdaptiveBaseFov(fxIndex = currentFXIndex) {
+        // Keep exact 60° on fixed 16:9 HUD wave planes (FX 3 Hellfire & FX 38 Christmas Wave)
+        if (fxIndex === 3 || fxIndex === 38) return 60.0;
+        const asp = (camera.aspect && Number.isFinite(camera.aspect)) ? camera.aspect : (16 / 9);
+        if (asp >= REF_WIDE_ASPECT) return 60.0;
+        const neededRad = 2.0 * Math.atan(REF_HALF_TAN_H / Math.max(1.25, asp));
+        return Math.min(72.0, Math.max(60.0, THREE.MathUtils.radToDeg(neededRad)));
+    }
+
     function getOptimalPixelRatio() {
         const dpr = window.devicePixelRatio || 1;
         // Direct video mode renders <video> natively via hardware decoder; keep transparent WebGL overlay light (1.0x)
@@ -125,7 +157,7 @@ export function createVFXScene(container) {
             return Math.min(dpr, 1.5);
         }
         const maxDim = Math.max(window.innerWidth, window.innerHeight);
-        if (maxDim >= 1920) return 1.0;
+        if (maxDim >= 1280) return 1.0;
         return Math.min(dpr, 1.25);
     }
 
@@ -271,6 +303,7 @@ export function createVFXScene(container) {
     const shieldMat = logoShieldMat;
     logoShieldMesh = new THREE.Mesh(new THREE.PlaneGeometry(16, 16), logoShieldMat);
     logoShieldMesh.renderOrder = 9998;
+    logoShieldMesh.visible = false; // Replaced by tight glyph-contour shadow inside HighClarityLogoShader (zero oval banding halo!)
 
     // Logo Mesh with High-Clarity Shader (Renders in front of all 3D scene objects)
     const logoGeo = new THREE.PlaneGeometry(16, 16);
@@ -280,9 +313,10 @@ export function createVFXScene(container) {
             uOpacity: { value: logoBaseOpacity },
             uContrast: { value: logoContrast },
             uBrightness: { value: logoBrightness },
-            uLumaCutoff: { value: 0.08 },
-            uLumaSmooth: { value: 0.06 },
-            uBlendMode: { value: 0 }
+            uLumaCutoff: { value: 0.11 },
+            uLumaSmooth: { value: 0.10 },
+            uBlendMode: { value: 0 },
+            uShadowStrength: { value: 0.72 }
         },
         vertexShader: HighClarityLogoShader.vertexShader,
         fragmentShader: HighClarityLogoShader.fragmentShader,
@@ -300,6 +334,7 @@ export function createVFXScene(container) {
     logoGroup.add(logoPivot);
     logoPivot.add(logoShieldMesh);
     logoPivot.add(logoMesh);
+    const logoSantaHatRig = createLogoSantaHatRig(logoPivot);
 
     let logoOffsetY = 0.0; // Normalized -1.0 to +1.0 relative to viewport half-height
     let logoOffsetX = 0.0; // Normalized -1.0 to +1.0 relative to viewport half-width
@@ -318,17 +353,20 @@ export function createVFXScene(container) {
             baseW = 45 * logoBaseScale;
             logoShaderMat.blending = THREE.AdditiveBlending;
             if (logoShieldMesh) logoShieldMesh.visible = false;
+            logoShaderMat.uniforms.uShadowStrength.value = 0.0;
         } else if (logoMode === 'hologram') {
             baseZ = 6.9;
             baseW = (logoPosition === 'center' ? 7.5 : 4.8) * logoBaseScale;
             logoShaderMat.blending = THREE.NormalBlending;
-            if (logoShieldMesh) logoShieldMesh.visible = isShieldActive;
+            if (logoShieldMesh) logoShieldMesh.visible = false;
+            logoShaderMat.uniforms.uShadowStrength.value = isShieldActive ? 0.72 : 0.0;
         } else {
             // Default: Overlay / Watermark
             baseZ = 12.0;
             baseW = 4.8 * logoBaseScale;
             logoShaderMat.blending = THREE.NormalBlending;
-            if (logoShieldMesh) logoShieldMesh.visible = isShieldActive;
+            if (logoShieldMesh) logoShieldMesh.visible = false;
+            logoShaderMat.uniforms.uShadowStrength.value = isShieldActive ? 0.72 : 0.0;
         }
 
         // Base dimensions factoring in user-selected scale
@@ -370,7 +408,7 @@ export function createVFXScene(container) {
             case 'center-top':
             case 'top-center':
                 posX = 0;
-                posY = visibleHalfH - halfLogoH - marginY;
+                posY = visibleHalfH - halfLogoH - (visibleHalfH * 0.03);
                 break;
             case 'bottom':
             case 'center-bottom':
@@ -583,6 +621,7 @@ export function createVFXScene(container) {
     });
     stationLogoShieldMesh = new THREE.Mesh(new THREE.PlaneGeometry(16, 16), stationShieldMat);
     stationLogoShieldMesh.renderOrder = 9998;
+    stationLogoShieldMesh.visible = false; // Replaced by tight glyph-contour shadow inside HighClarityLogoShader
 
     const stationLogoGeo = new THREE.PlaneGeometry(16, 16);
     const stationLogoShaderMat = new THREE.ShaderMaterial({
@@ -591,9 +630,10 @@ export function createVFXScene(container) {
             uOpacity: { value: stationLogoBaseOpacity },
             uContrast: { value: stationLogoContrast },
             uBrightness: { value: stationLogoBrightness },
-            uLumaCutoff: { value: 0.05 },
-            uLumaSmooth: { value: 0.05 },
-            uBlendMode: { value: 2 } // Default to Direct (2) for PNG logos to keep full color & opacity
+            uLumaCutoff: { value: 0.10 },
+            uLumaSmooth: { value: 0.09 },
+            uBlendMode: { value: 2 }, // Default to Direct (2) for PNG logos to keep full color & opacity
+            uShadowStrength: { value: 0.72 }
         },
         vertexShader: HighClarityLogoShader.vertexShader,
         fragmentShader: HighClarityLogoShader.fragmentShader,
@@ -627,17 +667,20 @@ export function createVFXScene(container) {
             baseW = 45 * stationLogoBaseScale;
             stationLogoShaderMat.blending = THREE.AdditiveBlending;
             if (stationLogoShieldMesh) stationLogoShieldMesh.visible = false;
+            stationLogoShaderMat.uniforms.uShadowStrength.value = 0.0;
         } else if (stationLogoMode === 'hologram') {
             baseZ = 6.9;
             baseW = (stationLogoPosition === 'center' ? 7.5 : 4.8) * stationLogoBaseScale;
             stationLogoShaderMat.blending = THREE.NormalBlending;
-            if (stationLogoShieldMesh) stationLogoShieldMesh.visible = isStationShieldActive;
+            if (stationLogoShieldMesh) stationLogoShieldMesh.visible = false;
+            stationLogoShaderMat.uniforms.uShadowStrength.value = isStationShieldActive ? 0.72 : 0.0;
         } else {
             // Default: Overlay / Broadcast watermark
             baseZ = 12.0;
             baseW = 4.8 * stationLogoBaseScale;
             stationLogoShaderMat.blending = THREE.NormalBlending;
-            if (stationLogoShieldMesh) stationLogoShieldMesh.visible = isStationShieldActive;
+            if (stationLogoShieldMesh) stationLogoShieldMesh.visible = false;
+            stationLogoShaderMat.uniforms.uShadowStrength.value = isStationShieldActive ? 0.72 : 0.0;
         }
 
         // Base dimensions factoring in user-selected scale
@@ -871,9 +914,8 @@ export function createVFXScene(container) {
 
     function setStationLogoShieldVisible(visible) {
         isStationShieldActive = !!visible;
-        if (stationLogoShieldMesh && stationLogoMode !== 'backdrop') {
-            stationLogoShieldMesh.visible = isStationShieldActive;
-        }
+        if (stationLogoShieldMesh) stationLogoShieldMesh.visible = false;
+        stationLogoShaderMat.uniforms.uShadowStrength.value = (isStationShieldActive && stationLogoMode !== 'backdrop') ? 0.72 : 0.0;
     }
 
     function setStationLogoSpinMode(mode) {
@@ -1542,1171 +1584,18 @@ export function createVFXScene(container) {
     }
 
     // -------------------------------------------------------------------------
-    // FX 3: 🎚️ DJ DECK SCROLLING AUDIO WAVEFORMS (Authentic 3-Band RGB & Phase Sync)
+    // FX 3: 🔥 HELLFIRE WAVE (Shared Modular Deck Wave Engine — theme: 'hellfire')
+    // Shares 100% of telemetry, fader handover, transition smoke & shaders with FX 38 (Christmas Wave)
     // -------------------------------------------------------------------------
     const gDJWaveforms = createFXGroup();
-
-    // 1. Live 3-Band Rolling Spectral History Buffer (512 slices wide x 2 deck rows)
-    const djAudioHistoryData = new Uint8Array(512 * 2 * 4);
-    // Initialize with organic default wave groove so it looks rich before first audio frame
-    for (let i = 0; i < 512; i++) {
-        const u = i / 512.0;
-        const phi = (i / 512) * Math.PI * 16.0;
-        const b1 = Math.floor((Math.sin(phi) * 0.4 + 0.5) * 180);
-        const m1 = Math.floor((Math.sin(phi * 2.1) * 0.3 + 0.5) * 160);
-        const h1 = Math.floor((Math.sin(phi * 4.3) * 0.25 + 0.4) * 140);
-        const t1 = (i % 32 === 0) ? 220 : 0;
-
-        const idx1 = i * 4;
-        djAudioHistoryData[idx1]     = b1;
-        djAudioHistoryData[idx1 + 1] = m1;
-        djAudioHistoryData[idx1 + 2] = h1;
-        djAudioHistoryData[idx1 + 3] = t1;
-
-        // Deck 2 Synthetic Track Profile (Distinct club track arrangement for seamless dual-deck blending)
-        let prof2 = 0.52;
-        let bRatio2 = 0.38;
-        let mRatio2 = 0.62;
-        if (u < 0.12) {
-            prof2 = 0.42 + Math.sin(u * 90.0) * 0.09;
-            bRatio2 = 0.30;
-        } else if (u < 0.32) {
-            prof2 = 0.65 + Math.sin(u * 110.0) * 0.12 + Math.cos(u * 220.0) * 0.05;
-            bRatio2 = 0.40;
-        } else if (u < 0.45) {
-            prof2 = 0.92 + Math.sin(u * 140.0) * 0.08;
-            bRatio2 = 0.42;
-        } else if (u < 0.58) {
-            prof2 = 0.32 + Math.sin(u * 50.0) * 0.08;
-            bRatio2 = 0.08; // Atmospheric breakdown
-        } else if (u < 0.88) {
-            prof2 = 0.98 + Math.sin(u * 160.0) * 0.05 + Math.cos(u * 310.0) * 0.04;
-            bRatio2 = 0.44; // Main high-energy drop
-        } else {
-            prof2 = (0.50 + Math.sin(u * 80.0) * 0.08) * ((1.0 - u) / 0.12);
-        }
-        const b2 = Math.floor(prof2 * bRatio2 * 255);
-        const m2 = Math.floor(prof2 * mRatio2 * 255);
-        const h2 = Math.floor(prof2 * 0.85 * 255);
-        const t2 = (i % 32 === 0) ? 220 : 0;
-
-        const idx2 = (512 + i) * 4;
-        djAudioHistoryData[idx2]     = b2;
-        djAudioHistoryData[idx2 + 1] = m2;
-        djAudioHistoryData[idx2 + 2] = h2;
-        djAudioHistoryData[idx2 + 3] = t2;
-    }
-
-    const djAudioHistoryTex = new THREE.DataTexture(djAudioHistoryData, 512, 2, THREE.RGBAFormat, THREE.UnsignedByteType);
-    djAudioHistoryTex.minFilter = THREE.LinearFilter;
-    djAudioHistoryTex.magFilter = THREE.LinearFilter;
-    djAudioHistoryTex.wrapS = THREE.RepeatWrapping;
-    djAudioHistoryTex.wrapT = THREE.ClampToEdgeWrapping;
-    djAudioHistoryTex.needsUpdate = true;
-
-    // 2. Waveform GPU Shader Material
-    const djWaveMat = new THREE.ShaderMaterial({
-        uniforms: {
-            uAudioHistory: { value: djAudioHistoryTex },
-            uHeadPos: { value: 0.0 },
-            uTime: { value: 0.0 },
-            uBass: { value: 0.0 },
-            uMid: { value: 0.0 },
-            uTreble: { value: 0.0 },
-            uTransient: { value: 0.0 },
-            uBPM: { value: 126.0 },
-            uDeck2BPM: { value: 126.0 },
-            uBeatPhase: { value: 0.0 },
-            uTrackProgress: { value: 0.35 },
-            uDeck1Progress: { value: 0.35 },
-            uDeck2Progress: { value: 0.0 },
-            uDeck1Weight: { value: 1.0 },
-            uDeck2Weight: { value: 0.0 },
-            uPrimaryDeck: { value: 1.0 },
-            uDeck2Active: { value: 0.0 },
-            uPlayState: { value: 1.0 },
-            uZoom: { value: 0.08 },
-            uLoopActive: { value: 0.0 },
-            uLoopStart: { value: 0.0 },
-            uLoopEnd: { value: 0.0 },
-            uDeck1SmokePhase: { value: 0.0 },
-            uDeck2SmokePhase: { value: 1.0 },
-            uTotalBeats: { value: 776.1085 },
-            uDeck1TotalBeats: { value: 776.1085 },
-            uDeck2TotalBeats: { value: 756.0 }
-        },
-        vertexShader: DJDeckWaveformShader.vertexShader,
-        fragmentShader: DJDeckWaveformShader.fragmentShader,
-        transparent: true,
-        blending: THREE.AdditiveBlending,
-        side: THREE.DoubleSide,
-        depthWrite: false
+    const deckWaveCore = createDeckWaveCore({ loadDeckArtwork });
+    const hellfireWaveScene = createDeckWaveScene(gDJWaveforms, deckWaveCore, {
+        theme: 'hellfire',
+        DJDeckWaveformShader,
+        renderDJDeckHUD,
+        getPiratesCandleFlicker,
+        starburstTex
     });
-    const djWaveMesh = new THREE.Mesh(new THREE.PlaneGeometry(36.5, 20.5), djWaveMat);
-    djWaveMesh.position.set(0, 0, -2.0);
-    gDJWaveforms.add(djWaveMesh);
-
-    // 2b. Wave Smoke Shader (Atmospheric vapor & dense billowing smoke phase-out on inactive decks)
-    const WaveSmokeShader = {
-        uniforms: {
-            uAudioHistory: { value: djAudioHistoryTex },
-            uTrackProgress: { value: 0.35 },
-            uDeck1Progress: { value: 0.35 },
-            uDeck2Progress: { value: 0.0 },
-            uDeck1Weight: { value: 1.0 },
-            uDeck2Weight: { value: 0.0 },
-            uDeck1SmokePhase: { value: 0.0 },
-            uDeck2SmokePhase: { value: 1.0 },
-            uPrimaryDeck: { value: 1.0 },
-            uTransitionBlend: { value: 0.0 },
-            uZoom: { value: 0.08 },
-            uTime: { value: 0.0 },
-            uBass: { value: 0.0 },
-            uTransient: { value: 0.0 }
-        },
-        vertexShader: `
-            varying vec2 vUv;
-            varying vec3 vWorldPos;
-            void main() {
-                vUv = uv;
-                vec4 worldPos = modelMatrix * vec4(position, 1.0);
-                vWorldPos = worldPos.xyz;
-                gl_Position = projectionMatrix * viewMatrix * worldPos;
-            }
-        `,
-        fragmentShader: `
-            varying vec2 vUv;
-            varying vec3 vWorldPos;
-            uniform sampler2D uAudioHistory;
-            uniform float uTrackProgress;
-            uniform float uDeck1Progress;
-            uniform float uDeck2Progress;
-            uniform float uDeck1Weight;
-            uniform float uDeck2Weight;
-            uniform float uDeck1SmokePhase;
-            uniform float uDeck2SmokePhase;
-            uniform float uPrimaryDeck;
-            uniform float uTransitionBlend;
-            uniform float uZoom;
-            uniform float uTime;
-            uniform float uBass;
-            uniform float uTransient;
-
-            // Ultra-realistic multi-octave convective smoke vorticity matching theatrical club fog
-            float waveSmokeTurbulence(vec3 p) {
-                float w1 = sin(p.x * 1.35 + p.y * 0.95 + sin(p.z * 1.15 + p.x * 0.65)) * 0.5 + 0.5;
-                float w2 = sin(p.y * 2.10 - p.z * 1.65 + sin(p.x * 1.85 + p.y * 0.45)) * 0.5 + 0.5;
-                float w3 = cos(p.z * 3.10 + p.x * 2.45 - p.y * 1.40) * 0.5 + 0.5;
-                return w1 * 0.55 + w2 * 0.32 + w3 * 0.18;
-            }
-
-            void main() {
-                // 1. Audio wave lobe sampling at this X coordinate
-                float headPos = uTrackProgress;
-                float sampleU = clamp(headPos + (vUv.x - 0.5) * uZoom, 0.0, 1.0);
-                vec4 audioSlice = texture2D(uAudioHistory, vec2(sampleU, 0.25));
-                float waveAmp = (audioSlice.r * 0.55 + audioSlice.g * 0.30 + audioSlice.b * 0.15);
-
-                // 2. High-fidelity rolling fluid smoke vortices rising from wave spine
-                float t = uTime;
-                vec3 p1 = vec3(vWorldPos.x * 0.12, vWorldPos.y * 0.16 - t * 0.12, t * 0.05);
-                p1.x += sin(t * 0.10 + vWorldPos.y * 0.30) * 0.40;
-                float n1 = waveSmokeTurbulence(p1);
-
-                vec3 p2 = vec3(vWorldPos.x * 0.25 + 3.1, vWorldPos.y * 0.28 - t * 0.18, t * 0.08 + 2.4);
-                p2.x += cos(t * 0.14 - vWorldPos.y * 0.22) * 0.30;
-                float n2 = waveSmokeTurbulence(p2);
-
-                vec3 p3 = vec3(vWorldPos.x * 0.52 - 1.7, vWorldPos.y * 0.50 - t * 0.26, t * 0.12);
-                float n3 = waveSmokeTurbulence(p3);
-
-                float curl = n1 * 0.50 + n2 * 0.32 + n3 * 0.18;
-
-                // 3. Smoke emission envelope: rising off waveform lobes
-                float waveLobeY = 0.46 + waveAmp * 0.26;
-                float bottomOrigin = smoothstep(0.14, 0.36, vUv.y);
-                float upwardFade = 1.0 - smoothstep(0.62, 0.98, vUv.y);
-                float waveEmanation = smoothstep(0.18, waveLobeY, vUv.y) * upwardFade * bottomOrigin;
-
-                // Soft horizontal edge fade to avoid rectangular boundary lines
-                float horizontalFade = smoothstep(0.01, 0.12, vUv.x) * smoothstep(0.99, 0.88, vUv.x);
-
-                // 4. Subtle ambient smoke on playing wave
-                float rawDensity = smoothstep(0.18, 0.72, curl);
-                float audioReact = 0.65 + uBass * 0.45 + waveAmp * 0.40 + uTransient * 0.35;
-                float ambientSmoke = rawDensity * waveEmanation * horizontalFade * audioReact * 0.16;
-
-                // 5. DRAMATIC REALISTIC VOLUMETRIC TRANSITION BLEND SMOKE
-                // A. Active crossfade transition plume: surges when both faders are up / blending
-                float crossfadeStrength = clamp(min(uDeck1Weight, uDeck2Weight) * 3.6, 0.0, 1.0);
-                float transitionPlume = max(crossfadeStrength, uTransitionBlend);
-
-                // B. Outgoing deck dissolution smoke: billows as outgoing track is pulled down
-                float billow1 = smoothstep(0.02, 0.48, uDeck1SmokePhase) * (1.0 - smoothstep(0.72, 1.0, uDeck1SmokePhase * 0.96));
-                float billow2 = smoothstep(0.02, 0.48, uDeck2SmokePhase) * (1.0 - smoothstep(0.72, 1.0, uDeck2SmokePhase * 0.96));
-                float activeDissolveBillow = max(billow1, billow2);
-
-                // Combined transition smoke plume strength
-                float transitionFog = clamp(transitionPlume * 1.35 + activeDissolveBillow * 0.90, 0.0, 1.0);
-
-                // Plume envelops the entire moving waveform height during transitions
-                float plumeHeightMask = smoothstep(0.08, 0.26, vUv.y) * (1.0 - smoothstep(0.74, 0.98, vUv.y));
-                float rollingBillow = smoothstep(0.12, 0.65, curl + transitionPlume * 0.15);
-                float transitionSmokeDense = rollingBillow * transitionFog * horizontalFade * plumeHeightMask * 0.85;
-
-                // Lingering subtle atmospheric mist
-                float lingeringMist = max(uDeck1SmokePhase, uDeck2SmokePhase) * 0.08 * horizontalFade * plumeHeightMask;
-
-                float totalDensity = ambientSmoke + transitionSmokeDense + lingeringMist;
-
-                // 6. Realistic Theatrical Fog Color Palette:
-                // Core: back-lit warm amber & fire glow from the active burning waveform underneath
-                vec3 fireGlowAmber = (uPrimaryDeck == 2.0) ? vec3(1.0, 0.45, 0.12) : vec3(1.0, 0.60, 0.15);
-                vec3 smokeIvory = vec3(0.76, 0.72, 0.66);
-                vec3 smokeShadow = vec3(0.25, 0.20, 0.17);
-                vec3 mistHighlight = mix(smokeIvory, fireGlowAmber, 0.35 + uBass * 0.25);
-                vec3 finalSmokeCol = mix(mistHighlight, smokeShadow, curl * 0.65);
-
-                gl_FragColor = vec4(finalSmokeCol, clamp(totalDensity, 0.0, 0.92));
-            }
-        `
-    };
-
-    const waveSmokeMat = new THREE.ShaderMaterial({
-        uniforms: WaveSmokeShader.uniforms,
-        vertexShader: WaveSmokeShader.vertexShader,
-        fragmentShader: WaveSmokeShader.fragmentShader,
-        transparent: true,
-        blending: THREE.NormalBlending,
-        depthWrite: false
-    });
-    const waveSmokeMesh = new THREE.Mesh(new THREE.PlaneGeometry(36.5, 14.0), waveSmokeMat);
-    waveSmokeMesh.position.set(0, 0.5, -1.95);
-    waveSmokeMesh.renderOrder = 15;
-    gDJWaveforms.add(waveSmokeMesh);
-
-    // 3. 2D High-Resolution Deck HUD Canvas Overlay (2048x1024)
-    const djHudCanvas = document.createElement('canvas');
-    djHudCanvas.width = 2048;
-    djHudCanvas.height = 1024;
-    const djHudCtx = djHudCanvas.getContext('2d');
-    const djHudTex = new THREE.CanvasTexture(djHudCanvas);
-    djHudTex.minFilter = THREE.LinearFilter;
-    djHudTex.magFilter = THREE.LinearFilter;
-
-    const djHudMat = new THREE.MeshBasicMaterial({
-        map: djHudTex,
-        transparent: true,
-        blending: THREE.NormalBlending,
-        side: THREE.DoubleSide,
-        depthTest: false,
-        depthWrite: false
-    });
-    const djHudMesh = new THREE.Mesh(new THREE.PlaneGeometry(36.5, 20.5), djHudMat);
-    window._djHudCanvas = djHudCanvas;
-    window._djHudMesh = djHudMesh;
-    djHudMesh.position.set(0, 0, -1.9);
-    djHudMesh.renderOrder = 20;
-    djWaveMesh.renderOrder = 10;
-    gDJWaveforms.add(djHudMesh);
-
-    // Deck state tracking
-    let djHistoryHead = 0;
-    let djHudFrameCount = 0;
-    let lastDjHudUpdateTime = 0;
-    const liveSynthAudioArray = new Uint8Array(128);
-    let deck1Progress = 0.0;
-    let deck1WireProgress = 0.0;
-    let lastDeck1WireTime = 0;
-    let deck1LoopActive = false;
-    let deck1LoopStart = 0.0;
-    let deck1LoopEnd = 0.0;
-    let deck2Progress = 0.0;
-    let deck2WireProgress = 0.0;
-    let lastDeck2WireTime = 0;
-    let deck1Active = false;
-    let deck1Playing = false;
-    let deck1Fader = null;
-    let deck2Active = false;
-    let deck2Playing = false;
-    let deck2Fader = null;
-    let primaryDeck = 1;
-    let manualPrimaryDeck = null;
-    let faderHandoverThreshold = 0.85;
-    try {
-        const savedThresh = localStorage.getItem('dj_vfx_handover_threshold');
-        if (savedThresh !== null) {
-            const parsed = parseFloat(savedThresh);
-            if (!isNaN(parsed) && parsed >= 0.40 && parsed <= 0.99) faderHandoverThreshold = parsed;
-        }
-    } catch (e) {}
-    let deck1Weight = 0.0;
-    let deck2Weight = 0.0;
-    let deck1VisibleInScene = false;
-    let deck2VisibleInScene = false;
-    let smoothDeck1SmokePhase = 1.0;
-    let smoothDeck2SmokePhase = 1.0;
-    let smoothTransitionSmoke = 0.0;
-    let deck1Stationary = true;
-    let deck2Stationary = true;
-    let deck1LastBeat = undefined;
-    let deck1LastBeatTime = 0;
-    let deck2LastBeat = undefined;
-    let deck2LastBeatTime = 0;
-    let deck1HasHardwareWaveform = false;
-    let deck2HasHardwareWaveform = false;
-    let deck1Data = { 
-        artist: "", 
-        title: "", 
-        bpm: null, 
-        key: "",
-        duration: 0,
-        totalBeats: 0,
-        cues: [],
-        loops: [],
-        artworkUrl: "",
-        artworkImg: null,
-        samples: null,
-        unloaded: true,
-        offline: true
-    };
-
-    let deck2Data = { 
-        artist: "", 
-        title: "", 
-        bpm: null, 
-        key: "",
-        duration: 0,
-        totalBeats: 0,
-        cues: [],
-        loops: [],
-        artworkUrl: "",
-        artworkImg: null,
-        samples: null,
-        unloaded: true,
-        offline: true
-    };
-
-    // Persistent low-pass temporal smoothing state for jitter-free audio reactivity
-    let wireSmoothBass = 0.0;
-    let wireSmoothMid = 0.0;
-    let wireSmoothTreble = 0.0;
-    let wireSmoothHit = 0.0;
-    const wireSmoothBins = new Float32Array(128);
-    let deck1BeatInBar = 1;
-    let deck2BeatInBar = 1;
-
-    function sampleActiveDeckWaveformSlice() {
-        const activeWaveformDeck = (primaryDeck === 2 && deck2HasHardwareWaveform) 
-            ? 2 
-            : (deck1HasHardwareWaveform ? 1 : (deck2HasHardwareWaveform ? 2 : (deck1Active ? 1 : (deck2Active ? 2 : (deck2Data?.title ? 2 : 1)))));
-
-        const hasWaveform = (activeWaveformDeck === 2) ? deck2HasHardwareWaveform : deck1HasHardwareWaveform;
-        if (hasWaveform) {
-            const progToSample = (activeWaveformDeck === 2) ? deck2Progress : deck1Progress;
-            const offset = (activeWaveformDeck === 2) ? 512 : 0;
-            const floatIdx = (progToSample * 512) % 512;
-            const i0 = Math.floor(floatIdx);
-            const i1 = (i0 + 1) % 512;
-            const f = floatIdx - i0;
-
-            const rawR = (djAudioHistoryData[(offset + i0) * 4] * (1.0 - f) + djAudioHistoryData[(offset + i1) * 4] * f) / 255.0;
-            const rawG = (djAudioHistoryData[(offset + i0) * 4 + 1] * (1.0 - f) + djAudioHistoryData[(offset + i1) * 4 + 1] * f) / 255.0;
-            const rawB = (djAudioHistoryData[(offset + i0) * 4 + 2] * (1.0 - f) + djAudioHistoryData[(offset + i1) * 4 + 2] * f) / 255.0;
-            const rawHit = (djAudioHistoryData[(offset + i0) * 4 + 3] * (1.0 - f) + djAudioHistoryData[(offset + i1) * 4 + 3] * f) / 255.0;
-
-            wireSmoothBass += (rawR - wireSmoothBass) * 0.16;
-            wireSmoothMid += (rawG - wireSmoothMid) * 0.16;
-            wireSmoothTreble += (rawB - wireSmoothTreble) * 0.16;
-            wireSmoothHit += (rawHit - wireSmoothHit) * 0.22;
-        } else if (beatTriggerPulse > 0.05) {
-            wireSmoothBass += (beatTriggerPulse * 0.85 - wireSmoothBass) * 0.25;
-            wireSmoothMid += (beatTriggerPulse * 0.60 - wireSmoothMid) * 0.25;
-            wireSmoothTreble += (beatTriggerPulse * 0.40 - wireSmoothTreble) * 0.25;
-            wireSmoothHit += (beatTriggerPulse * 0.90 - wireSmoothHit) * 0.30;
-        } else {
-            wireSmoothBass *= 0.92;
-            wireSmoothMid *= 0.92;
-            wireSmoothTreble *= 0.92;
-            wireSmoothHit *= 0.90;
-        }
-    }
-
-    function advanceDeckPlaybackProgress(delta) {
-        const nowTime = performance.now();
-        const d1IsMoving = !deck1Stationary && (deck1Playing || (nowTime - deck1LastBeatTime < 500));
-        const d2IsMoving = !deck2Stationary && (deck2Playing || (nowTime - deck2LastBeatTime < 500));
-
-        // Advance track progress: directly locked to hardware deck wire telemetry
-        const trackSec1 = deck1Data.duration || 364;
-        const progressDelta1 = delta / trackSec1;
-        const hasRecentWire1 = (nowTime - lastDeck1WireTime < 1500) && (deck1WireProgress !== undefined && !isNaN(deck1WireProgress));
-        if (hasRecentWire1) {
-            const diff1 = deck1WireProgress - deck1Progress;
-            if (Math.abs(diff1) > 0.015) {
-                deck1Progress = deck1WireProgress;
-            } else {
-                deck1Progress += progressDelta1 + diff1 * Math.min(1.0, delta * 12.0);
-            }
-        } else if (deck1Playing || d1IsMoving || (primaryDeck === 1)) {
-            deck1Progress = (deck1Progress + progressDelta1) % 1.0;
-        }
-
-        const trackSec2 = deck2Data.duration || 360;
-        const progressDelta2 = delta / trackSec2;
-        const hasRecentWire2 = (nowTime - lastDeck2WireTime < 1500) && (deck2WireProgress !== undefined && !isNaN(deck2WireProgress));
-        if (hasRecentWire2) {
-            const diff2 = deck2WireProgress - deck2Progress;
-            if (Math.abs(diff2) > 0.015) {
-                deck2Progress = deck2WireProgress;
-            } else {
-                deck2Progress += progressDelta2 + diff2 * Math.min(1.0, delta * 12.0);
-            }
-        } else if (deck2Playing || d2IsMoving || (primaryDeck === 2)) {
-            deck2Progress = (deck2Progress + progressDelta2) % 1.0;
-        }
-    }
-
-    function updateSynthesizedDeckSpectrum() {
-        const hasAnyDeck = deck1HasHardwareWaveform || deck1Active || deck2HasHardwareWaveform || deck2Active || (deck1Data && deck1Data.title) || (deck2Data && deck2Data.title) || (beatTriggerPulse > 0.02);
-        if (!hasAnyDeck) return;
-
-        sampleActiveDeckWaveformSlice();
-
-        const activeDeckNum = (primaryDeck === 2 && (deck2HasHardwareWaveform || deck2Active)) ? 2 : 1;
-        const currentBeatInBar = (activeDeckNum === 2) ? (deck2BeatInBar || 1) : (deck1BeatInBar || 1);
-
-        // Dynamic transient impulses
-        const kickPulse = Math.max(beatTriggerPulse, wireSmoothHit);
-        const isBackBeat = (currentBeatInBar === 2 || currentBeatInBar === 4);
-        const snarePulse = isBackBeat ? (kickPulse * 0.85) : (kickPulse * 0.20);
-        const hatPulse = (1.0 - Math.min(1.0, kickPulse)) * 0.65; // Hat sizzles between kicks
-
-        const liveBass = Math.min(1.0, wireSmoothBass * 0.55 + kickPulse * 0.75 + wireSmoothHit * 0.25);
-        const liveMid = Math.min(1.0, wireSmoothMid * 0.65 + snarePulse * 0.45 + wireSmoothHit * 0.15);
-        const liveTreble = Math.min(1.0, wireSmoothTreble * 0.60 + hatPulse * 0.40 + kickPulse * 0.20);
-
-        for (let i = 0; i < 128; i++) {
-            let targetAmp = 0;
-            // Harmonic multi-band EQ curve with organic per-bin variation
-            const harmonic = Math.sin(i * 0.45) * 0.08 + Math.cos(i * 1.1) * 0.05;
-            if (i < 16) {
-                // Sub-bass & Kick punch (20Hz - 100Hz)
-                const curve = Math.exp(-Math.pow((i - 4) / 6.0, 2)); // Peak at bin 4 (~60Hz kick thump)
-                targetAmp = (liveBass * (0.45 + curve * 0.70) + kickPulse * (0.60 + curve * 0.50) + harmonic) * 255;
-            } else if (i < 48) {
-                // Bass body & Low-mid (100Hz - 600Hz)
-                const curve = Math.exp(-Math.pow((i - 28) / 14.0, 2)); // Peak at bin 28 (~300Hz punch)
-                targetAmp = (liveMid * (0.40 + curve * 0.55) + snarePulse * 0.45 + harmonic * 0.8) * 255;
-            } else if (i < 85) {
-                // Mid & High-mid vocal/lead (600Hz - 4kHz)
-                const curve = Math.exp(-Math.pow((i - 60) / 18.0, 2));
-                targetAmp = (liveMid * 0.50 + liveTreble * (0.35 + curve * 0.40) + harmonic * 0.6) * 255;
-            } else {
-                // High treble & air (4kHz - 20kHz)
-                const curve = (127 - i) / 42.0;
-                targetAmp = (liveTreble * (0.35 + curve * 0.45) + hatPulse * 0.35 + harmonic * 0.5) * 255;
-            }
-            // Fast attack, smooth analog decay
-            const targetClamped = Math.max(0, Math.min(255, targetAmp));
-            if (targetClamped > wireSmoothBins[i]) {
-                wireSmoothBins[i] += (targetClamped - wireSmoothBins[i]) * 0.65;
-            } else {
-                wireSmoothBins[i] += (targetClamped - wireSmoothBins[i]) * 0.22;
-            }
-        }
-    }
-
-    function setDeckWaveform(packet) {
-        if (!packet) return;
-        const dNum = Number(packet.deck);
-        const targetDeck = (dNum === 2 || packet.deck === "2" || packet.deck === "B" || dNum === 4 || packet.deck === "4") ? 2 : 1;
-        if (packet.unloaded || packet.offline || !packet.samples || packet.samples.length < 3) {
-            if (targetDeck === 1) {
-                deck1HasHardwareWaveform = false;
-                deck1Data.samples = null;
-            } else {
-                deck2HasHardwareWaveform = false;
-                deck2Data.samples = null;
-            }
-            return;
-        }
-        const totalTriplets = Math.floor(packet.samples.length / 3);
-
-        if (targetDeck === 1) {
-            deck1HasHardwareWaveform = true;
-            deck1Data.samples = packet.samples;
-            deck1Data.unloaded = false;
-            deck1Data.offline = false;
-            if (packet.title) {
-                if (deck1Data.title !== packet.title) {
-                    deck1Data.artworkImg = null;
-                    deck1Data.artworkUrl = '';
-                    deck1Data._artRequested = false;
-                    deck1Data.cues = [];
-                    deck1Data.loops = [];
-                    loadDeckArtwork(packet.title, packet.artist || deck1Data.artist, deck1Data);
-                }
-                deck1Data.title = packet.title;
-            }
-            if (packet.artist) deck1Data.artist = packet.artist;
-            if (packet.bpm) deck1Data.bpm = packet.bpm;
-            if (packet.cues && Array.isArray(packet.cues)) deck1Data.cues = packet.cues;
-            if (packet.loops && Array.isArray(packet.loops)) deck1Data.loops = packet.loops;
-            if (packet.totalBeats) deck1Data.totalBeats = Number(packet.totalBeats);
-
-            for (let i = 0; i < 512; i++) {
-                const sIdx = Math.floor((i / 512) * totalTriplets) * 3;
-                const r = packet.samples[sIdx] || 0;
-                const g = packet.samples[sIdx + 1] || 0;
-                const b = packet.samples[sIdx + 2] || 0;
-                const hit = (r > 180 || (r + g) > 280) ? 220 : 0;
-
-                const destIdx = i * 4;
-                djAudioHistoryData[destIdx]     = r;
-                djAudioHistoryData[destIdx + 1] = g;
-                djAudioHistoryData[destIdx + 2] = b;
-                djAudioHistoryData[destIdx + 3] = hit;
-            }
-            djAudioHistoryTex.needsUpdate = true;
-        } else {
-            deck2HasHardwareWaveform = true;
-            deck2Data.samples = packet.samples;
-            deck2Data.unloaded = false;
-            deck2Data.offline = false;
-            if (packet.title) {
-                if (deck2Data.title !== packet.title) {
-                    deck2Data.artworkImg = null;
-                    deck2Data.artworkUrl = '';
-                    deck2Data._artRequested = false;
-                    deck2Data.cues = [];
-                    deck2Data.loops = [];
-                    loadDeckArtwork(packet.title, packet.artist || deck2Data.artist, deck2Data);
-                }
-                deck2Data.title = packet.title;
-            }
-            if (packet.artist) deck2Data.artist = packet.artist;
-            if (packet.bpm) deck2Data.bpm = packet.bpm;
-            if (packet.cues && Array.isArray(packet.cues)) deck2Data.cues = packet.cues;
-            if (packet.loops && Array.isArray(packet.loops)) deck2Data.loops = packet.loops;
-            if (packet.totalBeats) deck2Data.totalBeats = Number(packet.totalBeats);
-
-            for (let i = 0; i < 512; i++) {
-                const sIdx = Math.floor((i / 512) * totalTriplets) * 3;
-                const r = packet.samples[sIdx] || 0;
-                const g = packet.samples[sIdx + 1] || 0;
-                const b = packet.samples[sIdx + 2] || 0;
-                const hit = (r > 180 || (r + g) > 280) ? 220 : 0;
-
-                const destIdx = (512 + i) * 4;
-                djAudioHistoryData[destIdx]     = r;
-                djAudioHistoryData[destIdx + 1] = g;
-                djAudioHistoryData[destIdx + 2] = b;
-                djAudioHistoryData[destIdx + 3] = hit;
-            }
-            djAudioHistoryTex.needsUpdate = true;
-        }
-    }
-
-    // -------------------------------------------------------------------------
-    // 4. 🔥 AUDIO-REACTIVE PROCEDURAL FLAME SPECTRUM EQUALIZER
-    // -------------------------------------------------------------------------
-    // Roaring, fluid, blackbody radiant flames rising from the dancefloor base
-    // across all 64 audio frequency bands. Dynamic licking fire tongues, turbulent
-    // convective updrafts, and glowing fire embers floating into the air.
-    const specBands = 64;
-    const specSmoothBands = new Float32Array(specBands);
-
-    // 64-band 1D dynamic audio texture for GPU bilinear interpolation of flame heights
-    const specFlameData = new Uint8Array(specBands * 4);
-    for (let i = 0; i < specBands; i++) {
-        specFlameData[i * 4]     = 40;
-        specFlameData[i * 4 + 1] = 40;
-        specFlameData[i * 4 + 2] = 40;
-        specFlameData[i * 4 + 3] = 255;
-    }
-    const specFlameTex = new THREE.DataTexture(specFlameData, specBands, 1, THREE.RGBAFormat);
-    specFlameTex.magFilter = THREE.LinearFilter;
-    specFlameTex.minFilter = THREE.LinearFilter;
-    specFlameTex.wrapS = THREE.ClampToEdgeWrapping;
-    specFlameTex.wrapT = THREE.ClampToEdgeWrapping;
-    specFlameTex.needsUpdate = true;
-
-    const FlameShader = {
-        uniforms: {
-            uSpecTex: { value: specFlameTex },
-            uTime: { value: 0.0 },
-            uBass: { value: 0.0 },
-            uTransient: { value: 0.0 }
-        },
-        vertexShader: `
-            varying vec2 vUv;
-            varying vec3 vWorldPos;
-            void main() {
-                vUv = uv;
-                vec4 worldPos = modelMatrix * vec4(position, 1.0);
-                vWorldPos = worldPos.xyz;
-                gl_Position = projectionMatrix * viewMatrix * worldPos;
-            }
-        `,
-        fragmentShader: `
-            varying vec2 vUv;
-            varying vec3 vWorldPos;
-            uniform sampler2D uSpecTex;
-            uniform float uTime;
-            uniform float uBass;
-            uniform float uTransient;
-
-            // Ultra-fast, silky continuous procedural fire turbulence
-            float fireTurbulence(vec2 p, float t) {
-                float w1 = sin(p.x * 2.6 + sin(p.y * 3.2 - t * 4.5)) * 0.5 + 0.5;
-                float w2 = cos(p.y * 4.2 - t * 7.0 + sin(p.x * 3.6 + t * 2.2)) * 0.5 + 0.5;
-                float w3 = sin((p.x * 1.6 + p.y * 2.2) * 2.8 - t * 9.5) * 0.5 + 0.5;
-                return w1 * 0.52 + w2 * 0.32 + w3 * 0.16;
-            }
-
-            void main() {
-                // 1. Audio-reactive frequency amplitude sampled from 64-band spectrum texture
-                float specAmp = texture2D(uSpecTex, vec2(vUv.x, 0.5)).r;
-
-                // 2. Dynamic audio-reactive flame height envelope
-                // Resting baseline fire at 0.14 height, surges up to ~0.95 on audio attacks
-                float bassBoost = (1.0 - smoothstep(0.0, 0.40, vUv.x)) * uBass * 0.38;
-                float flameBaseHeight = 0.14 + specAmp * 0.78 + bassBoost + uTransient * 0.15;
-                
-                // High-frequency flickers & tongue agitation
-                float jitter = sin(vUv.x * 54.0 + uTime * 16.0) * 0.05 * specAmp;
-                jitter += cos(vUv.x * 96.0 - uTime * 24.0) * 0.03 * specAmp;
-                float totalHeight = clamp(flameBaseHeight + jitter, 0.06, 0.98);
-
-                // 3. Multi-octave convective upward-flowing fire turbulence
-                vec2 p1 = vec2(vUv.x * 9.0, vUv.y * 2.6);
-                vec2 p2 = vec2(vUv.x * 20.0 + 1.8, vUv.y * 5.2);
-                float n1 = fireTurbulence(p1, uTime * 2.8);
-                float n2 = fireTurbulence(p2, uTime * 4.6);
-                float fireCurl = n1 * 0.65 + n2 * 0.35;
-
-                // Flame contour cutoff with sharp licking tongues per frequency band
-                float tongue = abs(sin(vUv.x * 47.1238 + sin(vUv.x * 94.247 + uTime * 6.0) * 0.45));
-                tongue = pow(tongue, 0.70);
-                float flamePeak = totalHeight * (0.44 + fireCurl * 0.38 + tongue * 0.35);
-                float flameMask = 1.0 - smoothstep(flamePeak - 0.18, flamePeak + 0.04, vUv.y);
-
-                // Soft base ground fade (eliminates flat horizontal line at bottom)
-                float baseFade = smoothstep(0.002, 0.07, vUv.y);
-                flameMask *= baseFade;
-
-                // Horizontal edge fade (soft boundary at left and right walls)
-                flameMask *= smoothstep(0.005, 0.06, vUv.x) * smoothstep(0.995, 0.94, vUv.x);
-
-                if (flameMask < 0.005) {
-                    discard;
-                }
-
-                // 4. Blackbody Thermal Radiation Color Mapping:
-                // Core (bottom) = Incandescent Gold-White -> Mid = Radiant Golden Amber -> Tips = Fiery Ruby Crimson
-                float normY = clamp(vUv.y / max(0.01, flamePeak), 0.0, 1.0);
-                float heat = clamp((1.0 - normY) * (0.50 + fireCurl * 0.50), 0.0, 1.0);
-
-                vec3 colCore  = vec3(1.0, 0.94, 0.72);  // Incandescent Warm White-Gold Core
-                vec3 colGold  = vec3(1.0, 0.68, 0.08);  // Bright Radiant Golden Yellow
-                vec3 colAmber = vec3(1.0, 0.36, 0.01);  // Deep Luminous Amber-Orange
-                vec3 colRuby  = vec3(0.85, 0.10, 0.00); // Fiery Ruby Crimson Tips
-                vec3 colSmoke = vec3(0.20, 0.08, 0.02); // Smoky Charcoal Vapor
-
-                vec3 fireColor;
-                if (heat > 0.75) {
-                    fireColor = mix(colGold, colCore, (heat - 0.75) / 0.25);
-                } else if (heat > 0.45) {
-                    fireColor = mix(colAmber, colGold, (heat - 0.45) / 0.30);
-                } else if (heat > 0.18) {
-                    fireColor = mix(colRuby, colAmber, (heat - 0.18) / 0.27);
-                } else {
-                    fireColor = mix(colSmoke, colRuby, heat / 0.18);
-                }
-
-                // 5. Intense luminous flame output
-                float alpha = flameMask * (0.85 + heat * 0.35);
-                gl_FragColor = vec4(fireColor * (1.10 + heat * 0.45) * alpha, alpha);
-            }
-        `
-    };
-
-    const flameMat = new THREE.ShaderMaterial({
-        uniforms: FlameShader.uniforms,
-        vertexShader: FlameShader.vertexShader,
-        fragmentShader: FlameShader.fragmentShader,
-        transparent: true,
-        blending: THREE.AdditiveBlending,
-        depthWrite: false
-    });
-    // Plane spans from Y = -9.3 up to Y = -2.1 (height 7.2, centered at Y = -5.7)
-    const flameMesh = new THREE.Mesh(new THREE.PlaneGeometry(35.0, 7.2, 64, 16), flameMat);
-    flameMesh.position.set(0, -5.7, -2.12);
-    flameMesh.renderOrder = 12;
-    gDJWaveforms.add(flameMesh);
-
-    // 5. 🔥 Rising Fire Embers & Cinders (Multi-tier irregular tumbling burning cinders)
-    const flameEmberCount = 520;
-    const flameEmberGeo = new THREE.BufferGeometry();
-    const flameEmberPos = new Float32Array(flameEmberCount * 3);
-    const flameEmberCol = new Float32Array(flameEmberCount * 3);
-    const flameEmberSize = new Float32Array(flameEmberCount);
-    const flameEmberSpeed = new Float32Array(flameEmberCount);
-    const flameEmberSeed = new Float32Array(flameEmberCount);
-    const flameEmberTumble = new Float32Array(flameEmberCount);
-    const flameEmberChar = new Float32Array(flameEmberCount);
-
-    for (let i = 0; i < flameEmberCount; i++) {
-        // Broad screen-wide distribution
-        flameEmberPos[i * 3]     = (Math.random() - 0.5) * 36.0;
-        // Distribute from base up through upper screen so embers are active across all heights immediately
-        flameEmberPos[i * 3 + 1] = -8.8 + Math.random() * 18.6;
-        // In front of waveform and HUD planes (z = -1.78)
-        flameEmberPos[i * 3 + 2] = -1.78 + (Math.random() - 0.5) * 0.25;
-
-        // Multi-tier power law size distribution: chunky cinders, medium embers, and micro-sparks
-        const uSize = Math.random();
-        if (uSize < 0.22) {
-            // 22% Large Chunky Molten Coals / Tumbling Cinders (prominent, dramatic)
-            flameEmberSize[i] = 2.8 + Math.random() * 2.6; // 2.8 to 5.4
-            flameEmberSpeed[i] = 0.45 + Math.random() * 0.75; // Heavier buoyant drift
-        } else if (uSize < 0.65) {
-            // 43% Medium Glowing Embers
-            flameEmberSize[i] = 1.3 + Math.random() * 1.4; // 1.3 to 2.7
-            flameEmberSpeed[i] = 0.75 + Math.random() * 1.1;
-        } else {
-            // 35% Flecks & Crackling Hot Sparks
-            flameEmberSize[i] = 0.45 + Math.random() * 0.75; // 0.45 to 1.2
-            flameEmberSpeed[i] = 1.2 + Math.random() * 1.6; // High velocity zip
-        }
-
-        // Fiery ember colors: white-gold core, blazing amber, hot ruby
-        const uCol = Math.random();
-        if (uCol < 0.25) {
-            // White-hot gold spark
-            flameEmberCol[i * 3]     = 1.0;
-            flameEmberCol[i * 3 + 1] = 0.94;
-            flameEmberCol[i * 3 + 2] = 0.65;
-        } else if (uCol < 0.72) {
-            // Radiant golden amber ember
-            flameEmberCol[i * 3]     = 1.0;
-            flameEmberCol[i * 3 + 1] = 0.56;
-            flameEmberCol[i * 3 + 2] = 0.08;
-        } else {
-            // Hot ruby cinder
-            flameEmberCol[i * 3]     = 0.98;
-            flameEmberCol[i * 3 + 1] = 0.22;
-            flameEmberCol[i * 3 + 2] = 0.02;
-        }
-
-        flameEmberSeed[i]   = Math.random() * 100.0;
-        flameEmberTumble[i] = (Math.random() - 0.5) * 4.5;
-        flameEmberChar[i]   = Math.random();
-    }
-
-    flameEmberGeo.setAttribute('position', new THREE.BufferAttribute(flameEmberPos, 3));
-    flameEmberGeo.setAttribute('color', new THREE.BufferAttribute(flameEmberCol, 3));
-    flameEmberGeo.setAttribute('aSize', new THREE.BufferAttribute(flameEmberSize, 1));
-    flameEmberGeo.setAttribute('aSeed', new THREE.BufferAttribute(flameEmberSeed, 1));
-    flameEmberGeo.setAttribute('aTumble', new THREE.BufferAttribute(flameEmberTumble, 1));
-    flameEmberGeo.setAttribute('aChar', new THREE.BufferAttribute(flameEmberChar, 1));
-
-    const flameEmberMat = new THREE.ShaderMaterial({
-        uniforms: {
-            uTime: { value: 0.0 },
-            uBass: { value: 0.0 },
-            uTransient: { value: 0.0 }
-        },
-        vertexShader: `
-            attribute vec3 color;
-            attribute float aSize;
-            attribute float aSeed;
-            attribute float aTumble;
-            attribute float aChar;
-            varying vec3 vColor;
-            varying float vSeed;
-            varying float vTumble;
-            varying float vChar;
-            uniform float uTime;
-            uniform float uBass;
-            uniform float uTransient;
-
-            void main() {
-                vColor = color;
-                vSeed = aSeed;
-                vTumble = aTumble;
-                vChar = aChar;
-
-                vec4 mvPos = modelViewMatrix * vec4(position, 1.0);
-                // Audio-reactive heat expansion & transient pulse
-                float heatPulse = 1.0 + sin(uTime * 9.0 + aSeed * 3.7) * 0.14 + uBass * 0.35 + uTransient * 0.45;
-                float pSize = aSize * heatPulse * (850.0 / -mvPos.z);
-                gl_PointSize = clamp(pSize, 5.0, 150.0);
-                gl_Position = projectionMatrix * mvPos;
-            }
-        `,
-        fragmentShader: `
-            varying vec3 vColor;
-            varying float vSeed;
-            varying float vTumble;
-            varying float vChar;
-            uniform float uTime;
-
-            void main() {
-                vec2 p = gl_PointCoord - vec2(0.5);
-                float angle = atan(p.y, p.x) + vTumble * uTime * 1.6;
-                float dist = length(p);
-
-                // Irregular cinder deformation (chunky, angular, realistic)
-                float deform = sin(angle * 3.0 + vSeed) * 0.08 + cos(angle * 5.0 + vSeed * 2.3) * 0.05 + sin(angle * 7.0) * 0.03;
-                float r = dist + deform;
-
-                // Outer incandescent heat aura around the cinder
-                float aura = exp(-dist * 5.0) * 0.38;
-
-                if (r > 0.48 && aura < 0.02) discard;
-
-                float coreU = clamp(r / 0.48, 0.0, 1.0);
-                float flicker = 0.88 + sin(uTime * 14.0 + vSeed * 11.0) * 0.12;
-
-                vec3 col;
-                if (coreU < 0.22) {
-                    // Molten white-hot gold core
-                    col = mix(vec3(1.0, 0.98, 0.90), vColor * 1.35, coreU / 0.22);
-                } else if (coreU < 0.65) {
-                    // Radiant amber-ruby body
-                    col = mix(vColor * 1.35, vColor, (coreU - 0.22) / 0.43);
-                } else {
-                    // Burnt crusty rim / charcoal perimeter
-                    float crust = (coreU - 0.65) / 0.35;
-                    vec3 darkCrust = mix(vColor * 0.30, vec3(0.09, 0.02, 0.01), vChar * 0.85);
-                    col = mix(vColor, darkCrust, crust);
-                }
-
-                float coreAlpha = smoothstep(0.48, 0.30, r);
-                float alpha = clamp(coreAlpha + aura, 0.0, 1.0) * flicker;
-                vec3 finalCol = col * flicker + vec3(1.0, 0.55, 0.12) * aura;
-                gl_FragColor = vec4(finalCol, alpha * 0.95);
-            }
-        `,
-        vertexColors: true,
-        transparent: true,
-        blending: THREE.AdditiveBlending,
-        depthTest: false,
-        depthWrite: false
-    });
-
-    const flameEmberField = new THREE.Points(flameEmberGeo, flameEmberMat);
-    flameEmberField.frustumCulled = false;
-    flameEmberField.renderOrder = 25;
-    window._flameEmberField = flameEmberField;
-    window._flameEmberMat = flameEmberMat;
-    gDJWaveforms.add(flameEmberField);
-
-    // -------------------------------------------------------------------------
-    // 💡 3D BOHO WOVEN RATTAN BASKET LANTERNS (Low Lights, Glowing, Soothing)
-    // -------------------------------------------------------------------------
-    function createEdisonGlowTexture() {
-        const c = document.createElement('canvas');
-        c.width = 128;
-        c.height = 128;
-        const ctx = c.getContext('2d');
-        const cx = 64, cy = 64;
-        const grad = ctx.createRadialGradient(cx, cy, 0, cx, cy, 64);
-        grad.addColorStop(0.0, 'rgba(255, 245, 215, 0.95)');
-        grad.addColorStop(0.20, 'rgba(255, 180, 60, 0.75)');
-        grad.addColorStop(0.45, 'rgba(235, 120, 20, 0.35)');
-        grad.addColorStop(0.75, 'rgba(180, 60, 10, 0.10)');
-        grad.addColorStop(1.0, 'rgba(0, 0, 0, 0.0)');
-        ctx.fillStyle = grad;
-        ctx.fillRect(0, 0, 128, 128);
-        const tex = new THREE.CanvasTexture(c);
-        tex.generateMipmaps = false;
-        tex.minFilter = THREE.LinearFilter;
-        return tex;
-    }
-
-    const edisonGlowTex = createEdisonGlowTexture();
-
-    // Natural Boho Woven Rattan & Bamboo Materials
-    const wickerMat = new THREE.MeshStandardMaterial({
-        color: 0xcd873e,      // Natural golden-amber bamboo cane
-        roughness: 0.85,      // Matte organic fibrous cane
-        metalness: 0.04
-    });
-
-    const wickerBindingMat = new THREE.MeshStandardMaterial({
-        color: 0x824e22,      // Darker wrapped cane bark binding rings
-        roughness: 0.90,
-        metalness: 0.04
-    });
-
-    const wickerRopeMat = new THREE.MeshStandardMaterial({
-        color: 0x2a2218,      // Natural dark twisted hemp / cotton cord
-        roughness: 0.96,
-        metalness: 0.02
-    });
-
-    const edisonGlassMat = new THREE.MeshPhysicalMaterial({
-        color: 0xffdf9f, // warm vintage amber glass
-        transparent: true,
-        opacity: 0.30,
-        roughness: 0.08,
-        metalness: 0.04,
-        transmission: 0.78,
-        ior: 1.52,
-        reflectivity: 0.85,
-        clearcoat: 1.0,
-        clearcoatRoughness: 0.04,
-        side: THREE.DoubleSide,
-        depthWrite: false
-    });
-
-    // Reusable Bulb Envelope Geometry: Teardrop Edison Bulb inside basket
-    const ptsST64 = [
-        new THREE.Vector2(0.20, 0.0),
-        new THREE.Vector2(0.24, -0.15),
-        new THREE.Vector2(0.36, -0.38),
-        new THREE.Vector2(0.62, -0.78),
-        new THREE.Vector2(0.75, -1.25),
-        new THREE.Vector2(0.66, -1.70),
-        new THREE.Vector2(0.42, -2.10),
-        new THREE.Vector2(0.14, -2.35),
-        new THREE.Vector2(0.0, -2.40)
-    ];
-    const geoST64 = new THREE.LatheGeometry(ptsST64, 24);
-
-    // 3D Wound Tungsten Filament
-    function createSquirrelCageFilament() {
-        const pts = [];
-        const runs = 8;
-        const r = 0.22;
-        const topY = -0.55;
-        const botY = -1.55;
-        for (let i = 0; i <= runs; i++) {
-            const theta = (i / runs) * Math.PI * 1.88 - Math.PI * 0.94;
-            const isTop = (i % 2 === 0);
-            pts.push(new THREE.Vector3(
-                Math.sin(theta) * r,
-                isTop ? topY : botY,
-                Math.cos(theta) * r
-            ));
-        }
-        const curve = new THREE.CatmullRomCurve3(pts);
-        return new THREE.TubeGeometry(curve, 44, 0.016, 6, false);
-    }
-    const geoSquirrelFilament = createSquirrelCageFilament();
-
-    // Woven Rattan Basket Generator matching user uploaded photo
-    function createWickerBasketGroup(type = 'bell') {
-        const basket = new THREE.Group();
-
-        // Profile curve [y, radius]
-        let profile;
-        if (type === 'globe') {
-            profile = [
-                [0.0,  0.34],
-                [-0.30, 0.58],
-                [-0.75, 0.96],
-                [-1.30, 1.15],
-                [-1.85, 1.08],
-                [-2.35, 0.86],
-                [-2.70, 0.62],
-                [-2.90, 0.52]
-            ];
-        } else {
-            // Elongated bell basket matching photo
-            profile = [
-                [0.0,  0.36],
-                [-0.35, 0.54],
-                [-0.85, 0.82],
-                [-1.40, 0.96],
-                [-1.90, 0.92],
-                [-2.40, 0.80],
-                [-2.80, 0.64],
-                [-3.05, 0.55]
-            ];
-        }
-
-        const topR = profile[0][1];
-        const botR = profile[profile.length - 1][1];
-        const botY = profile[profile.length - 1][0];
-
-        // 1. Top wrapped binding collar ring
-        const topRing = new THREE.Mesh(
-            new THREE.TorusGeometry(topR, 0.045, 8, 24),
-            wickerBindingMat
-        );
-        topRing.rotation.x = Math.PI / 2;
-        topRing.position.y = 0.0;
-        basket.add(topRing);
-
-        // 2. Bottom open rim ring
-        const botRing = new THREE.Mesh(
-            new THREE.TorusGeometry(botR, 0.042, 8, 24),
-            wickerBindingMat
-        );
-        botRing.rotation.x = Math.PI / 2;
-        botRing.position.y = botY;
-        basket.add(botRing);
-
-        // 3. Horizontal hoop rings (8 open-lattice hoops spaced down the basket)
-        const hoopYPositions = [-0.35, -0.70, -1.05, -1.40, -1.75, -2.10, -2.45, -2.75];
-        for (let h = 0; h < hoopYPositions.length; h++) {
-            const hy = hoopYPositions[h];
-            let hr = 0.75;
-            for (let p = 0; p < profile.length - 1; p++) {
-                if (hy <= profile[p][0] && hy >= profile[p + 1][0]) {
-                    const t = (hy - profile[p][0]) / (profile[p + 1][0] - profile[p][0]);
-                    hr = profile[p][1] + t * (profile[p + 1][1] - profile[p][1]);
-                    break;
-                }
-            }
-            const hoop = new THREE.Mesh(
-                new THREE.TorusGeometry(hr, 0.022, 6, 24),
-                wickerMat
-            );
-            hoop.rotation.x = Math.PI / 2;
-            hoop.position.y = hy;
-            basket.add(hoop);
-        }
-
-        // 4. Vertical curved bamboo ribs (16 ribs around circumference)
-        const numRibs = 16;
-        for (let i = 0; i < numRibs; i++) {
-            const theta = (i / numRibs) * Math.PI * 2;
-            const cosT = Math.cos(theta);
-            const sinT = Math.sin(theta);
-
-            const ribPts = [];
-            for (let p = 0; p < profile.length; p++) {
-                const py = profile[p][0];
-                const pr = profile[p][1];
-                ribPts.push(new THREE.Vector3(cosT * pr, py, sinT * pr));
-            }
-
-            const ribCurve = new THREE.CatmullRomCurve3(ribPts);
-            const ribGeo = new THREE.TubeGeometry(ribCurve, 18, 0.022, 5, false);
-            const ribMesh = new THREE.Mesh(ribGeo, wickerMat);
-            basket.add(ribMesh);
-        }
-
-        return basket;
-    }
-
-    const edisonBulbs = [];
-    const gEdisonBulbRig = new THREE.Group();
-    gDJWaveforms.add(gEdisonBulbRig);
-
-    const edisonBulbConfigs = [
-        // Top Ceiling Framing (positioned high above waveforms, framing UI badges cleanly)
-        { x: -12.8, z: -4.0, cordLen: 0.85, type: 'bell',  seed: 0.25 },
-        { x: -4.6,  z: -4.5, cordLen: 0.65, type: 'globe', seed: 1.65 },
-        { x: 4.6,   z: -4.5, cordLen: 0.65, type: 'globe', seed: 2.85 },
-        { x: 12.8,  z: -4.0, cordLen: 0.85, type: 'bell',  seed: 4.10 }
-    ];
-
-    const ceilingY = 12.5;
-
-    for (let i = 0; i < edisonBulbConfigs.length; i++) {
-        const cfg = edisonBulbConfigs[i];
-
-        // Pendulum Pivot Group (anchored at ceiling)
-        const pivot = new THREE.Group();
-        pivot.position.set(cfg.x, ceilingY, cfg.z);
-        gEdisonBulbRig.add(pivot);
-
-        // Ceiling Canopy Rosette
-        const canopy = new THREE.Mesh(new THREE.CylinderGeometry(0.35, 0.42, 0.08, 16), wickerBindingMat);
-        pivot.add(canopy);
-
-        // Twisted Hemp / Rope Drop Cord
-        const cordGeo = new THREE.CylinderGeometry(0.032, 0.032, cfg.cordLen, 8);
-        const cordMesh = new THREE.Mesh(cordGeo, wickerRopeMat);
-        cordMesh.position.y = -cfg.cordLen / 2;
-        pivot.add(cordMesh);
-
-        // Lantern Assembly (at bottom of cord, elegantly proportioned)
-        const lanternAssembly = new THREE.Group();
-        lanternAssembly.position.y = -cfg.cordLen;
-        lanternAssembly.scale.set(0.72, 0.72, 0.72);
-        pivot.add(lanternAssembly);
-
-        // 1. Woven Wicker Basket Shade matching user photo
-        const basket = createWickerBasketGroup(cfg.type);
-        lanternAssembly.add(basket);
-
-        // 2. Suspended Teardrop Bulb inside the Basket (centered at y = -1.40)
-        const bulbGroup = new THREE.Group();
-        bulbGroup.position.y = -0.55;
-        lanternAssembly.add(bulbGroup);
-
-        const bulbGlass = new THREE.Mesh(geoST64, edisonGlassMat);
-        bulbGroup.add(bulbGlass);
-
-        // 3. Glowing Tungsten Filament
-        const filamentMat = new THREE.MeshBasicMaterial({ color: 0xff9922 });
-        const filamentMesh = new THREE.Mesh(geoSquirrelFilament, filamentMat);
-        bulbGroup.add(filamentMesh);
-
-        // 4. Soft Radial Bloom Sprite
-        const glowSprite = new THREE.Sprite(new THREE.SpriteMaterial({
-            map: edisonGlowTex,
-            blending: THREE.AdditiveBlending,
-            depthWrite: false,
-            opacity: 0.45
-        }));
-        const spriteY = -1.40;
-        glowSprite.position.set(0, spriteY, 0);
-        glowSprite.scale.set(2.6, 2.6, 1.0);
-        lanternAssembly.add(glowSprite);
-
-        // 5. Low-Light Soothing Point Light (Warm 2200K Candlelight)
-        const pLight = new THREE.PointLight(0xff8c1a, 0.55, 11.0, 1.8);
-        pLight.position.set(0, spriteY, 0);
-        lanternAssembly.add(pLight);
-
-        // Natural Pendulum Frequency (clamped minimum length for soothing sway)
-        const omega = Math.sqrt(9.81 / Math.max(2.4, cfg.cordLen)) * 0.58;
-
-        edisonBulbs.push({
-            pivot,
-            cordLen: cfg.cordLen,
-            omega,
-            seed: cfg.seed,
-            filamentMat,
-            glowSprite,
-            light: pLight,
-            origLightPos: new THREE.Vector3(0, spriteY, 0)
-        });
-    }
-
-    // Warm Vintage Loft Ambient Dust Motes
-    const edisonDustCount = 160;
-    const edisonDustGeo = new THREE.BufferGeometry();
-    const edisonDustPos = new Float32Array(edisonDustCount * 3);
-    const edisonDustSpeeds = new Float32Array(edisonDustCount);
-    for (let i = 0; i < edisonDustCount; i++) {
-        edisonDustPos[i * 3]     = (Math.random() - 0.5) * 36.0;
-        edisonDustPos[i * 3 + 1] = -7.5 + Math.random() * 18.0;
-        edisonDustPos[i * 3 + 2] = -5.8 + Math.random() * 3.5;
-        edisonDustSpeeds[i]      = 0.12 + Math.random() * 0.20;
-    }
-    edisonDustGeo.setAttribute('position', new THREE.BufferAttribute(edisonDustPos, 3));
-    const edisonDustMat = new THREE.PointsMaterial({
-        color: 0xffa834,
-        size: 0.055,
-        transparent: true,
-        opacity: 0.32,
-        blending: THREE.AdditiveBlending,
-        depthWrite: false
-    });
-    const edisonDustField = new THREE.Points(edisonDustGeo, edisonDustMat);
-    edisonDustField.frustumCulled = false;
-    gDJWaveforms.add(edisonDustField);
-
-
 
     // =========================================================================
     // CATEGORY: 🪩 DISCO (FX 4, 16, 17, 18) & ⚡ LASERS (FX 5, 6, 7)
@@ -6969,6 +5858,8 @@ export function createVFXScene(container) {
         const w = (container && container.clientWidth > 0) ? container.clientWidth : window.innerWidth;
         const h = (container && container.clientHeight > 0) ? container.clientHeight : window.innerHeight;
         camera.aspect = (w > 0 && h > 0) ? (w / h) : (window.innerWidth / window.innerHeight);
+        camera.fov = getAdaptiveBaseFov(currentFXIndex);
+        lastAdaptiveFov = camera.fov;
         camera.updateProjectionMatrix();
         const pr = getOptimalPixelRatio();
         renderer.setSize(w, h);
@@ -6985,8 +5876,15 @@ export function createVFXScene(container) {
         updateVhsTextPlaneScale();
         applyLogoPlacement();
         applyStationLogoPlacement();
+        if (typeof guestLogoRig !== 'undefined' && guestLogoRig) guestLogoRig.applyPlacement();
         updateVideoScreenScale();
         if (retroVhsTextScene) retroVhsTextScene.onResize();
+        if (retroXmasGlitchScene) retroXmasGlitchScene.onResize();
+        if (thermalFireplaceScene) thermalFireplaceScene.onResize();
+        if (arcadeWinter8BitScene) arcadeWinter8BitScene.onResize();
+        if (nyePyroBurstsScene) nyePyroBurstsScene.onResize();
+        if (nyeLiquidChampagneScene) nyeLiquidChampagneScene.onResize();
+        if (nyeKineticYearMorphScene) nyeKineticYearMorphScene.onResize();
     }
     window.addEventListener('resize', onResize);
 
@@ -7027,8 +5925,160 @@ export function createVFXScene(container) {
     const gAnotherChance = createFXGroup();
     const anotherChanceScene = createAnotherChanceScene(gAnotherChance, { camera, renderer, scene });
 
+    // FX 25: 🎄 RETRO GLITCH XMAS (SCENE 26 — VHS GLITCH XMAS TREE → RETRO DJ LOGO)
+    const gRetroXmasGlitch = createFXGroup();
+    const retroXmasGlitchScene = createRetroXmasGlitchScene(gRetroXmasGlitch, { camera });
+
+    // FX 26: 🔴 SPINNING XMAS BAUBLE (SCENE 27 — LUXURY FACETED MIRROR CHRISTMAS ORNAMENT)
+    const gChristmasBauble = createFXGroup();
+    const christmasBaubleScene = createChristmasBaubleScene(gChristmasBauble, {
+        discoNormalTex,
+        discoRoughnessTex,
+        discoMetalnessTex,
+        discoTileTex,
+        silverGlassEnvMap,
+        starburstTex
+    });
+
+    // FX 27: ✨ HANGING XMAS BAUBLES (SCENE 28 — MULTI-BAUBLE GOLD & RED CLUSTER WITH MUTATING SNOWFLAKES)
+    const gHangingXmasBaubles = createFXGroup();
+    const hangingXmasBaublesScene = createHangingXmasBaublesScene(gHangingXmasBaubles, {
+        silverGlassEnvMap
+    });
+
+    // FX 28: 🎿 CHRISTMAS SKI VILLAGE (SCENE 29 — COZY ALPINE RESORT, SKI SLOPE, GONDOLAS & AURORA)
+    const gChristmasSkiVillage = createFXGroup();
+    const christmasSkiVillageScene = createChristmasSkiVillageScene(gChristmasSkiVillage, {
+        camera
+    });
+
+    // FX 29: 🔥 THERMAL FIREPLACE (SCENE 30 — FALSE-COLOR INFRARED YULE LOG CLUB VISUAL)
+    const gThermalFireplace = createFXGroup();
+    const thermalFireplaceScene = createThermalFireplaceScene(gThermalFireplace, { camera });
+
+    // FX 30: 🕹️ 8-BIT WINTER ARCADE (SCENE 31 — PIXEL-ART SIDE-SCROLLING SLEIGH LEVEL)
+    const gArcadeWinter8Bit = createFXGroup();
+    const arcadeWinter8BitScene = createArcadeWinter8BitScene(gArcadeWinter8Bit, { camera });
+
+    // FX 31: 🦌 CYBER-REINDEER HERD (SCENE 32 — OUTRUN NEON WIREFRAME HERD & ANTLER RIBBONS)
+    const gCyberReindeerHerd = createFXGroup();
+    const cyberReindeerHerdScene = createCyberReindeerHerdScene(gCyberReindeerHerd, { camera });
+
+    // FX 32: 🕰️ NYE CLOCKWORK COUNTDOWN (SCENE 33 — BPM-SYNCED 3D TOURBILLON & DIGITAL MATRIX)
+    const gNyeClockwork = createFXGroup();
+    const nyeClockworkScene = createNyeClockworkCountdownScene(gNyeClockwork, {
+        silverGlassEnvMap,
+        starburstTex
+    });
+
+    // FX 33: 🎆 BEAT-SYNCED PYROTECHNICS (SCENE 34 — 4-BAR BUILD-UP TO DROP FIREWORKS)
+    const gNyePyroBursts = createFXGroup();
+    const nyePyroBurstsScene = createNyePyroBurstsScene(gNyePyroBursts, {
+        camera,
+        starburstTex
+    });
+
+    // FX 34: 🥂 LIQUID GOLD & CHAMPAGNE (SCENE 35 — REFRACTIVE BUBBLES & MOLTEN GOLD WAVES)
+    const gNyeLiquidChampagne = createFXGroup();
+    const nyeLiquidChampagneScene = createNyeLiquidChampagneScene(gNyeLiquidChampagne, { camera });
+
+    // FX 35: 🪩 LASER TUNNEL & MIRRORBALL (SCENE 36 — VOLUMETRIC PRISM BURST & LIGHT SHARDS)
+    const gNyeMirrorballLasers = createFXGroup();
+    const nyeMirrorballLasersScene = createNyeMirrorballLasersScene(gNyeMirrorballLasers, {
+        discoNormalTex,
+        discoRoughnessTex,
+        discoMetalnessTex,
+        discoTileTex,
+        silverGlassEnvMap,
+        starburstTex,
+        anamorphicFlareTex
+    });
+
+    // FX 36: ✨ 2026 → 2027 YEAR MORPH (SCENE 37 — SHARDED METALLIC KINETIC TYPOGRAPHY)
+    const gNyeKineticYearMorph = createFXGroup();
+    const nyeKineticYearMorphScene = createNyeKineticYearMorphScene(gNyeKineticYearMorph, {
+        camera,
+        silverGlassEnvMap,
+        anamorphicFlareTex,
+        starburstTex
+    });
+
+    // FX 37: 🪩 LASER MIRRORBALL (SCENE 38 — STANDALONE HERO DISCO BALL ON CHAIN WITH LASER LIGHTING)
+    const gDiscoLaserMirrorball = createFXGroup();
+    const discoLaserMirrorballScene = createDiscoLaserMirrorballScene(gDiscoLaserMirrorball, {
+        discoNormalTex,
+        discoRoughnessTex,
+        discoMetalnessTex,
+        discoTileTex,
+        silverGlassEnvMap,
+        starburstTex,
+        anamorphicFlareTex
+    });
+
+    // FX 38: 🎄 CHRISTMAS WAVE (SCENE 39 — SHARED DECK WAVE ENGINE WITH FESTIVE CHRISTMAS THEME)
+    const gChristmasWave = createFXGroup();
+    const christmasWaveScene = createDeckWaveScene(gChristmasWave, deckWaveCore, {
+        theme: 'christmas',
+        DJDeckWaveformShader,
+        renderDJDeckHUD,
+        getPiratesCandleFlicker,
+        starburstTex
+    });
+
+    // Global Transparent Alpha Overlays Rig (Countdown Timer, Snow, Floating Gold Dust)
+    // Stacks cleanly over ANY scene in the studio (renderOrder 9100..9400, below logos 9999+)
+    const newYearOverlaysRig = createNewYearOverlaysRig({ scene, camera });
+
+    // Shared New Year Show State (Energy-State Presets + Drop/Build-Up Tension + Countdown)
+    const newYearShowState = {
+        energyTier: 'peak', // 'warmup' | 'peak' | 'midnight'
+        tension: 0.0,
+        dropImpact: 0.0,
+        isHoldingBuildup: false,
+        countdownRemainingSec: 30.0,
+        isMidnightClimax: false,
+        midnightJustTriggered: false
+    };
+
+    function setNewYearShowState(patch = {}) {
+        if (patch.energyTier) newYearShowState.energyTier = patch.energyTier;
+        if (typeof patch.tension === 'number') newYearShowState.tension = Math.max(0, Math.min(1, patch.tension));
+        if (typeof patch.isHoldingBuildup === 'boolean') newYearShowState.isHoldingBuildup = patch.isHoldingBuildup;
+        newYearOverlaysRig.updateState(patch);
+    }
+
+    function triggerNewYearDrop() {
+        newYearShowState.tension = 0.0;
+        newYearShowState.isHoldingBuildup = false;
+        newYearShowState.dropImpact = 1.0;
+        manualFlash = Math.max(manualFlash, 0.72);
+        if (currentFXIndex === 33 && nyePyroBurstsScene) nyePyroBurstsScene.fireDropSalvo(1.3);
+        if (currentFXIndex === 32 && nyeClockworkScene && newYearShowState.energyTier === 'midnight') {
+            nyeClockworkScene.triggerMidnightZoom();
+        }
+    }
+
+    function triggerNewYearMidnight() {
+        newYearShowState.energyTier = 'midnight';
+        newYearShowState.dropImpact = 1.2;
+        manualFlash = Math.max(manualFlash, 0.95);
+        newYearOverlaysRig.triggerMidnight();
+        if (nyeClockworkScene) nyeClockworkScene.triggerMidnightZoom();
+        if (nyePyroBurstsScene) nyePyroBurstsScene.fireDropSalvo(1.4);
+    }
+
+    // Modular Guest DJ Logo 3D Rig (Default OFF; supports Follow Active DJ Logo + custom offsets)
+    const guestLogoRig = createGuestLogoRig({
+        scene,
+        camera,
+        setMediaSrcIfChanged,
+        triggerLayerVisibility,
+        updateTransitionState,
+        computeTransitionTransforms
+    });
+
     // Per-scene effect speed multipliers (1.0 = normal speed; Scene 04/FX 3 is deck-locked at 1.0)
-    const sceneSpeedMultipliers = new Float32Array(32).fill(1.0);
+    const sceneSpeedMultipliers = new Float32Array(64).fill(1.0);
     let virtualElapsedTime = 0.0;
 
     function switchFX(index) {
@@ -7037,6 +6087,45 @@ export function createVFXScene(container) {
                 grp.visible = (idx === index);
             });
             currentFXIndex = index;
+            if (index === 25 && retroXmasGlitchScene && typeof retroXmasGlitchScene.resetTimeline === 'function') {
+                retroXmasGlitchScene.resetTimeline();
+            }
+            if (index === 27 && hangingXmasBaublesScene && typeof hangingXmasBaublesScene.resetSnowFloor === 'function') {
+                hangingXmasBaublesScene.resetSnowFloor();
+            }
+            if (index === 28 && christmasSkiVillageScene && typeof christmasSkiVillageScene.reset === 'function') {
+                christmasSkiVillageScene.reset();
+            }
+            if (index === 30 && arcadeWinter8BitScene && typeof arcadeWinter8BitScene.reset === 'function') {
+                arcadeWinter8BitScene.reset();
+            }
+            if (index === 31 && cyberReindeerHerdScene && typeof cyberReindeerHerdScene.reset === 'function') {
+                cyberReindeerHerdScene.reset();
+            }
+            if (index === 32 && nyeClockworkScene && typeof nyeClockworkScene.reset === 'function') {
+                nyeClockworkScene.reset();
+            }
+            if (index === 33 && nyePyroBurstsScene && typeof nyePyroBurstsScene.reset === 'function') {
+                nyePyroBurstsScene.reset();
+            }
+            if (index === 34 && nyeLiquidChampagneScene && typeof nyeLiquidChampagneScene.reset === 'function') {
+                nyeLiquidChampagneScene.reset();
+            }
+            if (index === 35 && nyeMirrorballLasersScene && typeof nyeMirrorballLasersScene.reset === 'function') {
+                nyeMirrorballLasersScene.reset();
+            }
+            if (index === 36 && nyeKineticYearMorphScene && typeof nyeKineticYearMorphScene.reset === 'function') {
+                nyeKineticYearMorphScene.reset();
+            }
+            if (index === 3 && hellfireWaveScene && typeof hellfireWaveScene.reset === 'function') {
+                hellfireWaveScene.reset();
+            }
+            if (index === 37 && discoLaserMirrorballScene && typeof discoLaserMirrorballScene.reset === 'function') {
+                discoLaserMirrorballScene.reset();
+            }
+            if (index === 38 && christmasWaveScene && typeof christmasWaveScene.reset === 'function') {
+                christmasWaveScene.reset();
+            }
             if (logoVisible) {
                 if (logoTransition.state === 'hidden') {
                     logoTransition.state = 'visible';
@@ -7057,6 +6146,7 @@ export function createVFXScene(container) {
             } else {
                 stationLogoGroup.visible = false;
             }
+            if (guestLogoRig) guestLogoRig.syncVisibilityOnSceneSwitch();
             if (flyerVisible) {
                 if (flyerTransition.state === 'hidden') {
                     flyerTransition.state = 'visible';
@@ -7066,11 +6156,8 @@ export function createVFXScene(container) {
             } else {
                 flyerGroup.visible = false;
             }
-            if (index !== 3 && edisonBulbs && edisonBulbs.length > 0) {
-                for (let b = 0; b < edisonBulbs.length; b++) {
-                    edisonBulbs[b].light.intensity = 0.0;
-                }
-            }
+            if (hellfireWaveScene && typeof hellfireWaveScene.setActive === 'function') hellfireWaveScene.setActive(index === 3);
+            if (christmasWaveScene && typeof christmasWaveScene.setActive === 'function') christmasWaveScene.setActive(index === 38);
             nightclubPass.uniforms.uAberration.value = 0.3;
             manualFlash = 0.3;
             if (index === 19) {
@@ -7200,9 +6287,8 @@ export function createVFXScene(container) {
 
     function setLogoShieldVisible(visible) {
         isShieldActive = !!visible;
-        if (logoShieldMesh && logoMode !== 'backdrop') {
-            logoShieldMesh.visible = isShieldActive;
-        }
+        if (logoShieldMesh) logoShieldMesh.visible = false;
+        logoShaderMat.uniforms.uShadowStrength.value = (isShieldActive && logoMode !== 'backdrop') ? 0.72 : 0.0;
     }
 
     function setLogoSpinMode(mode) {
@@ -7310,15 +6396,22 @@ export function createVFXScene(container) {
         const realElapsedTime = clock.getElapsedTime();
 
         // Update continuous StageLinQ hardware deck waveform synthesis across all scenes using 1:1 hardware time
-        advanceDeckPlaybackProgress(rawDelta);
-        updateSynthesizedDeckSpectrum();
+        deckWaveCore.advancePlayback(rawDelta, currentBPM);
 
-        // Apply per-scene effect speed multiplier (Hellfire Waveforms FX 3 & Time.is Clock FX 15 stay 1:1 deck/clock locked)
-        const isDeckLockedScene = (currentFXIndex === 3 || currentFXIndex === 15);
-        const activeSceneSpeed = isDeckLockedScene ? 1.0 : Math.max(0.1, Math.min(3.0, sceneSpeedMultipliers[currentFXIndex] || 1.0));
-        const delta = rawDelta * activeSceneSpeed;
+        // Apply per-scene effect speed multiplier + New Year Energy Tier / Tension velocity boost
+        const activeSceneSpeed = Math.max(0.1, Math.min(3.0, sceneSpeedMultipliers[currentFXIndex] || 1.0));
+        const nyeTierSpeed = newYearShowState.energyTier === 'warmup' ? 0.72 : (newYearShowState.energyTier === 'midnight' ? 1.22 : 1.0);
+        const nyeTensionSpeed = 1.0 + (newYearShowState.tension * 0.75);
+        const delta = rawDelta * activeSceneSpeed * nyeTierSpeed * nyeTensionSpeed;
         virtualElapsedTime += delta;
-        const elapsedTime = isDeckLockedScene ? realElapsedTime : virtualElapsedTime;
+        const elapsedTime = virtualElapsedTime;
+
+        // Exponentially decay Drop Release impulse
+        if (newYearShowState.dropImpact > 0.004) {
+            newYearShowState.dropImpact = Math.max(0, newYearShowState.dropImpact - rawDelta * 1.85);
+        } else {
+            newYearShowState.dropImpact = 0;
+        }
 
         let audio = null;
         if (typeof getAudioDataFn === 'function') {
@@ -7330,6 +6423,9 @@ export function createVFXScene(container) {
         }
         if (!audio) {
             audio = EMPTY_AUDIO_DATA;
+        }
+        if (audio !== EMPTY_AUDIO_DATA) {
+            audio.showState = newYearShowState;
         }
 
         const dataArr = audio.dataArray || EMPTY_AUDIO_DATA.dataArray;
@@ -7369,6 +6465,7 @@ export function createVFXScene(container) {
                 logoShieldMat.opacity = 0.8 * trans.opacity;
             }
 
+            let logoCosSpin = 1.0;
             // Mode-specific Horizontal / 3D / Free Roam Rotation Logic
             if (logoSpinMode === 'center') {
                 // Mode 1: Pure Horizontal Center Spin
@@ -7376,8 +6473,8 @@ export function createVFXScene(container) {
                 logoPivot.quaternion.copy(camera.quaternion);
 
                 logoSpinAngle += delta * logoSpinSpeed * 2.5;
-                const cosSpin = Math.cos(logoSpinAngle);
-                logoMesh.scale.set((wBase / 16) * cosSpin, hBase / 16, 1);
+                logoCosSpin = Math.cos(logoSpinAngle);
+                logoMesh.scale.set((wBase / 16) * logoCosSpin, hBase / 16, 1);
                 logoMesh.position.set(0, 0, 0);
                 logoMesh.rotation.set(trans.rotX, trans.rotY, trans.rotZ);
             } else if (logoSpinMode === 'orbit') {
@@ -7433,6 +6530,38 @@ export function createVFXScene(container) {
                     logoSpinAngle = 0;
                 }
             }
+
+            // Festive Christmas Santa Hat perched on the DJ Logo automatically on all Christmas scenes!
+            logoSantaHatRig.update({
+                visible: logoGroup.visible,
+                isChristmas: isChristmasSceneIndex(currentFXIndex),
+                wBase,
+                hBase,
+                cosSpin: logoCosSpin,
+                rotX: logoMesh.rotation.x,
+                rotY: logoMesh.rotation.y,
+                rotZ: logoMesh.rotation.z,
+                opacity: logoBaseOpacity * trans.opacity,
+                elapsedTime,
+                bassPop,
+                transient,
+                logoMode
+            });
+        } else if (logoSantaHatRig && logoSantaHatRig.mesh) {
+            logoSantaHatRig.mesh.visible = false;
+        }
+
+        // 1c. Animate Guest DJ Logo Layer (tracks right below active DJ Logo when Follow mode is enabled)
+        if (guestLogoRig) {
+            const djWidthWorld = (logoMode === 'backdrop' ? 45 : (logoMode === 'overlay' ? 4.8 : (logoPosition === 'center' ? 7.5 : 4.8))) * logoBaseScale * currentLogoScaleFactor;
+            guestLogoRig.update(delta, elapsedTime, bassPop, transient, {
+                visible: Boolean(logoGroup && logoGroup.visible),
+                pivot: logoPivot,
+                mesh: logoMesh,
+                spinMode: logoSpinMode,
+                spinAngle: logoSpinAngle,
+                widthWorld: djWidthWorld
+            });
         }
 
         // 1b. Animate Station Logo Layer
@@ -7778,461 +6907,7 @@ export function createVFXScene(container) {
         // FX 3: 🎚️ DJ Deck Scrolling Waveforms (Live 3-Band Audio Spectral History & HUD)
         // ---------------------------------------------------------------------
         else if (currentFXIndex === 3) {
-            // 1. Capture live 3-band audio spectrum amplitudes
-            const rawBass = Math.min(1.0, (audio.bass || 0) * 0.75 + (audio.bassImpact || 0) * 0.45);
-            const rawMid = Math.min(1.0, (audio.mid || 0) * 1.15);
-            const rawTreble = Math.min(1.0, (audio.treble || 0) * 1.25);
-            const rawHit = Math.min(1.0, (audio.transientImpulse || 0) * 1.1);
-
-            if (!deck1HasHardwareWaveform && deck1Active && !deck1Data.offline && !deck1Data.unloaded) {
-                const progIdx = Math.floor(deck1Progress * 512) % 512;
-                const d1Offset = progIdx * 4;
-                djAudioHistoryData[d1Offset]     = Math.min(255, Math.floor(rawBass * 255));
-                djAudioHistoryData[d1Offset + 1] = Math.min(255, Math.floor(rawMid * 255));
-                djAudioHistoryData[d1Offset + 2] = Math.min(255, Math.floor(rawTreble * 255));
-                djAudioHistoryData[d1Offset + 3] = Math.min(255, Math.floor(rawHit * 255));
-                djAudioHistoryTex.needsUpdate = true;
-            }
-            if (!deck2HasHardwareWaveform && deck2Active && !deck2Data.offline && !deck2Data.unloaded) {
-                const progIdx2 = Math.floor(deck2Progress * 512) % 512;
-                const d2Offset = (512 + progIdx2) * 4;
-                djAudioHistoryData[d2Offset]     = Math.min(255, Math.floor(rawBass * 255));
-                djAudioHistoryData[d2Offset + 1] = Math.min(255, Math.floor(rawMid * 255));
-                djAudioHistoryData[d2Offset + 2] = Math.min(255, Math.floor(rawTreble * 255));
-                djAudioHistoryData[d2Offset + 3] = Math.min(255, Math.floor(rawHit * 255));
-                djAudioHistoryTex.needsUpdate = true;
-            }
-
-            const isAudioActive = (rawBass > 0.04 || (audio.smoothedMid || 0) > 0.04 || (audio.smoothedTreble || 0) > 0.04 || (audio.overall || 0) > 0.03);
-
-            // Sample live wire audio slice from deck waveform with fractional bilinear interpolation & temporal smoothing
-            sampleActiveDeckWaveformSlice();
-            const wireAmpBands = { 
-                wR: wireSmoothBass, 
-                wG: wireSmoothMid, 
-                wB: wireSmoothTreble, 
-                wHit: wireSmoothHit 
-            };
-
-            const beatSecFX = 60.0 / Math.max(60, currentBPM || 128);
-            const timeSecFX = performance.now() / 1000.0;
-            const bPhaseFX = (timeSecFX / beatSecFX) % 1.0;
-            const kickPulse = Math.exp(-bPhaseFX * 6.5);
-            const snarePulse = (((timeSecFX / beatSecFX) % 2.0) >= 1.0) ? Math.exp(-bPhaseFX * 8.0) * 0.7 : 0.0;
-            const hatPulse = Math.exp(-Math.abs(bPhaseFX - 0.5) * 8.0) * 0.6;
-            const combinedBeatPulse = Math.max(beatTriggerPulse, kickPulse);
-
-            updateSynthesizedDeckSpectrum();
-
-            // 3. 🔥 Animate Audio-Reactive Flame Spectrum
-            // Update 64 frequency band amplitudes into the flame texture
-            for (let b = 0; b < specBands; b++) {
-                let rawAmp = 0.0;
-                // If real live audio FFT is available (from audio interface / line-in), USE REAL AUDIO!
-                const hasRealAudio = audio && audio.sourceType === 'audio_interface' && (audio.overall > 0.005 || audio.bass > 0.005 || (audio.peakDb && audio.peakDb > -58));
-                if (hasRealAudio && dataArr && dataArr.length > 0) {
-                    const binIdx = Math.min((dataArr.length || 1) - 1, Math.floor(Math.pow(b / specBands, 1.3) * 56) + 1);
-                    rawAmp = (dataArr[binIdx] / 255.0);
-                } else if (deck1HasHardwareWaveform || wireAmpBands) {
-                    const specIdx = Math.min(127, Math.floor((b / specBands) * 115));
-                    const kickBoost = (b < 18) ? (beatTriggerPulse * 0.40) : 0.0;
-                    rawAmp = Math.min(1.0, (wireSmoothBins[specIdx] / 255.0) * 1.15 + kickBoost);
-                } else {
-                    const binIdx = Math.min((dataArr.length || 1) - 1, Math.floor(Math.pow(b / specBands, 1.3) * 56) + 1);
-                    rawAmp = (isAudioActive && dataArr[binIdx]) ? (dataArr[binIdx] / 255.0) : 0.0;
-                }
-
-                // Dynamic flame reactivity: fast leaping attack, natural turbulent decay
-                if (rawAmp > specSmoothBands[b]) {
-                    specSmoothBands[b] = THREE.MathUtils.lerp(specSmoothBands[b], rawAmp, 0.52);
-                } else {
-                    specSmoothBands[b] = Math.max(0.0, specSmoothBands[b] - delta * 2.4);
-                }
-
-                // Write into 64x1 flame texture
-                const val = Math.min(255, Math.floor(specSmoothBands[b] * 255));
-                specFlameData[b * 4]     = val;
-                specFlameData[b * 4 + 1] = val;
-                specFlameData[b * 4 + 2] = val;
-                specFlameData[b * 4 + 3] = 255;
-            }
-            specFlameTex.needsUpdate = true;
-
-            if (flameMat) {
-                flameMat.uniforms.uTime.value = elapsedTime;
-                flameMat.uniforms.uBass.value = audio.bass || 0;
-                flameMat.uniforms.uTransient.value = audio.transient || 0;
-            }
-
-            // Animate Rising Fiery Embers & Cinders
-            if (flameEmberMat && flameEmberMat.uniforms) {
-                flameEmberMat.uniforms.uTime.value = elapsedTime;
-                flameEmberMat.uniforms.uBass.value = audio ? (audio.bass || 0) : 0;
-                flameEmberMat.uniforms.uTransient.value = audio ? (audio.transientImpulse || audio.transient || 0) : 0;
-            }
-
-            if (flameEmberGeo) {
-                const ePos = flameEmberGeo.attributes.position.array;
-                const draftSpeed = 1.0 + (audio.bass || 0) * 0.8 + (audio.transient || 0) * 0.6;
-                for (let i = 0; i < flameEmberCount; i++) {
-                    const seed = flameEmberSeed[i];
-                    // Upward buoyant convective ascent
-                    ePos[i * 3 + 1] += delta * flameEmberSpeed[i] * draftSpeed * 1.8;
-                    // Horizontal thermal eddy swirl
-                    ePos[i * 3] += Math.sin(elapsedTime * 2.2 + seed) * (0.018 * flameEmberSpeed[i]) + Math.cos(elapsedTime * 0.9 + seed * 1.7) * 0.010;
-
-                    // Respawn when rising completely off the top of the screen (y > 9.8)
-                    if (ePos[i * 3 + 1] > 9.8) {
-                        ePos[i * 3 + 1] = -8.8 - Math.random() * 0.8;
-                        ePos[i * 3]     = (Math.random() - 0.5) * 36.0;
-                    }
-                }
-                flameEmberGeo.attributes.position.needsUpdate = true;
-            }
-
-            // 1. Dynamic on-air deck determination based on mixer faders, play states, and motion
-            const nowTime = performance.now();
-            const d1IsMoving = !deck1Stationary && (deck1Playing || (nowTime - deck1LastBeatTime < 500));
-            const d2IsMoving = !deck2Stationary && (deck2Playing || (nowTime - deck2LastBeatTime < 500));
-
-            let w1 = 0.0;
-            let w2 = 0.0;
-            let onAirDeck = 1;
-
-            const f1 = (deck1Fader !== null && deck1Fader !== undefined) ? deck1Fader : (deck1Playing ? 1.0 : (d1IsMoving ? 1.0 : 0.0));
-            const f2 = (deck2Fader !== null && deck2Fader !== undefined) ? deck2Fader : (deck2Playing ? 1.0 : (d2IsMoving ? 1.0 : 0.0));
-
-            const hasD1 = !!(deck1Data && deck1Data.title && deck1Data.title.trim() !== '' && deck1Data.title !== 'No Track Loaded' && deck1Data.title !== '—' && !deck1Data.unloaded && !deck1Data.offline);
-            const hasD2 = !!(deck2Data && deck2Data.title && deck2Data.title.trim() !== '' && deck2Data.title !== 'No Track Loaded' && deck2Data.title !== '—' && !deck2Data.unloaded && !deck2Data.offline);
-
-            if (manualPrimaryDeck === 1) {
-                w1 = hasD1 ? 1.0 : 0.0;
-                w2 = 0.0;
-                deck1VisibleInScene = hasD1;
-                deck2VisibleInScene = false;
-                onAirDeck = 1;
-            } else if (manualPrimaryDeck === 2) {
-                w1 = 0.0;
-                w2 = hasD2 ? 1.0 : 0.0;
-                deck1VisibleInScene = false;
-                deck2VisibleInScene = hasD2;
-                onAirDeck = 2;
-            } else {
-                // --- Scene Visibility & Fader Blending Rule ---
-                // When bringing any fader down to 0 (<= 0.02) - remove that track from the scene completely.
-                // When fader is brought up (> 0.02) - blend that track into the scene with smooth fader weight.
-                if (!hasD1 || f1 <= 0.02) {
-                    deck1VisibleInScene = false;
-                    w1 = 0.0;
-                } else {
-                    deck1VisibleInScene = true;
-                    w1 = Math.min(1.0, f1);
-                }
-
-                if (!hasD2 || f2 <= 0.02) {
-                    deck2VisibleInScene = false;
-                    w2 = 0.0;
-                } else {
-                    deck2VisibleInScene = true;
-                    w2 = Math.min(1.0, f2);
-                }
-
-                // Fallback: if a deck is actively playing (or has a loaded track when neither fader has reported > 0.02 yet), keep it visible!
-                if (!deck1VisibleInScene && !deck2VisibleInScene) {
-                    if (deck2Playing && hasD2) {
-                        deck2VisibleInScene = true;
-                        w2 = 1.0;
-                    } else if (deck1Playing && hasD1) {
-                        deck1VisibleInScene = true;
-                        w1 = 1.0;
-                    } else if (hasD2 && !hasD1) {
-                        deck2VisibleInScene = true;
-                        w2 = 1.0;
-                    } else if (hasD1) {
-                        deck1VisibleInScene = true;
-                        w1 = 1.0;
-                    }
-                }
-
-                // Determine active on-air deck:
-                if (deck1VisibleInScene && !deck2VisibleInScene) {
-                    onAirDeck = 1;
-                } else if (deck2VisibleInScene && !deck1VisibleInScene) {
-                    onAirDeck = 2;
-                } else if (deck1VisibleInScene && deck2VisibleInScene) {
-                    // Both tracks visible during blend: Handover occurs when incoming fader takes clear lead
-                    if (primaryDeck === 1 && f2 > f1 + 0.08) {
-                        onAirDeck = 2;
-                    } else if (primaryDeck === 2 && f1 > f2 + 0.08) {
-                        onAirDeck = 1;
-                    } else {
-                        onAirDeck = primaryDeck || (deck2Playing && !deck1Playing ? 2 : 1);
-                    }
-                } else {
-                    // Standby / cueing: follow active playing deck or loaded deck
-                    if (deck2Playing && !deck1Playing && hasD2) {
-                        onAirDeck = 2;
-                    } else if (deck1Playing && !deck2Playing && hasD1) {
-                        onAirDeck = 1;
-                    } else if (hasD1) {
-                        onAirDeck = 1;
-                    } else if (hasD2) {
-                        onAirDeck = 2;
-                    } else {
-                        onAirDeck = primaryDeck || 1;
-                    }
-                }
-            }
-
-            deck1Weight = w1;
-            deck2Weight = w2;
-            primaryDeck = onAirDeck;
-
-            // Advance track progress: directly locked to hardware deck wire telemetry
-            const trackSec1 = deck1Data.duration || 364;
-            const progressDelta1 = delta / trackSec1;
-            const hasRecentWire1 = (nowTime - lastDeck1WireTime < 1500) && (deck1WireProgress !== undefined && !isNaN(deck1WireProgress));
-            if (hasRecentWire1) {
-                const diff1 = deck1WireProgress - deck1Progress;
-                // If DJ seeks / drops needle / cues / loops (large jump > 0.015), snap instantly
-                if (Math.abs(diff1) > 0.015) {
-                    deck1Progress = deck1WireProgress;
-                } else {
-                    // Smoothly follow wire progress while advancing forward at native frame rate
-                    deck1Progress += progressDelta1 + diff1 * Math.min(1.0, delta * 12.0);
-                }
-            } else if (deck1Playing || d1IsMoving || w1 > 0.01) {
-                deck1Progress = (deck1Progress + progressDelta1) % 1.0;
-            }
-
-            const trackSec2 = deck2Data.duration || 360;
-            const progressDelta2 = delta / trackSec2;
-            const hasRecentWire2 = (nowTime - lastDeck2WireTime < 1500) && (deck2WireProgress !== undefined && !isNaN(deck2WireProgress));
-            if (hasRecentWire2) {
-                const diff2 = deck2WireProgress - deck2Progress;
-                if (Math.abs(diff2) > 0.015) {
-                    deck2Progress = deck2WireProgress;
-                } else {
-                    deck2Progress += progressDelta2 + diff2 * Math.min(1.0, delta * 12.0);
-                }
-            } else if (deck2Playing || d2IsMoving || w2 > 0.01) {
-                deck2Progress = (deck2Progress + progressDelta2) % 1.0;
-            }
-
-            // Smoothly advance hardware-locked beats between StageLinQ telemetry updates
-            const bpm1 = deck1Data.bpm || currentBPM || 124.0;
-            const beatDelta1 = (bpm1 / 60.0) * delta;
-            if (deck1Data.wireBeat !== undefined && !isNaN(deck1Data.wireBeat)) {
-                const bDiff1 = deck1Data.wireBeat - (deck1Data.beat || 0);
-                if (Math.abs(bDiff1) > 0.5) {
-                    deck1Data.beat = deck1Data.wireBeat;
-                } else if (deck1Playing || d1IsMoving || w1 > 0.01) {
-                    deck1Data.beat = (deck1Data.beat || 0) + beatDelta1 + bDiff1 * Math.min(1.0, delta * 12.0);
-                }
-            } else if (deck1Playing || d1IsMoving || w1 > 0.01) {
-                deck1Data.beat = (deck1Data.beat || 0) + beatDelta1;
-            }
-
-            const bpm2 = deck2Data.bpm || currentBPM || 126.0;
-            const beatDelta2 = (bpm2 / 60.0) * delta;
-            if (deck2Data.wireBeat !== undefined && !isNaN(deck2Data.wireBeat)) {
-                const bDiff2 = deck2Data.wireBeat - (deck2Data.beat || 0);
-                if (Math.abs(bDiff2) > 0.5) {
-                    deck2Data.beat = deck2Data.wireBeat;
-                } else if (deck2Playing || d2IsMoving || w2 > 0.01) {
-                    deck2Data.beat = (deck2Data.beat || 0) + beatDelta2 + bDiff2 * Math.min(1.0, delta * 12.0);
-                }
-            } else if (deck2Playing || d2IsMoving || w2 > 0.01) {
-                deck2Data.beat = (deck2Data.beat || 0) + beatDelta2;
-            }
-
-            const primaryProg = (primaryDeck === 2) ? deck2Progress : deck1Progress;
-            const primaryBpm = (primaryDeck === 2) ? (deck2Data.bpm || currentBPM) : (deck1Data.bpm || currentBPM);
-            const primaryTotalBeats = (primaryDeck === 2) ? (deck2Data.totalBeats || 756.0) : (deck1Data.totalBeats || 776.1085);
-            const beatPhaseVal = (elapsedTime * (primaryBpm / 60.0)) % 1.0;
-
-            // Realistic Volumetric Transition Smoke FX during deck blending
-            const d1InPlay = deck1VisibleInScene && (deck1Active || deck1Playing || d1IsMoving || deck1HasHardwareWaveform) && (w1 > 0.02);
-            const d2InPlay = deck2VisibleInScene && (deck2Active || deck2Playing || d2IsMoving || deck2HasHardwareWaveform) && (w2 > 0.02);
-
-            // Active crossfade transition plume: peaks when both tracks are blending on mixer
-            const blendOverlap = Math.min(w1, w2);
-            const targetTransitionSmoke = (blendOverlap > 0.02) ? Math.min(1.0, blendOverlap * 3.4) : 0.0;
-            smoothTransitionSmoke = THREE.MathUtils.damp(smoothTransitionSmoke, targetTransitionSmoke, 4.0, delta);
-
-            // Outgoing deck dissolution smoke: billows as a track is faded down
-            const d1FadeSmoke = (deck1VisibleInScene && w1 < 0.95 && w2 > 0.04) ? Math.min(1.0, (1.0 - w1) * 1.4) : (!d1InPlay ? 1.0 : 0.0);
-            const d2FadeSmoke = (deck2VisibleInScene && w2 < 0.95 && w1 > 0.04) ? Math.min(1.0, (1.0 - w2) * 1.4) : (!d2InPlay ? 1.0 : 0.0);
-
-            smoothDeck1SmokePhase = THREE.MathUtils.damp(smoothDeck1SmokePhase, d1FadeSmoke, 3.5, delta);
-            smoothDeck2SmokePhase = THREE.MathUtils.damp(smoothDeck2SmokePhase, d2FadeSmoke, 3.5, delta);
-
-            // Feed live audio or StageLinQ beat pulses & hardware track slices to shader
-            const effectiveBass = Math.max(audio ? (audio.smoothedBass || audio.bass || 0) : 0, (wireSmoothBass || 0) * 0.85 + (combinedBeatPulse || 0) * 0.40);
-            const effectiveMid = Math.max(audio ? (audio.smoothedMid || audio.mid || 0) : 0, (wireSmoothMid || 0) * 0.80);
-            const effectiveTreble = Math.max(audio ? (audio.smoothedTreble || audio.treble || 0) : 0, (wireSmoothTreble || 0) * 0.80);
-            const effectiveTransient = Math.max(audio ? (audio.transientImpulse || 0) : 0, (combinedBeatPulse || 0) * 0.70 + (wireSmoothHit || 0) * 0.50);
-
-            // Update Shader Uniforms: dynamic routing to active on-air deck
-            djWaveMat.uniforms.uTime.value = elapsedTime;
-            djWaveMat.uniforms.uHeadPos.value = primaryProg;
-            djWaveMat.uniforms.uTrackProgress.value = primaryProg;
-            djWaveMat.uniforms.uDeck1Progress.value = deck1Progress;
-            djWaveMat.uniforms.uDeck2Progress.value = deck2Progress;
-            djWaveMat.uniforms.uDeck1Weight.value = w1;
-            djWaveMat.uniforms.uDeck2Weight.value = w2;
-            djWaveMat.uniforms.uDeck1SmokePhase.value = smoothDeck1SmokePhase;
-            djWaveMat.uniforms.uDeck2SmokePhase.value = smoothDeck2SmokePhase;
-            djWaveMat.uniforms.uPrimaryDeck.value = primaryDeck;
-            djWaveMat.uniforms.uDeck2Active.value = w2;
-
-            if (waveSmokeMat) {
-                waveSmokeMat.uniforms.uTime.value = elapsedTime;
-                waveSmokeMat.uniforms.uTrackProgress.value = (primaryDeck === 2) ? deck2Progress : deck1Progress;
-                waveSmokeMat.uniforms.uDeck1Progress.value = deck1Progress;
-                waveSmokeMat.uniforms.uDeck2Progress.value = deck2Progress;
-                waveSmokeMat.uniforms.uDeck1Weight.value = w1;
-                waveSmokeMat.uniforms.uDeck2Weight.value = w2;
-                waveSmokeMat.uniforms.uDeck1SmokePhase.value = smoothDeck1SmokePhase;
-                waveSmokeMat.uniforms.uDeck2SmokePhase.value = smoothDeck2SmokePhase;
-                waveSmokeMat.uniforms.uPrimaryDeck.value = primaryDeck;
-                waveSmokeMat.uniforms.uTransitionBlend.value = smoothTransitionSmoke;
-                waveSmokeMat.uniforms.uZoom.value = 0.08;
-                waveSmokeMat.uniforms.uBass.value = effectiveBass;
-                waveSmokeMat.uniforms.uTransient.value = effectiveTransient;
-            }
-
-            // Visibility of 3D Hellfire Waveform & Smoke
-            const hasAnyVisibleTrack = Boolean((deck1VisibleInScene && hasD1) || (deck2VisibleInScene && hasD2));
-            const show3DWaveforms = Boolean(hasAnyVisibleTrack && (w1 > 0.02 || w2 > 0.02 || smoothTransitionSmoke > 0.02));
-            if (djWaveMesh) djWaveMesh.visible = show3DWaveforms;
-            if (waveSmokeMesh) waveSmokeMesh.visible = show3DWaveforms;
-
-            djWaveMat.uniforms.uTotalBeats.value = primaryTotalBeats;
-            djWaveMat.uniforms.uDeck1TotalBeats.value = deck1Data.totalBeats || 776.1085;
-            djWaveMat.uniforms.uDeck2TotalBeats.value = deck2Data.totalBeats || 756.0;
-            djWaveMat.uniforms.uBPM.value = primaryBpm;
-            djWaveMat.uniforms.uDeck2BPM.value = deck2Data.bpm || currentBPM;
-            djWaveMat.uniforms.uBeatPhase.value = beatPhaseVal;
-            if (djWaveMat.uniforms.uTransient) {
-                djWaveMat.uniforms.uTransient.value = effectiveTransient;
-            }
-            if (djWaveMat.uniforms.uBass) {
-                djWaveMat.uniforms.uBass.value = effectiveBass;
-            }
-            if (djWaveMat.uniforms.uMid) {
-                djWaveMat.uniforms.uMid.value = effectiveMid;
-            }
-            if (djWaveMat.uniforms.uTreble) {
-                djWaveMat.uniforms.uTreble.value = effectiveTreble;
-            }
-
-            const activeLoop = (primaryDeck === 2) ? (deck2Data.loopActive || false) : deck1LoopActive;
-            const activeLoopStart = (primaryDeck === 2) ? (deck2Data.loopStart || 0.0) : deck1LoopStart;
-            const activeLoopEnd = (primaryDeck === 2) ? (deck2Data.loopEnd || 0.0) : deck1LoopEnd;
-
-            djWaveMat.uniforms.uLoopActive.value = activeLoop ? 1.0 : 0.0;
-            djWaveMat.uniforms.uLoopStart.value = activeLoopStart;
-            djWaveMat.uniforms.uLoopEnd.value = activeLoopEnd;
-
-            deck1Data.loopActive = deck1LoopActive;
-            deck1Data.loopStart = deck1LoopStart;
-            deck1Data.loopEnd = deck1LoopEnd;
-
-            // Update HUD Canvas texture at smooth 20 FPS (every 50ms) to prevent Metal GPU texture queue bloat
-            if (nowTime - lastDjHudUpdateTime >= 50) {
-                lastDjHudUpdateTime = nowTime;
-                renderDJDeckHUD(
-                    djHudCtx, 2048, 1024, 
-                    deck1Data, deck2Data, 
-                    primaryBpm, beatPhaseVal, 
-                    audio.transientImpulse || 0, 
-                    deck1Progress, deck2Progress, 
-                    w1, w2, primaryDeck, 
-                    audio,
-                    deck1VisibleInScene, deck2VisibleInScene
-                );
-                djHudTex.needsUpdate = true;
-            }
-
-            // 💡 3D Woven Wicker Basket Lanterns - Pirates of the Caribbean / Castaway Candlelight
-            if (edisonBulbs && edisonBulbs.length > 0) {
-                const audioBreathing = ((audio.smoothedBass || audio.bass || 0) * 0.45 + (audio.overall || 0) * 0.20);
-                const audioKickFlicker = (audio.transientImpulse || 0) * 0.35;
-
-                for (let b = 0; b < edisonBulbs.length; b++) {
-                    const bulb = edisonBulbs[b];
-
-                    // 1. Caribbean Sea Breeze Nautical Rope Lantern Sway
-                    const omega = bulb.omega * 0.88;
-                    const swayZ = Math.sin(elapsedTime * omega + bulb.seed * 3.1) * 0.034 + Math.sin(elapsedTime * 0.5 + bulb.seed) * 0.012;
-                    const swayX = Math.cos(elapsedTime * (omega * 0.82) + bulb.seed * 1.8) * 0.026 + Math.cos(elapsedTime * 0.7) * 0.008;
-                    bulb.pivot.rotation.z = swayZ;
-                    bulb.pivot.rotation.x = swayX;
-
-                    // 2. Authentic Pirates Candlelight Multi-Frequency Flutter & Guttering
-                    const candleFlicker = getPiratesCandleFlicker(elapsedTime, bulb.seed);
-                    // Combine candle draft physics with sound wave air pulses from the DJ subwoofers
-                    const heat = Math.max(0.10, Math.min(1.45, candleFlicker * 0.72 + audioBreathing * 0.35 + audioKickFlicker));
-
-                    // 3. Flame Spatial Dancing Jitter inside the wicker basket
-                    // A real candle flame tip flutters horizontally and licks vertically, casting shifting shadows
-                    const jitterX = (Math.sin(elapsedTime * 19.3 + bulb.seed * 4.7) * 0.06 + Math.sin(elapsedTime * 33.1) * 0.035);
-                    const jitterY = (Math.sin(elapsedTime * 24.5 + bulb.seed * 3.2) * 0.07 + Math.abs(Math.sin(elapsedTime * 12.8)) * 0.05);
-                    const jitterZ = (Math.cos(elapsedTime * 21.2 + bulb.seed * 5.1) * 0.06 + Math.cos(elapsedTime * 29.4) * 0.03);
-
-                    const basePos = bulb.origLightPos || new THREE.Vector3(0, -1.40, 0);
-                    bulb.light.position.set(basePos.x + jitterX, basePos.y + jitterY, basePos.z + jitterZ);
-                    bulb.glowSprite.position.set(basePos.x + jitterX * 0.5, basePos.y + jitterY * 0.5, basePos.z + jitterZ * 0.5);
-
-                    // 4. Pirates of the Caribbean Tavern Candlelight Palette
-                    // Guttering ember (1600K blood-orange) -> Warm tallow flame (2000K honey amber) -> Flare wick (2400K golden yellow)
-                    let r, g, bl;
-                    if (heat < 0.45) {
-                        const u = heat / 0.45;
-                        r = 255;
-                        g = Math.round(75 + u * 60); // 75 -> 135
-                        bl = Math.round(5 + u * 15);  // 5 -> 20
-                    } else if (heat < 0.90) {
-                        const u = (heat - 0.45) / 0.45;
-                        r = 255;
-                        g = Math.round(135 + u * 45); // 135 -> 180
-                        bl = Math.round(20 + u * 25); // 20 -> 45
-                    } else {
-                        const u = Math.min(1.0, (heat - 0.90) / 0.55);
-                        r = 255;
-                        g = Math.round(180 + u * 40); // 180 -> 220
-                        bl = Math.round(45 + u * 40);  // 45 -> 85
-                    }
-
-                    bulb.filamentMat.color.setRGB(r / 255, g / 255, bl / 255);
-
-                    // Dynamic candle flame bloom
-                    const targetGlowOpacity = 0.20 + heat * 0.42;
-                    bulb.glowSprite.material.opacity = targetGlowOpacity;
-                    const spriteScale = 2.2 + heat * 0.95;
-                    bulb.glowSprite.scale.set(spriteScale, spriteScale, 1.0);
-
-                    // Point Light: deep warm candle illumination with dynamic sea breeze flicker
-                    const lightInt = 0.25 + heat * 0.85; // Drops on guttering, leaps on flares
-                    bulb.light.intensity = lightInt;
-                    bulb.light.color.setRGB(r / 255, Math.min(1.0, (g / 255) * 1.05), Math.max(0.04, bl / 255));
-                }
-            }
-
-            // Animate Ambient Floating Embers gently drifting through the light
-            if (edisonDustGeo) {
-                const dPos = edisonDustGeo.attributes.position.array;
-                for (let i = 0; i < edisonDustCount; i++) {
-                    dPos[i * 3 + 1] += delta * edisonDustSpeeds[i] * 0.7; // Slower, tranquil float
-                    dPos[i * 3] += Math.sin(elapsedTime * 0.5 + i) * (delta * 0.08);
-                    if (dPos[i * 3 + 1] > 10.5) {
-                        dPos[i * 3 + 1] = -7.5;
-                        dPos[i * 3] = (Math.random() - 0.5) * 36.0;
-                    }
-                }
-                edisonDustGeo.attributes.position.needsUpdate = true;
-            }
+            hellfireWaveScene.update(delta, elapsedTime, audio, currentBPM, beatTriggerPulse);
         }
         // ---------------------------------------------------------------------
         // FX 4: 🪩 Authentic Nightclub Mirror Ball Rig [Top Pinspots & Floor Reflections]
@@ -10550,12 +9225,12 @@ export function createVFXScene(container) {
         } catch (err) {
             console.error('[VFX Frame Animation Error]', err);
         }
-        // Camera Recoil: strictly disabled for FX 3 (Hellfire Waveforms), FX 4 (Disco Ball) and FX 16-22
-        if (audio.isOnset && currentFXIndex !== 3 && currentFXIndex !== 4 && currentFXIndex !== 21 && currentFXIndex !== 22 && (currentFXIndex < 16 || currentFXIndex > 22)) {
+        // Camera Recoil: strictly disabled for FX 3 (Hellfire Waveforms), FX 4 (Disco Ball), FX 16-22, FX 25-31 (Christmas Series)
+        if (audio.isOnset && currentFXIndex !== 3 && currentFXIndex !== 4 && currentFXIndex !== 21 && currentFXIndex !== 22 && currentFXIndex < 25 && (currentFXIndex < 16 || currentFXIndex > 22)) {
             camRecoilZ = -0.32 * audio.bassImpact;
             camRecoilY = (Math.random() - 0.5) * 0.12 * audio.bassImpact;
             camRecoilX = (Math.random() - 0.5) * 0.12 * audio.bassImpact;
-        } else if (currentFXIndex === 3 || currentFXIndex === 4 || currentFXIndex === 21 || currentFXIndex === 22 || (currentFXIndex >= 16 && currentFXIndex <= 22)) {
+        } else if (currentFXIndex === 3 || currentFXIndex === 4 || currentFXIndex === 21 || currentFXIndex === 22 || currentFXIndex >= 25 || (currentFXIndex >= 16 && currentFXIndex <= 22)) {
             camRecoilX = 0;
             camRecoilY = 0;
             camRecoilZ = 0;
@@ -10570,6 +9245,15 @@ export function createVFXScene(container) {
             hauntedCamCurrentLookAt.lerp(hauntedCamTargetLookAt, 0.15);
             camera.position.copy(hauntedCamCurrentPos);
             camera.lookAt(hauntedCamCurrentLookAt);
+        } else if (currentFXIndex === 28 && christmasSkiVillageScene) {
+            // Christmas Ski Village: Smooth cinematic alpine overlook glide
+            christmasSkiVillageScene.applyCamera(camera);
+        } else if (currentFXIndex === 31 && cyberReindeerHerdScene) {
+            // Cyber-Reindeer Wireframe Herd: Cinematic outrun low-angle herd tracking camera
+            cyberReindeerHerdScene.applyCamera(camera);
+        } else if (currentFXIndex === 32 && nyeClockworkScene) {
+            // NYE Clockwork Countdown: Smooth tourbillon orbit + explosive 00:00 clock-face zoom
+            nyeClockworkScene.applyCamera(camera);
         } else {
             camera.rotation.set(0, 0, 0);
             camera.position.x = THREE.MathUtils.lerp(camera.position.x, camRecoilX, 0.25);
@@ -10577,17 +9261,47 @@ export function createVFXScene(container) {
             camera.position.z = THREE.MathUtils.lerp(camera.position.z, 16.0 + camRecoilZ, 0.2);
         }
 
-        // 4. Post-Processing: Crisp Neon Bloom & Transient Glitch
-        const fxBloomBoost = (currentFXIndex === 3 || currentFXIndex === 4 || currentFXIndex === 21 || currentFXIndex === 22) ? 0.0 : ((currentFXIndex >= 16 && currentFXIndex <= 20) ? (bassPop * 0.12 + transient * 0.08) : (bassPop * 0.18));
-        const targetBloom = (currentFXIndex === 3 || currentFXIndex === 4 || currentFXIndex === 21 || currentFXIndex === 22)
-            ? ((currentFXIndex === 22 && videoRenderQuality !== 'retro') ? 0.0 : 0.18 * bloomMultiplier)
-            : Math.min(0.70, (0.20 + fxBloomBoost + (manualFlash * 0.45)) * bloomMultiplier);
-        bloomPass.strength = bloomMultiplier <= 0.05 ? 0.0 : THREE.MathUtils.lerp(bloomPass.strength, targetBloom, 0.15);
+        // Aspect-adaptive base FOV (prevents 16:9 full-screen TV zoom-in) + Tension Build-Up FOV widening!
+        const adaptiveBaseFov = getAdaptiveBaseFov(currentFXIndex);
+        const targetCamFov = adaptiveBaseFov + (newYearShowState.tension * 14.0) - (newYearShowState.dropImpact * 3.5);
+        if (Math.abs(camera.fov - targetCamFov) > 0.04) {
+            camera.fov = THREE.MathUtils.lerp(camera.fov, targetCamFov, 0.18);
+            camera.updateProjectionMatrix();
+            if (Math.abs(camera.fov - lastAdaptiveFov) > 0.35) {
+                lastAdaptiveFov = camera.fov;
+                applyLogoPlacement();
+                applyStationLogoPlacement();
+                if (typeof guestLogoRig !== 'undefined' && guestLogoRig) guestLogoRig.applyPlacement();
+            }
+        }
 
-        const targetAberration = (currentFXIndex === 3 || currentFXIndex === 4 || currentFXIndex === 21 || currentFXIndex === 22 || (currentFXIndex >= 16 && currentFXIndex <= 22)) ? 0.0 : ((transient > 0.7 ? 0.12 : 0.0) + (manualFlash * 0.4));
+        // Update Global Transparent Alpha Overlays (Countdown Timer, Snow, Floating Gold Dust)
+        // Stacks cleanly over ANY scene and keeps shared countdown clock in sync!
+        const overlaySync = newYearOverlaysRig.update(rawDelta, elapsedTime, audio, currentBPM, newYearShowState);
+        if (overlaySync) {
+            newYearShowState.countdownRemainingSec = overlaySync.countdownRemainingSec;
+            newYearShowState.isMidnightClimax = overlaySync.isMidnightClimax;
+            newYearShowState.midnightJustTriggered = overlaySync.midnightJustTriggered;
+            if (overlaySync.midnightJustTriggered) {
+                manualFlash = Math.max(manualFlash, 0.9);
+            }
+        }
+
+        // 4. Post-Processing: Crisp Neon Bloom & Transient Glitch (+ Tension / Drop Boost)
+        const nyeTensionBloom = (newYearShowState.tension * 0.42) + (newYearShowState.dropImpact * 0.50);
+        const fxBloomBoost = (currentFXIndex === 3 || currentFXIndex === 4 || currentFXIndex === 21 || currentFXIndex === 22 || currentFXIndex >= 26) ? nyeTensionBloom : ((currentFXIndex >= 16 && currentFXIndex <= 20) ? (bassPop * 0.12 + transient * 0.08 + nyeTensionBloom) : (bassPop * 0.18 + nyeTensionBloom));
+        const targetBloom = (currentFXIndex === 3 || currentFXIndex === 38)
+            ? (0.05 * bloomMultiplier + nyeTensionBloom)
+            : (currentFXIndex === 4 || currentFXIndex === 21 || currentFXIndex === 22 || currentFXIndex >= 26)
+                ? ((currentFXIndex === 22 && videoRenderQuality !== 'retro') ? 0.0 : (((currentFXIndex >= 27) ? 0.20 : 0.18) * bloomMultiplier + nyeTensionBloom))
+                : Math.min(0.85, (0.20 + fxBloomBoost + (manualFlash * 0.45)) * bloomMultiplier);
+        bloomPass.strength = (bloomMultiplier <= 0.05 && nyeTensionBloom <= 0.01) ? 0.0 : THREE.MathUtils.lerp(bloomPass.strength, targetBloom, 0.15);
+
+        const nyeTensionAberr = (newYearShowState.tension * 0.14) + (newYearShowState.dropImpact * 0.35);
+        const targetAberration = (currentFXIndex === 3 || currentFXIndex === 4 || currentFXIndex === 21 || currentFXIndex === 22 || currentFXIndex >= 26 || (currentFXIndex >= 16 && currentFXIndex <= 22)) ? nyeTensionAberr : ((transient > 0.7 ? 0.12 : 0.0) + (manualFlash * 0.4) + nyeTensionAberr);
         nightclubPass.uniforms.uAberration.value = THREE.MathUtils.lerp(nightclubPass.uniforms.uAberration.value, targetAberration, 0.18);
 
-        const targetGlitch = (currentFXIndex === 3 || currentFXIndex === 4 || currentFXIndex === 21 || currentFXIndex === 22 || (currentFXIndex >= 16 && currentFXIndex <= 22)) ? 0.0 : ((transient > 0.85) ? (transient * 0.20) : 0.0);
+        const targetGlitch = (currentFXIndex === 3 || currentFXIndex === 4 || currentFXIndex === 21 || currentFXIndex === 22 || currentFXIndex >= 26 || (currentFXIndex >= 16 && currentFXIndex <= 22)) ? 0.0 : ((transient > 0.85) ? (transient * 0.20) : 0.0);
         nightclubPass.uniforms.uGlitch.value = THREE.MathUtils.lerp(nightclubPass.uniforms.uGlitch.value, targetGlitch, 0.20);
 
         nightclubPass.uniforms.uFlash.value = manualFlash;
@@ -10599,8 +9313,8 @@ export function createVFXScene(container) {
 
         nightclubPass.uniforms.uTime.value = elapsedTime;
 
-        // Global Scene Lights: Disabled for FX 3 (DJ Deck), FX 4, FX 21 & FX 22
-        if (currentFXIndex === 3 || currentFXIndex === 4 || currentFXIndex === 21 || currentFXIndex === 22) {
+        // Global Scene Lights: Disabled for FX 3 (DJ Deck), FX 4, FX 21, FX 22, FX 25-31 (Christmas Series)
+        if (currentFXIndex === 3 || currentFXIndex === 4 || currentFXIndex === 21 || currentFXIndex === 22 || currentFXIndex >= 25) {
             lightCyan.intensity = 0.0;
             lightMagenta.intensity = 0.0;
         } else {
@@ -10681,6 +9395,198 @@ export function createVFXScene(container) {
             renderer.setClearColor(0x000000, 1.0);
             renderer.toneMapping = THREE.ACESFilmicToneMapping;
             composer.render();
+        } else if (currentFXIndex === 25) {
+            retroXmasGlitchScene.update(delta, elapsedTime, audio, currentBPM);
+            if (directVideoOverlay && directVideoOverlay.style.display !== 'none') directVideoOverlay.style.display = 'none';
+            nightclubPass.uniforms.uVignette.value = 1.0;
+            nightclubPass.enabled = true;
+            // Tighter bloom cap for Retro Glitch Xmas so electric neon colors stay razor-vibrant without milky washout
+            bloomPass.strength = Math.min(bloomPass.strength, 0.24 * bloomMultiplier);
+            bloomPass.enabled = shouldUseBloom;
+            renderer.setClearColor(0x000000, 1.0);
+            renderer.toneMapping = THREE.ACESFilmicToneMapping;
+            composer.render();
+        } else if (currentFXIndex === 26) {
+            christmasBaubleScene.update(delta, elapsedTime, audio);
+            if (directVideoOverlay && directVideoOverlay.style.display !== 'none') directVideoOverlay.style.display = 'none';
+            renderer.setClearColor(0x000000, 1.0);
+            renderer.toneMapping = THREE.ACESFilmicToneMapping;
+            if (!shouldUseBloom && !shouldUseNightclubPost) {
+                renderer.render(scene, camera);
+            } else {
+                nightclubPass.uniforms.uVignette.value = 1.0;
+                nightclubPass.enabled = shouldUseNightclubPost;
+                bloomPass.enabled = shouldUseBloom;
+                composer.render();
+            }
+        } else if (currentFXIndex === 27) {
+            hangingXmasBaublesScene.update(delta, elapsedTime, audio);
+            if (directVideoOverlay && directVideoOverlay.style.display !== 'none') directVideoOverlay.style.display = 'none';
+            renderer.setClearColor(0x000000, 1.0);
+            renderer.toneMapping = THREE.ACESFilmicToneMapping;
+            if (!shouldUseBloom && !shouldUseNightclubPost) {
+                renderer.render(scene, camera);
+            } else {
+                nightclubPass.uniforms.uVignette.value = 1.0;
+                nightclubPass.enabled = shouldUseNightclubPost;
+                bloomPass.enabled = shouldUseBloom;
+                composer.render();
+            }
+        } else if (currentFXIndex === 28) {
+            christmasSkiVillageScene.update(delta, elapsedTime, audio, currentBPM, beatTriggerPulse);
+            christmasSkiVillageScene.applyCamera(camera);
+            if (directVideoOverlay && directVideoOverlay.style.display !== 'none') directVideoOverlay.style.display = 'none';
+            renderer.setClearColor(0x040916, 1.0);
+            renderer.toneMapping = THREE.ACESFilmicToneMapping;
+            // Direct single-pass render for Scene 29 (all glows/aurora/beams/lanterns are built-in additive layers;
+            // bypassing 12-pass UnrealBloomPass doubles Retina/4K FPS while keeping crisp painterly sharpness!)
+            if (!shouldUseNightclubPost) {
+                renderer.render(scene, camera);
+            } else {
+                nightclubPass.uniforms.uVignette.value = 1.0;
+                nightclubPass.enabled = true;
+                bloomPass.enabled = false;
+                composer.render();
+            }
+        } else if (currentFXIndex === 29) {
+            thermalFireplaceScene.update(delta, elapsedTime, audio, currentBPM);
+            if (directVideoOverlay && directVideoOverlay.style.display !== 'none') directVideoOverlay.style.display = 'none';
+            renderer.setClearColor(0x03000c, 1.0);
+            renderer.toneMapping = THREE.ACESFilmicToneMapping;
+            if (!shouldUseNightclubPost) {
+                renderer.render(scene, camera);
+            } else {
+                nightclubPass.uniforms.uVignette.value = 1.0;
+                nightclubPass.enabled = true;
+                bloomPass.enabled = false;
+                composer.render();
+            }
+        } else if (currentFXIndex === 30) {
+            arcadeWinter8BitScene.update(delta, elapsedTime, audio, currentBPM);
+            if (directVideoOverlay && directVideoOverlay.style.display !== 'none') directVideoOverlay.style.display = 'none';
+            renderer.setClearColor(0x05081a, 1.0);
+            renderer.toneMapping = THREE.NoToneMapping;
+            if (!shouldUseNightclubPost) {
+                renderer.render(scene, camera);
+            } else {
+                nightclubPass.uniforms.uVignette.value = 1.0;
+                nightclubPass.enabled = true;
+                bloomPass.enabled = false;
+                composer.render();
+            }
+        } else if (currentFXIndex === 31) {
+            cyberReindeerHerdScene.update(delta, elapsedTime, audio, currentBPM);
+            cyberReindeerHerdScene.applyCamera(camera);
+            if (directVideoOverlay && directVideoOverlay.style.display !== 'none') directVideoOverlay.style.display = 'none';
+            renderer.setClearColor(0x040014, 1.0);
+            renderer.toneMapping = THREE.ACESFilmicToneMapping;
+            if (!shouldUseNightclubPost) {
+                renderer.render(scene, camera);
+            } else {
+                nightclubPass.uniforms.uVignette.value = 1.0;
+                nightclubPass.enabled = true;
+                bloomPass.enabled = false;
+                composer.render();
+            }
+        } else if (currentFXIndex === 32) {
+            nyeClockworkScene.update(delta, elapsedTime, audio, currentBPM);
+            nyeClockworkScene.applyCamera(camera);
+            if (directVideoOverlay && directVideoOverlay.style.display !== 'none') directVideoOverlay.style.display = 'none';
+            renderer.setClearColor(0x05030b, 1.0);
+            renderer.toneMapping = THREE.ACESFilmicToneMapping;
+            const useNyePost = shouldUseNightclubPost || newYearShowState.tension > 0.03 || newYearShowState.dropImpact > 0.03;
+            if (!useNyePost) {
+                renderer.render(scene, camera);
+            } else {
+                nightclubPass.uniforms.uVignette.value = 1.0;
+                nightclubPass.enabled = shouldUseNightclubPost;
+                bloomPass.enabled = newYearShowState.tension > 0.03 || newYearShowState.dropImpact > 0.03;
+                composer.render();
+            }
+        } else if (currentFXIndex === 33) {
+            nyePyroBurstsScene.update(delta, elapsedTime, audio, currentBPM);
+            if (directVideoOverlay && directVideoOverlay.style.display !== 'none') directVideoOverlay.style.display = 'none';
+            renderer.setClearColor(0x03030c, 1.0);
+            renderer.toneMapping = THREE.ACESFilmicToneMapping;
+            const useNyePost = shouldUseNightclubPost || newYearShowState.tension > 0.03 || newYearShowState.dropImpact > 0.03;
+            if (!useNyePost) {
+                renderer.render(scene, camera);
+            } else {
+                nightclubPass.uniforms.uVignette.value = 1.0;
+                nightclubPass.enabled = shouldUseNightclubPost;
+                bloomPass.enabled = newYearShowState.tension > 0.03 || newYearShowState.dropImpact > 0.03;
+                composer.render();
+            }
+        } else if (currentFXIndex === 34) {
+            nyeLiquidChampagneScene.update(delta, elapsedTime, audio, currentBPM);
+            if (directVideoOverlay && directVideoOverlay.style.display !== 'none') directVideoOverlay.style.display = 'none';
+            renderer.setClearColor(0x050302, 1.0);
+            renderer.toneMapping = THREE.ACESFilmicToneMapping;
+            const useNyePost = shouldUseNightclubPost || newYearShowState.tension > 0.03 || newYearShowState.dropImpact > 0.03;
+            if (!useNyePost) {
+                renderer.render(scene, camera);
+            } else {
+                nightclubPass.uniforms.uVignette.value = 1.0;
+                nightclubPass.enabled = shouldUseNightclubPost;
+                bloomPass.enabled = newYearShowState.tension > 0.03 || newYearShowState.dropImpact > 0.03;
+                composer.render();
+            }
+        } else if (currentFXIndex === 35) {
+            nyeMirrorballLasersScene.update(delta, elapsedTime, audio, currentBPM);
+            if (directVideoOverlay && directVideoOverlay.style.display !== 'none') directVideoOverlay.style.display = 'none';
+            renderer.setClearColor(0x03020a, 1.0);
+            renderer.toneMapping = THREE.ACESFilmicToneMapping;
+            const useNyePost = shouldUseNightclubPost || newYearShowState.tension > 0.03 || newYearShowState.dropImpact > 0.03;
+            if (!useNyePost) {
+                renderer.render(scene, camera);
+            } else {
+                nightclubPass.uniforms.uVignette.value = 1.0;
+                nightclubPass.enabled = shouldUseNightclubPost;
+                bloomPass.enabled = newYearShowState.tension > 0.03 || newYearShowState.dropImpact > 0.03;
+                composer.render();
+            }
+        } else if (currentFXIndex === 36) {
+            nyeKineticYearMorphScene.update(delta, elapsedTime, audio, currentBPM);
+            if (directVideoOverlay && directVideoOverlay.style.display !== 'none') directVideoOverlay.style.display = 'none';
+            renderer.setClearColor(0x030307, 1.0);
+            renderer.toneMapping = THREE.ACESFilmicToneMapping;
+            const useNyePost = shouldUseNightclubPost || newYearShowState.tension > 0.03 || newYearShowState.dropImpact > 0.03;
+            if (!useNyePost) {
+                renderer.render(scene, camera);
+            } else {
+                nightclubPass.uniforms.uVignette.value = 1.0;
+                nightclubPass.enabled = shouldUseNightclubPost;
+                bloomPass.enabled = newYearShowState.tension > 0.03 || newYearShowState.dropImpact > 0.03;
+                composer.render();
+            }
+        } else if (currentFXIndex === 37) {
+            discoLaserMirrorballScene.update(delta, elapsedTime, audio, currentBPM);
+            if (directVideoOverlay && directVideoOverlay.style.display !== 'none') directVideoOverlay.style.display = 'none';
+            renderer.setClearColor(0x000000, 1.0);
+            renderer.toneMapping = THREE.ACESFilmicToneMapping;
+            const useNyePost = shouldUseNightclubPost || newYearShowState.tension > 0.03 || newYearShowState.dropImpact > 0.03;
+            if (!useNyePost) {
+                renderer.render(scene, camera);
+            } else {
+                nightclubPass.uniforms.uVignette.value = 1.0;
+                nightclubPass.enabled = shouldUseNightclubPost;
+                bloomPass.enabled = newYearShowState.tension > 0.03 || newYearShowState.dropImpact > 0.03;
+                composer.render();
+            }
+        } else if (currentFXIndex === 38) {
+            christmasWaveScene.update(delta, elapsedTime, audio, currentBPM, beatTriggerPulse);
+            if (directVideoOverlay && directVideoOverlay.style.display !== 'none') directVideoOverlay.style.display = 'none';
+            renderer.setClearColor(0x02080a, 1.0);
+            renderer.toneMapping = THREE.ACESFilmicToneMapping;
+            const useNyePost = shouldUseNightclubPost || newYearShowState.tension > 0.03 || newYearShowState.dropImpact > 0.03;
+            if (!useNyePost) {
+                renderer.render(scene, camera);
+            } else {
+                nightclubPass.uniforms.uVignette.value = 1.0;
+                nightclubPass.enabled = shouldUseNightclubPost;
+                bloomPass.enabled = newYearShowState.tension > 0.03 || newYearShowState.dropImpact > 0.03;
+                composer.render();
+            }
         } else {
             if (directVideoOverlay && directVideoOverlay.style.display !== 'none') directVideoOverlay.style.display = 'none';
             renderer.setClearColor(0x000000, 1.0);
@@ -10706,6 +9612,29 @@ export function createVFXScene(container) {
         switchFX,
         retroVhsTextScene,
         anotherChanceScene,
+        retroXmasGlitchScene,
+        christmasBaubleScene,
+        hangingXmasBaublesScene,
+        christmasSkiVillageScene,
+        thermalFireplaceScene,
+        arcadeWinter8BitScene,
+        cyberReindeerHerdScene,
+        nyeClockworkScene,
+        nyePyroBurstsScene,
+        nyeLiquidChampagneScene,
+        nyeMirrorballLasersScene,
+        nyeKineticYearMorphScene,
+        discoLaserMirrorballScene,
+        hellfireWaveScene,
+        christmasWaveScene,
+        onDeckHandover: deckWaveCore.onHandover,
+        triggerHandoverSmoke: deckWaveCore.triggerSmokeBurst,
+        newYearOverlaysRig,
+        setNewYearShowState,
+        triggerNewYearDrop,
+        triggerNewYearMidnight,
+        getNewYearShowState: () => ({ ...newYearShowState, ...newYearOverlaysRig.getState() }),
+        guestLogoRig,
         triggerBeatPulse,
         triggerManualFlash,
         setBPM,
@@ -10769,441 +9698,16 @@ export function createVFXScene(container) {
         setFlyerShieldVisible,
         setFlyerSpinMode,
         setFlyerSpinSpeed,
-        setDeckData: (data) => {
-            if (!data) return;
-            const dNum = Number(data.deck);
-            const hasIncomingTitle = Boolean(data.title && String(data.title).trim() !== '' && data.title !== 'No Track Loaded' && data.title !== '—');
-            let targetDeck = null;
-            if (dNum === 1 || data.deck === '1' || data.deck === 'A') {
-                targetDeck = 1;
-            } else if (dNum === 2 || data.deck === '2' || data.deck === 'B') {
-                targetDeck = 2;
-            } else if (dNum === 3 || data.deck === '3' || data.deck === 'C') {
-                if (hasIncomingTitle && (data.play || (data.fader !== undefined && Number(data.fader) > 0.05))) targetDeck = 1;
-            } else if (dNum === 4 || data.deck === '4' || data.deck === 'D') {
-                if (hasIncomingTitle && (data.play || (data.fader !== undefined && Number(data.fader) > 0.05))) targetDeck = 2;
-            }
-            if (!targetDeck) return;
-
-            // Release manual deck lock when live hardware fader/play telemetry arrives
-            if (data.isHardware && (data.fader !== undefined || data.play !== undefined)) {
-                manualPrimaryDeck = null;
-            }
-
-            // Handle Track Unload / Standby reset (only when explicitly unloaded or when Deck 1/2 reports empty title in a snapshot)
-            if (data.unloaded || ((dNum === 1 || dNum === 2) && (data.title === '' || data.title === 'No Track Loaded' || data.title === '—') && !data.play)) {
-                if (targetDeck === 1) {
-                    deck1Data.title = '';
-                    deck1Data.artist = '';
-                    deck1Data.bpm = null;
-                    deck1Data.key = '';
-                    deck1Data.duration = 0;
-                    deck1Data.totalBeats = 0;
-                    deck1Data.cues = [];
-                    deck1Data.loops = [];
-                    deck1Data.artworkUrl = '';
-                    deck1Data.artworkImg = null;
-                    deck1Data._artRequested = false;
-                    deck1Data.samples = null;
-                    deck1Data.loopActive = false;
-                    deck1Progress = 0;
-                    deck1WireProgress = 0;
-                    deck1Playing = false;
-                    deck1HasHardwareWaveform = false;
-                    deck1Active = false;
-                } else {
-                    deck2Data.title = '';
-                    deck2Data.artist = '';
-                    deck2Data.bpm = null;
-                    deck2Data.key = '';
-                    deck2Data.duration = 0;
-                    deck2Data.totalBeats = 0;
-                    deck2Data.cues = [];
-                    deck2Data.loops = [];
-                    deck2Data.artworkUrl = '';
-                    deck2Data.artworkImg = null;
-                    deck2Data._artRequested = false;
-                    deck2Data.samples = null;
-                    deck2Data.loopActive = false;
-                    deck2Progress = 0;
-                    deck2WireProgress = 0;
-                    deck2Playing = false;
-                    deck2HasHardwareWaveform = false;
-                    deck2Active = false;
-                }
-                return;
-            }
-
-            if (targetDeck === 1) {
-                if (data.fader !== undefined) {
-                    deck1Fader = Number(data.fader);
-                }
-                if (data.play !== undefined) {
-                    deck1Playing = Boolean(data.play);
-                }
-                if (data.title) {
-                    const cleanT = String(data.title).trim();
-                    if (cleanT && cleanT !== '—' && cleanT !== 'No Track Loaded' && cleanT !== 'Live Track') {
-                        const prevTitle1 = (deck1Data.title || '').trim();
-                        if (prevTitle1 !== '' && prevTitle1 !== cleanT) {
-                            deck1Data.artworkImg = null;
-                            deck1Data.artworkUrl = '';
-                            deck1Data._artRequested = false;
-                            deck1Data.cues = [];
-                            deck1Data.loops = [];
-                            deck1Data.samples = null;
-                            deck1Progress = 0.0;
-                            deck1WireProgress = 0.0;
-                            deck1Data.beat = 0.0;
-                            deck1Data.wireBeat = 0.0;
-                            deck1LastBeat = undefined;
-                            deck1HasHardwareWaveform = false;
-                            // Immediately wipe old track waveform slices so old waveform never lingers
-                            djAudioHistoryData.subarray(0, 512 * 4).fill(0);
-                            djAudioHistoryTex.needsUpdate = true;
-                        }
-                        deck1Data.title = data.title;
-                        deck1Data.unloaded = false;
-                        deck1Data.offline = false;
-                    }
-                }
-                if (data.artist) deck1Data.artist = data.artist;
-                if (data.bpm) deck1Data.bpm = data.bpm;
-                if (data.key) deck1Data.key = data.key;
-                if (data.artworkUrl) {
-                    deck1Data.artworkUrl = data.artworkUrl;
-                    const img = new Image();
-                    img.crossOrigin = 'anonymous';
-                    img.onload = () => { deck1Data.artworkImg = img; };
-                    img.src = data.artworkUrl;
-                } else if (deck1Data.title && !deck1Data._artRequested) {
-                    deck1Data._artRequested = true;
-                    loadDeckArtwork(deck1Data.title, deck1Data.artist, deck1Data);
-                }
-                if (data.duration) deck1Data.duration = Number(data.duration);
-                if (data.totalBeats) deck1Data.totalBeats = Number(data.totalBeats);
-                if (data.beat !== undefined) {
-                    const b = Number(data.beat);
-                    if (deck1LastBeat !== undefined && Math.abs(b - deck1LastBeat) > 0.0001) {
-                        deck1Stationary = false;
-                        deck1LastBeatTime = performance.now();
-                    } else if (deck1LastBeat !== undefined && (performance.now() - deck1LastBeatTime > 400)) {
-                        deck1Stationary = true;
-                    }
-                    deck1LastBeat = b;
-                    deck1Data.wireBeat = b;
-                    if (deck1Data.beat === undefined || Math.abs(deck1Data.beat - b) > 1.0) {
-                        deck1Data.beat = b;
-                    }
-                    deck1BeatInBar = ((Math.floor(b) % 4) + 4) % 4 + 1;
-                } else if (data.count !== undefined) {
-                    deck1BeatInBar = data.count;
-                }
-                if (data.loopActive !== undefined) {
-                    deck1LoopActive = Boolean(data.loopActive);
-                    deck1Data.loopActive = deck1LoopActive;
-                    if (data.loopStart !== undefined && data.loopStart > 0) {
-                        deck1LoopStart = Number(data.loopStart);
-                        deck1Data.loopStart = Number(data.loopStart);
-                    }
-                    if (data.loopEnd !== undefined && data.loopEnd > 0) {
-                        deck1LoopEnd = Number(data.loopEnd);
-                        deck1Data.loopEnd = Number(data.loopEnd);
-                    }
-                }
-                if (data.sync !== undefined) deck1Data.sync = Boolean(data.sync);
-                if (data.cues && Array.isArray(data.cues)) deck1Data.cues = data.cues;
-                if (data.loops && Array.isArray(data.loops)) deck1Data.loops = data.loops;
-                if (data.samples && Array.isArray(data.samples)) {
-                    deck1Data.samples = data.samples;
-                    if (!deck1HasHardwareWaveform && data.samples.length >= 3) {
-                        setDeckWaveform(Object.assign({}, data, { deck: 1 }));
-                    }
-                }
-
-                if (data.progress !== undefined) {
-                    const newProg = Number(data.progress);
-                    if (Math.abs(newProg - deck1Progress) > 0.015) {
-                        deck1Progress = newProg;
-                    }
-                    deck1WireProgress = newProg;
-                    lastDeck1WireTime = performance.now();
-                }
-
-                const hasValidTrack1 = !!(deck1Data.title && deck1Data.title !== 'No Track Loaded' && deck1Data.title !== '—');
-                deck1Active = hasValidTrack1;
-            } else {
-                if (data.fader !== undefined) {
-                    deck2Fader = Number(data.fader);
-                }
-                if (data.play !== undefined) {
-                    deck2Playing = Boolean(data.play);
-                }
-                if (data.title) {
-                    const cleanT = String(data.title).trim();
-                    if (cleanT && cleanT !== '—' && cleanT !== 'No Track Loaded' && cleanT !== 'Live Track') {
-                        const prevTitle2 = (deck2Data.title || '').trim();
-                        if (prevTitle2 !== '' && prevTitle2 !== cleanT) {
-                            deck2Data.artworkImg = null;
-                            deck2Data.artworkUrl = '';
-                            deck2Data._artRequested = false;
-                            deck2Data.cues = [];
-                            deck2Data.loops = [];
-                            deck2Data.samples = null;
-                            deck2Progress = 0.0;
-                            deck2WireProgress = 0.0;
-                            deck2Data.beat = 0.0;
-                            deck2Data.wireBeat = 0.0;
-                            deck2LastBeat = undefined;
-                            deck2HasHardwareWaveform = false;
-                            // Immediately wipe old track waveform slices so old waveform never lingers
-                            djAudioHistoryData.subarray(512 * 4, 1024 * 4).fill(0);
-                            djAudioHistoryTex.needsUpdate = true;
-                        }
-                        deck2Data.title = data.title;
-                        deck2Data.unloaded = false;
-                        deck2Data.offline = false;
-                    }
-                }
-                if (data.artist) deck2Data.artist = data.artist;
-                if (data.bpm) deck2Data.bpm = data.bpm;
-                if (data.key) deck2Data.key = data.key;
-                if (data.artworkUrl) {
-                    deck2Data.artworkUrl = data.artworkUrl;
-                    const img = new Image();
-                    img.crossOrigin = 'anonymous';
-                    img.onload = () => { deck2Data.artworkImg = img; };
-                    img.src = data.artworkUrl;
-                } else if (deck2Data.title && !deck2Data._artRequested) {
-                    deck2Data._artRequested = true;
-                    loadDeckArtwork(deck2Data.title, deck2Data.artist, deck2Data);
-                }
-                if (data.duration) deck2Data.duration = Number(data.duration);
-                if (data.totalBeats) deck2Data.totalBeats = Number(data.totalBeats);
-                if (data.beat !== undefined) {
-                    const b2 = Number(data.beat);
-                    if (deck2LastBeat !== undefined && Math.abs(b2 - deck2LastBeat) > 0.0001) {
-                        deck2Stationary = false;
-                        deck2LastBeatTime = performance.now();
-                    } else if (deck2LastBeat !== undefined && (performance.now() - deck2LastBeatTime > 400)) {
-                        deck2Stationary = true;
-                    }
-                    deck2LastBeat = b2;
-                    deck2Data.wireBeat = b2;
-                    if (deck2Data.beat === undefined || Math.abs(deck2Data.beat - b2) > 1.0) {
-                        deck2Data.beat = b2;
-                    }
-                    deck2BeatInBar = ((Math.floor(b2) % 4) + 4) % 4 + 1;
-                } else if (data.count !== undefined) {
-                    deck2BeatInBar = data.count;
-                }
-                if (data.loopActive !== undefined) {
-                    deck2Data.loopActive = Boolean(data.loopActive);
-                    if (data.loopStart !== undefined && data.loopStart > 0) {
-                        deck2Data.loopStart = Number(data.loopStart);
-                    }
-                    if (data.loopEnd !== undefined && data.loopEnd > 0) {
-                        deck2Data.loopEnd = Number(data.loopEnd);
-                    }
-                }
-                if (data.sync !== undefined) deck2Data.sync = Boolean(data.sync);
-                if (data.cues && Array.isArray(data.cues)) deck2Data.cues = data.cues;
-                if (data.loops && Array.isArray(data.loops)) deck2Data.loops = data.loops;
-                if (data.samples && Array.isArray(data.samples)) {
-                    deck2Data.samples = data.samples;
-                    if (!deck2HasHardwareWaveform && data.samples.length >= 3) {
-                        setDeckWaveform(Object.assign({}, data, { deck: 2 }));
-                    }
-                }
-
-                if (data.progress !== undefined) {
-                    const newProg2 = Number(data.progress);
-                    if (Math.abs(newProg2 - deck2Progress) > 0.015) {
-                        deck2Progress = newProg2;
-                    }
-                    deck2WireProgress = newProg2;
-                    lastDeck2WireTime = performance.now();
-                }
-
-                // Deck 2 is active whenever Track 2 is loaded in the player
-                const hasValidTrack = !!(deck2Data.title && deck2Data.title !== 'No Track Loaded' && deck2Data.title !== '—');
-                deck2Active = hasValidTrack;
-            }
-        },
-        unloadDeck: (deckNum) => {
-            const d = (deckNum === 2 || deckNum === 4 || deckNum === '2' || deckNum === '4' || deckNum === 'B' || deckNum === 'D') ? 2 : 1;
-            if (d === 1) {
-                deck1Data.title = '';
-                deck1Data.artist = '';
-                deck1Data.bpm = null;
-                deck1Data.key = '';
-                deck1Data.duration = 0;
-                deck1Data.totalBeats = 0;
-                deck1Data.cues = [];
-                deck1Data.loops = [];
-                deck1Data.artworkUrl = '';
-                deck1Data.artworkImg = null;
-                deck1Data._artRequested = false;
-                deck1Data.samples = null;
-                deck1Data.loopActive = false;
-                deck1Data.unloaded = true;
-                deck1Progress = 0;
-                deck1WireProgress = 0;
-                deck1Playing = false;
-                deck1HasHardwareWaveform = false;
-                deck1Active = false;
-            } else {
-                deck2Data.title = '';
-                deck2Data.artist = '';
-                deck2Data.bpm = null;
-                deck2Data.key = '';
-                deck2Data.duration = 0;
-                deck2Data.totalBeats = 0;
-                deck2Data.cues = [];
-                deck2Data.loops = [];
-                deck2Data.artworkUrl = '';
-                deck2Data.artworkImg = null;
-                deck2Data._artRequested = false;
-                deck2Data.samples = null;
-                deck2Data.loopActive = false;
-                deck2Data.unloaded = true;
-                deck2Progress = 0;
-                deck2WireProgress = 0;
-                deck2Playing = false;
-                deck2HasHardwareWaveform = false;
-                deck2Active = false;
-            }
-        },
-        resetAllDecks: () => {
-            // Unload Deck 1
-            deck1Data.title = '';
-            deck1Data.artist = '';
-            deck1Data.bpm = null;
-            deck1Data.key = '';
-            deck1Data.duration = 0;
-            deck1Data.totalBeats = 0;
-            deck1Data.cues = [];
-            deck1Data.loops = [];
-            deck1Data.artworkUrl = '';
-            deck1Data.artworkImg = null;
-            deck1Data._artRequested = false;
-            deck1Data.samples = null;
-            deck1Data.loopActive = false;
-            deck1Data.unloaded = true;
-            deck1Data.offline = true;
-            deck1Progress = 0;
-            deck1WireProgress = 0;
-            deck1Playing = false;
-            deck1HasHardwareWaveform = false;
-            deck1Active = false;
-
-            // Unload Deck 2
-            deck2Data.title = '';
-            deck2Data.artist = '';
-            deck2Data.bpm = null;
-            deck2Data.key = '';
-            deck2Data.duration = 0;
-            deck2Data.totalBeats = 0;
-            deck2Data.cues = [];
-            deck2Data.loops = [];
-            deck2Data.artworkUrl = '';
-            deck2Data.artworkImg = null;
-            deck2Data._artRequested = false;
-            deck2Data.samples = null;
-            deck2Data.loopActive = false;
-            deck2Data.unloaded = true;
-            deck2Data.offline = true;
-            deck2Progress = 0;
-            deck2WireProgress = 0;
-            deck2Playing = false;
-            deck2HasHardwareWaveform = false;
-            deck2Active = false;
-
-            // Immediately dissolve 3D moving Hellfire waveform
-            deck1Weight = 0.0;
-            deck2Weight = 0.0;
-            smoothDeck1SmokePhase = 1.0;
-            smoothDeck2SmokePhase = 1.0;
-            smoothTransitionSmoke = 0.0;
-            if (djWaveMat && djWaveMat.uniforms) {
-                djWaveMat.uniforms.uDeck1Weight.value = 0.0;
-                djWaveMat.uniforms.uDeck2Weight.value = 0.0;
-                djWaveMat.uniforms.uDeck1SmokePhase.value = 1.0;
-                djWaveMat.uniforms.uDeck2SmokePhase.value = 1.0;
-            }
-            if (waveSmokeMat && waveSmokeMat.uniforms) {
-                waveSmokeMat.uniforms.uDeck1SmokePhase.value = 1.0;
-                waveSmokeMat.uniforms.uDeck2SmokePhase.value = 1.0;
-                waveSmokeMat.uniforms.uTransitionBlend.value = 0.0;
-            }
-            if (djWaveMesh) djWaveMesh.visible = false;
-            if (waveSmokeMesh) waveSmokeMesh.visible = false;
-            if (djAudioHistoryData) {
-                djAudioHistoryData.fill(0);
-                if (djAudioHistoryTex) djAudioHistoryTex.needsUpdate = true;
-            }
-            primaryDeck = 1;
-            manualPrimaryDeck = null;
-        },
-        getDeckData: (deckNum) => (deckNum === 2 ? deck2Data : deck1Data),
-        getPrimaryDeck: () => primaryDeck,
-        getDeckStatus: () => ({
-            deck1Fader,
-            deck2Fader,
-            deck1Playing,
-            deck2Playing,
-            deck1Stationary,
-            deck2Stationary,
-            deck1LastBeatTime,
-            deck2LastBeatTime,
-            primaryDeck,
-            deck1Weight,
-            deck2Weight
-        }),
-        setActiveDeck: (deckNum) => {
-            const d = (deckNum === 2 || deckNum === 4 || deckNum === '2' || deckNum === '4' || deckNum === 'B' || deckNum === 'D') ? 2 : 1;
-            manualPrimaryDeck = d;
-            primaryDeck = d;
-            if (d === 2) {
-                deck1Fader = 0.0;
-                deck2Fader = 1.0;
-                deck1Weight = 0.0;
-                deck2Weight = 1.0;
-                deck2Active = true;
-            } else {
-                deck1Fader = 1.0;
-                deck2Fader = 0.0;
-                deck1Weight = 1.0;
-                deck2Weight = 0.0;
-                deck1Active = true;
-            }
-        },
-        setPrimaryDeck: (deckNum) => {
-            const d = (deckNum === 2 || deckNum === 4 || deckNum === '2' || deckNum === '4' || deckNum === 'B' || deckNum === 'D') ? 2 : 1;
-            manualPrimaryDeck = d;
-            primaryDeck = d;
-            if (d === 2) {
-                deck1Fader = 0.0;
-                deck2Fader = 1.0;
-                deck1Weight = 0.0;
-                deck2Weight = 1.0;
-                deck2Active = true;
-            } else {
-                deck1Fader = 1.0;
-                deck2Fader = 0.0;
-                deck1Weight = 1.0;
-                deck2Weight = 0.0;
-                deck1Active = true;
-            }
-        },
-        setHandoverThreshold: (val) => {
-            const num = parseFloat(val);
-            if (!isNaN(num) && num >= 0.40 && num <= 0.99) {
-                faderHandoverThreshold = num;
-                try { localStorage.setItem('dj_vfx_handover_threshold', String(num)); } catch (e) {}
-            }
-        },
-        getHandoverThreshold: () => faderHandoverThreshold,
+        setDeckData: (data) => deckWaveCore.setDeckData(data),
+        unloadDeck: (deckNum) => deckWaveCore.unloadDeck(deckNum),
+        resetAllDecks: () => deckWaveCore.resetAllDecks(),
+        getDeckData: (deckNum) => deckWaveCore.getDeckData(deckNum),
+        getPrimaryDeck: () => deckWaveCore.getPrimaryDeck(),
+        getDeckStatus: () => deckWaveCore.getDeckStatus(),
+        setActiveDeck: (deckNum) => deckWaveCore.setActiveDeck(deckNum),
+        setPrimaryDeck: (deckNum) => deckWaveCore.setPrimaryDeck(deckNum),
+        setHandoverThreshold: (val) => deckWaveCore.setHandoverThreshold(val),
+        getHandoverThreshold: () => deckWaveCore.getHandoverThreshold(),
         setSceneSpeed: (sceneIdx, val) => {
             const idx = parseInt(sceneIdx, 10);
             const num = parseFloat(val);
@@ -11212,9 +9716,9 @@ export function createVFXScene(container) {
                 sceneSpeedMultipliers[idx] = clamped;
                 if (idx === 22) {
                     videoSpeedSetting = clamped;
-                    if (videoChannelA) videoChannelA.playbackRate = clamped;
-                    if (videoChannelB) videoChannelB.playbackRate = clamped;
-                    if (directVideoOverlay) directVideoOverlay.playbackRate = clamped;
+                    if (videoChannelA) { videoChannelA.defaultPlaybackRate = clamped; videoChannelA.playbackRate = clamped; }
+                    if (videoChannelB) { videoChannelB.defaultPlaybackRate = clamped; videoChannelB.playbackRate = clamped; }
+                    if (directVideoOverlay) { directVideoOverlay.defaultPlaybackRate = clamped; directVideoOverlay.playbackRate = clamped; }
                 }
             }
         },
@@ -11225,74 +9729,15 @@ export function createVFXScene(container) {
             }
             return sceneSpeedMultipliers[currentFXIndex] || 1.0;
         },
-        setCrossfader: (xfVal) => {
-            const val = Math.max(0.0, Math.min(1.0, Number(xfVal)));
-            // val: 0.0 = Deck 1, 1.0 = Deck 2, 0.5 = center blend
-            if (val > 0.65) {
-                manualPrimaryDeck = 2;
-                primaryDeck = 2;
-                deck1Weight = Math.max(0.0, (1.0 - val) * 2.0);
-                deck2Weight = 1.0;
-            } else if (val < 0.35) {
-                manualPrimaryDeck = 1;
-                primaryDeck = 1;
-                deck1Weight = 1.0;
-                deck2Weight = Math.max(0.0, val * 2.0);
-            } else {
-                manualPrimaryDeck = null;
-                deck1Weight = (1.0 - val) * 1.5;
-                deck2Weight = val * 1.5;
-            }
-        },
-        setDeckWaveform: (waveformPacket) => {
-            setDeckWaveform(waveformPacket);
-        },
-        getLiveDeckAudioData: () => {
-            const hasAnyDeck = deck1HasHardwareWaveform || deck1Active || deck2HasHardwareWaveform || deck2Active || (deck1Data && deck1Data.title) || (deck2Data && deck2Data.title) || (beatTriggerPulse > 0.02);
-            if (!hasAnyDeck) return null;
-
-            updateSynthesizedDeckSpectrum();
-
-            const kickPulse = Math.max(beatTriggerPulse, wireSmoothHit);
-            const liveBass = Math.max(0.01, wireSmoothBins[4] / 255.0);
-            const liveMid = Math.max(0.01, wireSmoothBins[32] / 255.0);
-            const liveTreble = Math.max(0.01, wireSmoothBins[90] / 255.0);
-            const overall = Math.min(1.0, liveBass * 0.60 + liveMid * 0.35 + liveTreble * 0.20);
-
-            for (let i = 0; i < 128; i++) {
-                liveSynthAudioArray[i] = Math.min(255, Math.max(0, Math.floor(wireSmoothBins[i])));
-            }
-
-            const peakDb = -18.0 + (liveBass * 14.0) + (kickPulse * 3.5);
-            const lufs = -20.0 + (overall * 12.0);
-
-            return {
-                bass: liveBass,
-                smoothedBass: liveBass,
-                bassImpact: kickPulse > 0.4 ? 0.95 : (liveBass * 0.7),
-                transientImpulse: Math.min(1.0, kickPulse * 0.9 + wireSmoothHit * 0.3),
-                mid: liveMid,
-                smoothedMid: liveMid,
-                treble: liveTreble,
-                smoothedTreble: liveTreble,
-                overall: overall,
-                isOnset: kickPulse > 0.55,
-                dataArray: liveSynthAudioArray,
-                peakDb: peakDb,
-                peakHoldDb: Math.min(0.0, peakDb + 1.5),
-                lufs: lufs,
-                headroomDb: Math.max(0.1, -peakDb),
-                vuPercent: Math.min(100, Math.round(overall * 100)),
-                vuRmsPercent: Math.min(100, Math.round((liveBass * 0.6 + liveMid * 0.4) * 85)),
-                vuPeakHoldPercent: Math.min(100, Math.round(overall * 100)),
-                isClipping: peakDb >= -0.05
-            };
-        },
+        setCrossfader: (xfVal) => deckWaveCore.setCrossfader(xfVal),
+        setDeckWaveform: (waveformPacket) => deckWaveCore.setDeckWaveform(waveformPacket),
+        getLiveDeckAudioData: () => deckWaveCore.getLiveDeckAudioData(beatTriggerPulse),
         getCurrentFX: () => currentFXIndex,
         getFXCount: () => fxRoots.length,
         updateLogoPlacements: () => {
             applyLogoPlacement();
             applyStationLogoPlacement();
+            if (guestLogoRig) guestLogoRig.applyPlacement();
             applyFlyerPlacement();
         },
         getCurrentScenePalette: () => {
@@ -11342,6 +9787,47 @@ export function createVFXScene(container) {
             if (currentFXIndex === 21) {
                 const hauntedPalette = ['#cce0ff', '#ff9922', '#0b1626', '#ffffff', '#7a33ff', '#44ffbb'];
                 return hauntedPalette[beatStep % hauntedPalette.length];
+            }
+            // FX 28: 🎿 Christmas Ski Village -> Warm hearth amber, alpine moonlight blue, aurora emerald & holly crimson
+            if (currentFXIndex === 28 && christmasSkiVillageScene && typeof christmasSkiVillageScene.getHueColor === 'function') {
+                return christmasSkiVillageScene.getHueColor(time, currentBPM);
+            }
+            // FX 29: 🔥 Thermal Fireplace -> False-color IR purple, electric blue, neon orange & white-hot yellow
+            if (currentFXIndex === 29 && thermalFireplaceScene && typeof thermalFireplaceScene.getHueColor === 'function') {
+                return thermalFireplaceScene.getHueColor(time, currentBPM);
+            }
+            // FX 30: 🕹️ 8-Bit Winter Arcade -> Retro NES cyan, holly red, 8-bit gold & aurora mint
+            if (currentFXIndex === 30 && arcadeWinter8BitScene && typeof arcadeWinter8BitScene.getHueColor === 'function') {
+                return arcadeWinter8BitScene.getHueColor(time, currentBPM);
+            }
+            // FX 31: 🦌 Cyber-Reindeer Herd -> Outrun electric cyan, hot magenta, laser sunset & neon violet
+            if (currentFXIndex === 31 && cyberReindeerHerdScene && typeof cyberReindeerHerdScene.getHueColor === 'function') {
+                return cyberReindeerHerdScene.getHueColor(time, currentBPM);
+            }
+            // FX 32–36: 🎆 New Year Series -> Champagne gold, pyro amber, prism cyan & broadcast platinum
+            if (currentFXIndex === 32 && nyeClockworkScene && typeof nyeClockworkScene.getHueColor === 'function') {
+                return nyeClockworkScene.getHueColor(time, currentBPM);
+            }
+            if (currentFXIndex === 33 && nyePyroBurstsScene && typeof nyePyroBurstsScene.getHueColor === 'function') {
+                return nyePyroBurstsScene.getHueColor(time, currentBPM);
+            }
+            if (currentFXIndex === 34 && nyeLiquidChampagneScene && typeof nyeLiquidChampagneScene.getHueColor === 'function') {
+                return nyeLiquidChampagneScene.getHueColor(time, currentBPM);
+            }
+            if (currentFXIndex === 35 && nyeMirrorballLasersScene && typeof nyeMirrorballLasersScene.getHueColor === 'function') {
+                return nyeMirrorballLasersScene.getHueColor(time, currentBPM);
+            }
+            if (currentFXIndex === 36 && nyeKineticYearMorphScene && typeof nyeKineticYearMorphScene.getHueColor === 'function') {
+                return nyeKineticYearMorphScene.getHueColor(time, currentBPM);
+            }
+            if (currentFXIndex === 3 && hellfireWaveScene && typeof hellfireWaveScene.getHueColor === 'function') {
+                return hellfireWaveScene.getHueColor(time, currentBPM);
+            }
+            if (currentFXIndex === 37 && discoLaserMirrorballScene && typeof discoLaserMirrorballScene.getHueColor === 'function') {
+                return discoLaserMirrorballScene.getHueColor(time, currentBPM);
+            }
+            if (currentFXIndex === 38 && christmasWaveScene && typeof christmasWaveScene.getHueColor === 'function') {
+                return christmasWaveScene.getHueColor(time, currentBPM);
             }
             // FX 16: 🔦 Sweeping Godrays (U) -> Tracks the active flared moving-head concert fixture!
             if (currentFXIndex === 16 && typeof godrayChaseIndex === 'number' && godrayPalette) {
@@ -11399,6 +9885,7 @@ export function createVFXScene(container) {
                     targetVid.removeAttribute('crossorigin');
                 }
                 setMediaSrcIfChanged(targetVid, url);
+                targetVid.defaultPlaybackRate = videoSpeedSetting;
                 targetVid.playbackRate = videoSpeedSetting;
                 targetVid.muted = videoMutedSetting;
                 if (currentFXIndex === 22) {
@@ -11420,6 +9907,7 @@ export function createVFXScene(container) {
                     directVideoOverlay.crossOrigin = 'anonymous';
                 }
                 setMediaSrcIfChanged(directVideoOverlay, url);
+                directVideoOverlay.defaultPlaybackRate = videoSpeedSetting;
                 directVideoOverlay.playbackRate = videoSpeedSetting;
                 directVideoOverlay.muted = videoMutedSetting;
                 directVideoOverlay.loop = (videoLoopSetting === 'single');
@@ -11452,6 +9940,7 @@ export function createVFXScene(container) {
                     incomingVid.removeAttribute('crossorigin');
                 }
                 setMediaSrcIfChanged(incomingVid, url);
+                incomingVid.defaultPlaybackRate = videoSpeedSetting;
                 incomingVid.playbackRate = videoSpeedSetting;
                 incomingVid.muted = videoMutedSetting;
                 incomingVid.currentTime = 0;
@@ -11484,6 +9973,7 @@ export function createVFXScene(container) {
                     directVideoOverlay.crossOrigin = 'anonymous';
                 }
                 setMediaSrcIfChanged(directVideoOverlay, url);
+                directVideoOverlay.defaultPlaybackRate = videoSpeedSetting;
                 directVideoOverlay.playbackRate = videoSpeedSetting;
                 directVideoOverlay.muted = videoMutedSetting;
                 directVideoOverlay.currentTime = 0;
@@ -11526,10 +10016,16 @@ export function createVFXScene(container) {
             }
         },
         setVideoSpeed: (speed) => {
-            videoSpeedSetting = Math.max(0.2, Math.min(3.0, Number(speed) || 1.0));
+            videoSpeedSetting = Math.max(0.1, Math.min(3.0, Number(speed) || 1.0));
+            sceneSpeedMultipliers[22] = videoSpeedSetting;
+            videoChannelA.defaultPlaybackRate = videoSpeedSetting;
             videoChannelA.playbackRate = videoSpeedSetting;
+            videoChannelB.defaultPlaybackRate = videoSpeedSetting;
             videoChannelB.playbackRate = videoSpeedSetting;
-            if (directVideoOverlay) directVideoOverlay.playbackRate = videoSpeedSetting;
+            if (directVideoOverlay) {
+                directVideoOverlay.defaultPlaybackRate = videoSpeedSetting;
+                directVideoOverlay.playbackRate = videoSpeedSetting;
+            }
         },
         setVideoMute: (muted) => {
             videoMutedSetting = !!muted;

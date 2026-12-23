@@ -3,7 +3,7 @@
 // =========================================================================
 export const MediaDB = {
     dbName: 'DJ_VFX_MEDIA_DB_V2',
-    dbVersion: 2,
+    dbVersion: 3,
     _db: null,
 
     async open() {
@@ -20,6 +20,9 @@ export const MediaDB = {
                 }
                 if (!db.objectStoreNames.contains('flyers')) {
                     db.createObjectStore('flyers', { keyPath: 'id' });
+                }
+                if (!db.objectStoreNames.contains('guest_logos')) {
+                    db.createObjectStore('guest_logos', { keyPath: 'id' });
                 }
             };
             req.onsuccess = () => {

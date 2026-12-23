@@ -53,20 +53,48 @@ const jsFilesToCheck = [
     'src/scene-profiles.js',
     'src/ui/scene-config-cog.js',
     'src/ui/video-config-cog.js',
+    'src/ui/video-bank-rescan.js',
     'src/ui/pad-deck-manager.js',
+    'src/ui/guest-logo-controller.js',
+    'src/ui/newyear-show-controller.js',
     'src/ui/particle-eq-2d.js',
     'src/ui/scene-thumbnails.js',
     'src/services/session-tracker.js',
     'src/services/media-db.js',
     'src/services/dj-profile.js',
+    'src/services/midi-controller.js',
     'src/vfx/shaders.js',
     'src/vfx/textures-club.js',
     'src/vfx/textures-haunted.js',
     'src/vfx/deck-hud-renderer.js',
     'src/vfx/retro-vhs-text.js',
     'src/vfx/another-chance.js',
+    'src/vfx/retro-xmas-glitch.js',
+    'src/vfx/christmas-bauble.js',
+    'src/vfx/hanging-xmas-baubles.js',
+    'src/vfx/textures-ski-village.js',
+    'src/vfx/textures-ski-village-trees.js',
+    'src/vfx/ski-village-folie-dancers.js',
+    'src/vfx/ski-village-folie-party.js',
+    'src/vfx/ski-village-walkers.js',
+    'src/vfx/christmas-ski-village.js',
+    'src/vfx/thermal-fireplace.js',
+    'src/vfx/arcade-winter-8bit.js',
+    'src/vfx/cyber-reindeer-herd.js',
+    'src/vfx/textures-london-nye.js',
+    'src/vfx/nye-clockwork-countdown.js',
+    'src/vfx/nye-pyro-bursts.js',
+    'src/vfx/nye-liquid-champagne.js',
+    'src/vfx/nye-mirrorball-lasers.js',
+    'src/vfx/nye-kinetic-year-morph.js',
+    'src/vfx/disco-laser-mirrorball.js',
+    'src/vfx/deck-wave-engine.js',
+    'src/vfx/textures-christmas-garland.js',
+    'src/vfx/newyear-overlays-rig.js',
+    'src/vfx/guest-logo-rig.js',
     'server/stagelinq-bridge.js',
     'server/pad-deck-routes.js',
+    'server/pad-deck-thumbnails.js',
     'server/flight-deck-service.js',
     'server/waveform-service.js',
     'server/hue-service.js',
@@ -79,6 +107,11 @@ for (const rel of jsFilesToCheck) {
         check('release-preflight', `File exists: ${rel}`, false, 'Missing file');
         continue;
     }
+    const content = fs.readFileSync(full, 'utf8');
+    if (content.includes('truncated for diff preview') || /^(<{7}|>{7}) /m.test(content)) {
+        check('release-preflight', `No truncation/conflict markers: ${rel}`, false, 'Found diff-preview truncation or git conflict marker!');
+        continue;
+    }
     try {
         execSync(`node --check "${full}"`, { stdio: 'pipe' });
         check('release-preflight', `Syntax OK: ${rel}`, true);
@@ -86,6 +119,36 @@ for (const rel of jsFilesToCheck) {
         check('release-preflight', `Syntax OK: ${rel}`, false, err.stderr?.toString() || err.message);
     }
 }
+
+// Cross-check ALL project text files against 512 KB diff-preview truncation & EOF integrity
+const extraIntegrityFiles = ['index.html', 'src/styles/main.css', 'vite.config.js', 'package.json'];
+const truncatedHits = [];
+for (const rel of [...jsFilesToCheck, ...extraIntegrityFiles]) {
+    const full = path.join(ROOT, rel);
+    if (!fs.existsSync(full)) continue;
+    const raw = fs.readFileSync(full, 'utf8');
+    if (raw.includes('truncated for diff preview') || raw.includes('... [truncated')) {
+        truncatedHits.push(rel);
+    }
+}
+check(
+    'release-preflight',
+    'Zero diff-preview truncation markers across all JS/HTML/CSS modules',
+    truncatedHits.length === 0,
+    truncatedHits.length ? `Truncated files: ${truncatedHits.join(', ')}` : ''
+);
+
+const mainJsRaw = readFile('src/main.js');
+const effectsJsRaw = readFile('src/effects.js');
+check(
+    'release-preflight',
+    'Large-file EOF integrity: src/main.js (>550KB & ends with init()) and src/effects.js (>450KB)',
+    Buffer.byteLength(mainJsRaw, 'utf8') > 550000 &&
+    /\binit\(\);\s*$/.test(mainJsRaw) &&
+    Buffer.byteLength(effectsJsRaw, 'utf8') > 450000 &&
+    effectsJsRaw.trimEnd().endsWith('}'),
+    `src/main.js=${Buffer.byteLength(mainJsRaw, 'utf8')}B, src/effects.js=${Buffer.byteLength(effectsJsRaw, 'utf8')}B`
+);
 
 // ---------------------------------------------------------------------------
 // 2. UI-WIRING-VERIFIER: Tabs, Sub-Tabs, Cog Modals & Snapshot Variables

@@ -63,7 +63,27 @@ export class FlightDeckService {
         const mixcloudInfo = { count: 0, totalPlays: 0, latest: null };
         const soundcloudInfo = { count: 0, totalPlays: 0, latest: null };
         const eventsInfo = { count: 0 };
-        let gitInfo = { branch: 'main', commit: '', dirty: false };
+        let gitInfo = {
+            branch: 'main',
+            commit: '',
+            dirty: false,
+            commitDate: '',
+            commitIso: '',
+            commitRelative: '',
+            commitAuthor: '',
+            commitMessage: ''
+        };
+        let lastSyncInfo = {
+            source: 'unknown',
+            sourceLabel: 'Unknown',
+            date: '',
+            iso: '',
+            relative: '',
+            commit: '',
+            author: '',
+            message: '',
+            localCacheUpdatedAt: ''
+        };
 
         if (!fs.existsSync(this.siteDir)) {
             return { error: 'Website repository directory not found', siteDir: this.siteDir };
@@ -122,11 +142,67 @@ export class FlightDeckService {
             const branch = execSync('git rev-parse --abbrev-ref HEAD', { cwd: this.siteDir, stdio: ['pipe', 'pipe', 'ignore'] }).toString().trim();
             const commit = execSync('git rev-parse --short HEAD', { cwd: this.siteDir, stdio: ['pipe', 'pipe', 'ignore'] }).toString().trim();
             const status = execSync('git status --porcelain', { cwd: this.siteDir, stdio: ['pipe', 'pipe', 'ignore'] }).toString().trim();
+            const headMetaRaw = execSync(`git log -1 --pretty=format:"%cd||%cI||%cr||%an||%s" --date=format:"%d %b %Y %H:%M UTC"`, {
+                cwd: this.siteDir,
+                stdio: ['pipe', 'pipe', 'ignore']
+            }).toString().trim();
+            const [commitDate = '', commitIso = '', commitRelative = '', commitAuthor = '', commitMessage = ''] = headMetaRaw.split('||');
             gitInfo = {
                 branch,
                 commit,
-                dirty: status.length > 0
+                dirty: status.length > 0,
+                commitDate,
+                commitIso,
+                commitRelative,
+                commitAuthor,
+                commitMessage
             };
+
+            // Determine most recent sync commit & whether it was Auto (GitHub Actions) or Manual (Flight Deck / Local)
+            const logRaw = execSync(`git log -n 20 --pretty=format:"%h||%an||%cI||%cd||%cr||%s" --date=format:"%d %b %Y %H:%M UTC"`, {
+                cwd: this.siteDir,
+                stdio: ['pipe', 'pipe', 'ignore']
+            }).toString().trim();
+            if (logRaw) {
+                const entries = logRaw.split('\n').map(line => {
+                    const [hash, author, iso, date, relative, message] = line.split('||');
+                    return { hash, author: author || '', iso: iso || '', date: date || '', relative: relative || '', message: message || '' };
+                });
+                const syncEntry = entries.find(e => /sync/i.test(e.message) || /github-actions/i.test(e.author)) || entries[0];
+                if (syncEntry) {
+                    const isAuto = /github-actions|\[bot\]/i.test(syncEntry.author) || /4x daily|automated 4x|scheduled/i.test(syncEntry.message);
+                    const isFlightDeck = /flight deck/i.test(syncEntry.message);
+                    lastSyncInfo = {
+                        source: isAuto ? 'auto' : 'manual',
+                        sourceLabel: isAuto
+                            ? '🤖 Auto (GitHub Actions)'
+                            : (isFlightDeck ? '🖐️ Manual (Flight Deck)' : '🖐️ Manual (Local Git)'),
+                        date: syncEntry.date,
+                        iso: syncEntry.iso,
+                        relative: syncEntry.relative,
+                        commit: syncEntry.hash,
+                        author: syncEntry.author,
+                        message: syncEntry.message,
+                        localCacheUpdatedAt: ''
+                    };
+                }
+            }
+        } catch (e) {}
+
+        // Also inspect local JSON cache mtimes in case a local-only sync ran after the last git commit
+        try {
+            const cacheFiles = ['public/events.json', 'public/mixcloud.json', 'public/soundcloud.json'];
+            let newestMs = 0;
+            for (const rel of cacheFiles) {
+                const p = path.join(this.siteDir, rel);
+                if (fs.existsSync(p)) {
+                    const mtime = fs.statSync(p).mtimeMs;
+                    if (mtime > newestMs) newestMs = mtime;
+                }
+            }
+            if (newestMs > 0) {
+                lastSyncInfo.localCacheUpdatedAt = new Date(newestMs).toISOString();
+            }
         } catch (e) {}
 
         return {
@@ -135,6 +211,7 @@ export class FlightDeckService {
             soundcloud: soundcloudInfo,
             events: eventsInfo,
             git: gitInfo,
+            lastSync: lastSyncInfo,
             isSyncRunning: this.isSyncRunning
         };
     }
@@ -293,14 +370,19 @@ export class FlightDeckService {
         this.isSyncRunning = true;
 
         res.writeHead(200, {
-            'Content-Type': 'text/event-stream',
-            'Cache-Control': 'no-cache',
+            'Content-Type': 'text/event-stream; charset=utf-8',
+            'Cache-Control': 'no-cache, no-transform',
             'Connection': 'keep-alive',
+            'X-Accel-Buffering': 'no',
             'Access-Control-Allow-Origin': '*'
         });
+        if (typeof res.flushHeaders === 'function') res.flushHeaders();
+        res.write(': connected\n\n');
 
         const sendSSE = (obj) => {
-            res.write(`data: ${JSON.stringify(obj)}\n\n`);
+            if (!res.writableEnded) {
+                res.write(`data: ${JSON.stringify(obj)}\n\n`);
+            }
         };
 
         try {
@@ -360,13 +442,14 @@ export class FlightDeckService {
                     sendSSE({ log: 'Watching https://jkmclaren.com/build.json for deployment to go live...\n' });
 
                     const targetBuild = this.getLocalStatus().build.version;
+                    const pushedHash = this.getLocalStatus().git.commit;
                     let deployed = false;
                     for (let i = 0; i < 18; i++) {
                         await new Promise(r => setTimeout(r, 5000));
                         const prod = await this.fetchJson('https://jkmclaren.com/build.json?t=' + Date.now());
-                        if (prod && prod.version === targetBuild) {
+                        if (prod && (prod.commit === pushedHash || prod.version === targetBuild)) {
                             deployed = true;
-                            sendSSE({ log: `\n🎉 Cloudflare Pages Deployment LIVE! Version: ${prod.version}\n` });
+                            sendSSE({ log: `\n🎉 Cloudflare Pages Deployment LIVE! Version: ${prod.version} (commit ${prod.commit || pushedHash})\n` });
                             break;
                         } else {
                             sendSSE({ log: `... waiting for Cloudflare build to finish (attempt ${i + 1}/18) ...\n` });

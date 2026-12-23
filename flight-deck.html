@@ -106,31 +106,149 @@
             box-shadow: 0 0 12px rgba(0, 255, 204, 0.25);
         }
 
-        /* 4-Column Live Versioning & Telemetry Strip */
+        /* Flight Deck Sub-Tabs */
+        .fd-tabs-bar {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            background: rgba(10, 12, 20, 0.72);
+            border: 1px solid var(--card-border);
+            border-radius: 10px;
+            padding: 5px;
+        }
+        .fd-tab-btn {
+            background: transparent;
+            border: 1px solid transparent;
+            color: var(--text-dim);
+            font-size: 12.5px;
+            font-weight: 700;
+            padding: 8px 15px;
+            border-radius: 7px;
+            cursor: pointer;
+            display: inline-flex;
+            align-items: center;
+            gap: 7px;
+            transition: all 0.2s;
+        }
+        .fd-tab-btn:hover {
+            color: #ffffff;
+            background: rgba(255, 255, 255, 0.05);
+        }
+        .fd-tab-btn.active {
+            color: var(--accent-cyan);
+            background: rgba(0, 255, 204, 0.14);
+            border-color: rgba(0, 255, 204, 0.42);
+            box-shadow: 0 0 12px rgba(0, 255, 204, 0.14);
+        }
+        .fd-tab-pill {
+            font-size: 10px;
+            font-family: 'JetBrains Mono', monospace;
+            padding: 1px 6px;
+            border-radius: 99px;
+            background: rgba(255, 255, 255, 0.09);
+            color: #e2e8f0;
+        }
+        .fd-tab-pane {
+            display: none;
+            flex-direction: column;
+            gap: 16px;
+        }
+        .fd-tab-pane.active {
+            display: flex;
+        }
+
+        /* 5-Column Live Versioning & Telemetry Strip */
         .telemetry-strip {
             display: grid;
-            grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+            grid-template-columns: repeat(auto-fit, minmax(205px, 1fr));
             gap: 12px;
         }
         .telemetry-card {
             background: var(--card-bg);
             border: 1px solid var(--card-border);
             border-radius: 10px;
-            padding: 14px 18px;
+            padding: 13px 16px;
             backdrop-filter: blur(8px);
+            display: flex;
+            flex-direction: column;
+            gap: 4px;
         }
         .telemetry-label {
-            font-size: 11px;
+            font-size: 10.5px;
             font-weight: 700;
             text-transform: uppercase;
             letter-spacing: 0.8px;
             color: var(--text-dim);
-            margin-bottom: 6px;
         }
         .telemetry-val {
-            font-size: 18px;
+            font-size: 17px;
             font-weight: 800;
             font-family: 'JetBrains Mono', monospace;
+            color: #ffffff;
+        }
+        .telemetry-sub {
+            font-size: 10.5px;
+            font-family: 'JetBrains Mono', monospace;
+            color: var(--text-dim);
+            line-height: 1.35;
+        }
+        .sync-source-pill {
+            display: inline-flex;
+            align-items: center;
+            gap: 5px;
+            padding: 2px 8px;
+            border-radius: 99px;
+            font-size: 11px;
+            font-weight: 800;
+            font-family: 'JetBrains Mono', monospace;
+            width: fit-content;
+        }
+        .sync-source-pill.auto {
+            background: rgba(168, 85, 247, 0.2);
+            border: 1px solid rgba(168, 85, 247, 0.55);
+            color: #d8b4fe;
+        }
+        .sync-source-pill.manual {
+            background: rgba(0, 255, 204, 0.16);
+            border: 1px solid rgba(0, 255, 204, 0.45);
+            color: #5eead4;
+        }
+
+        /* Version & Local Sync Info Box */
+        .info-explainer {
+            background: rgba(16, 22, 36, 0.85);
+            border: 1px solid rgba(56, 189, 248, 0.32);
+            border-radius: 10px;
+            padding: 12px 16px;
+        }
+        .info-explainer summary {
+            cursor: pointer;
+            font-size: 12px;
+            font-weight: 800;
+            color: #7dd3fc;
+            letter-spacing: 0.3px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            list-style: none;
+        }
+        .info-explainer summary::-webkit-details-marker {
+            display: none;
+        }
+        .info-explainer-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+            gap: 12px;
+            margin-top: 10px;
+            padding-top: 10px;
+            border-top: 1px solid rgba(255, 255, 255, 0.08);
+        }
+        .info-explainer-item {
+            font-size: 11.5px;
+            color: #cbd5e1;
+            line-height: 1.5;
+        }
+        .info-explainer-item strong {
             color: #ffffff;
         }
 
@@ -417,25 +535,69 @@
             </div>
         </div>
 
-        <!-- 4-Card Versioning & Sync Telemetry Strip -->
+        <!-- Flight Deck Sub-Navigation Tabs -->
+        <div class="fd-tabs-bar" role="tablist">
+            <button type="button" class="fd-tab-btn active" data-fdtab="pipeline" id="fd-tab-pipeline" role="tab" aria-selected="true">
+                <span>⚡ Pipeline &amp; Sync</span>
+            </button>
+            <button type="button" class="fd-tab-btn" data-fdtab="sets" id="fd-tab-sets" role="tab" aria-selected="false">
+                <span>🎧 Recent DJ Sets</span>
+                <span class="fd-tab-pill" id="tab-sets-count">0</span>
+            </button>
+        </div>
+
+        <!-- TAB 1: PIPELINE & SYNC -->
+        <div class="fd-tab-pane active" id="fd-pane-pipeline">
+        <!-- 5-Card Versioning, Timestamps & Last Sync Telemetry Strip -->
         <div class="telemetry-strip">
             <div class="telemetry-card">
                 <div class="telemetry-label">Local Build Version</div>
                 <div class="telemetry-val" id="val-local-ver">Detecting...</div>
+                <div class="telemetry-sub" id="val-local-time">🕒 Waiting for local build.json...</div>
             </div>
             <div class="telemetry-card">
                 <div class="telemetry-label">Cloudflare Production</div>
                 <div class="telemetry-val" id="val-prod-ver" style="color: var(--accent-cyan);">Checking...</div>
+                <div class="telemetry-sub" id="val-prod-time">🕒 Checking jkmclaren.com...</div>
             </div>
             <div class="telemetry-card">
                 <div class="telemetry-label">Git Branch / Commit</div>
                 <div class="telemetry-val" id="val-git" style="font-size:15px;">-</div>
+                <div class="telemetry-sub" id="val-git-time">🕒 -</div>
             </div>
             <div class="telemetry-card">
-                <div class="telemetry-label">Synced Sets Count</div>
-                <div class="telemetry-val" id="val-counts" style="font-size:15px;">Mixcloud: 0 | SoundCloud: 0</div>
+                <div class="telemetry-label">Last Sync &amp; Trigger</div>
+                <div id="val-last-sync-source" class="sync-source-pill manual">Checking...</div>
+                <div class="telemetry-sub" id="val-last-sync-time">🕒 -</div>
+            </div>
+            <div class="telemetry-card">
+                <div class="telemetry-label">Synced Content</div>
+                <div class="telemetry-val" id="val-counts" style="font-size:13.5px;">Mixcloud: 0 | SoundCloud: 0</div>
+                <div class="telemetry-sub" id="val-events-count">📅 Airtable Shows: 0</div>
             </div>
         </div>
+
+        <!-- Information Box: Why Versions Differ & When to Use Local Sync -->
+        <details class="info-explainer" id="fd-version-info">
+            <summary>
+                <span>ℹ️ Why Local &amp; Cloudflare Versions Differ + When to Use Local Sync</span>
+                <span style="font-size:10.5px; color:var(--text-dim); font-family:'JetBrains Mono', monospace;">CLICK TO EXPAND / COLLAPSE</span>
+            </summary>
+            <div class="info-explainer-grid">
+                <div class="info-explainer-item">
+                    <strong>🤖 4× Daily Auto-Syncs (GitHub Actions):</strong><br>
+                    GitHub automatically fetches SoundCloud, Mixcloud &amp; Airtable 4 times per day and pushes directly to <code>origin/main</code>, deploying new versions to Cloudflare Pages. Your local Mac copy stays on whatever commit you last pulled until you run a sync here (Step 1 pulls <code>origin/main</code> first to catch up).
+                </div>
+                <div class="info-explainer-item">
+                    <strong>☁️ Why Prod Often Reads +1 Ahead After Manual Deploy:</strong><br>
+                    Even immediately after pushing via Flight Deck, Cloudflare Pages runs <code>update-build.js</code> <em>after</em> your commit lands on GitHub — so Production normally reads <strong>+1 ahead</strong> of your local <code>build.json</code> while running the exact same commit hash (e.g. Local <code>v1.2.383</code> → Prod <code>v1.2.384</code>).
+                </div>
+                <div class="info-explainer-item">
+                    <strong>🧪 Why Use "Sync Data Only (Local Caches)"?</strong><br>
+                    Downloads fresh Airtable shows, Mixcloud, and SoundCloud JSON into your local <code>jkmclaren-dj-website/public/</code> folder <strong>without</strong> committing or pushing to live <code>jkmclaren.com</code> — ideal for previewing/testing new shows or sets locally before deploying to Cloudflare Production.
+                </div>
+            </div>
+        </details>
 
         <!-- Workspace: Pipeline Trigger Station + Live Terminal Console -->
         <div class="workspace-split">
@@ -450,6 +612,16 @@
                     <button type="button" class="btn-action deploy" id="btn-sync-deploy" title="Pulls latest git, fetches SoundCloud/Mixcloud/Airtable, runs Vite build test, stages, commits, and pushes to Cloudflare">
                         🚀 SYNC ALL &amp; DEPLOY TO CLOUDFLARE
                     </button>
+                    <div id="deploy-confirm-bar" style="display:none; padding:10px 12px; border-radius:8px; background:rgba(245, 158, 11, 0.14); border:1px solid rgba(245, 158, 11, 0.55); gap:8px; flex-direction:column;">
+                        <div style="font-size:11.5px; font-weight:700; color:#fde047; line-height:1.4;">
+                            ⚠️ Confirm Production Deploy to jkmclaren.com?<br>
+                            <span style="font-size:10.5px; font-weight:500; color:#e2e8f0;">Fetches SoundCloud + Mixcloud + Airtable, verifies Vite build, commits &amp; pushes to Cloudflare Pages.</span>
+                        </div>
+                        <div style="display:flex; gap:8px;">
+                            <button type="button" id="btn-confirm-deploy-yes" style="flex:1; padding:8px 10px; border-radius:6px; border:1px solid #22c55e; background:linear-gradient(135deg, #16a34a, #22c55e); color:#04130a; font-weight:800; font-size:11.5px; cursor:pointer;">✅ YES, SYNC &amp; DEPLOY NOW</button>
+                            <button type="button" id="btn-confirm-deploy-cancel" style="padding:8px 12px; border-radius:6px; border:1px solid rgba(255,255,255,0.2); background:rgba(255,255,255,0.08); color:#e2e8f0; font-weight:700; font-size:11.5px; cursor:pointer;">Cancel</button>
+                        </div>
+                    </div>
                     <button type="button" class="btn-action sync" id="btn-sync-only" title="Fetches SoundCloud, Mixcloud &amp; Airtable locally without pushing to GitHub or triggering Cloudflare">
                         🔄 SYNC DATA ONLY (LOCAL CACHES)
                     </button>
@@ -497,15 +669,18 @@
                 <pre class="terminal-body" id="term-body">Ready. Click "Sync Data Only" or "Sync All &amp; Deploy to Cloudflare" to begin.</pre>
             </div>
         </div>
+        </div> <!-- /#fd-pane-pipeline -->
 
-        <!-- Recent DJ Sets & Social Promo Hub -->
-        <div class="panel-card">
-            <div class="panel-title">
-                <span style="color:#ffffff;">🎧 RECENT DJ SETS (SOUNDCLOUD &amp; MIXCLOUD)</span>
-                <span id="sets-counter" style="font-size:11px; font-weight:700; color:var(--accent-cyan); font-family:'JetBrains Mono', monospace;">0 sets loaded</span>
-            </div>
-            <div class="sets-grid" id="sets-grid">
-                <div style="grid-column: 1 / -1; padding:32px; text-align:center; color:var(--text-dim);">Loading sets from database...</div>
+        <!-- TAB 2: RECENT DJ SETS -->
+        <div class="fd-tab-pane" id="fd-pane-sets">
+            <div class="panel-card">
+                <div class="panel-title">
+                    <span style="color:#ffffff;">🎧 RECENT DJ SETS (SOUNDCLOUD &amp; MIXCLOUD)</span>
+                    <span id="sets-counter" style="font-size:11px; font-weight:700; color:var(--accent-cyan); font-family:'JetBrains Mono', monospace;">0 sets loaded</span>
+                </div>
+                <div class="sets-grid" id="sets-grid">
+                    <div style="grid-column: 1 / -1; padding:32px; text-align:center; color:var(--text-dim);">Loading sets from database...</div>
+                </div>
             </div>
         </div>
     </div>
@@ -521,20 +696,65 @@
         }
 
         function attachListeners() {
+            document.querySelectorAll('.fd-tab-btn').forEach(btn => {
+                btn.addEventListener('click', () => {
+                    const targetTab = btn.getAttribute('data-fdtab');
+                    document.querySelectorAll('.fd-tab-btn').forEach(b => {
+                        const isActive = b.getAttribute('data-fdtab') === targetTab;
+                        b.classList.toggle('active', isActive);
+                        b.setAttribute('aria-selected', isActive ? 'true' : 'false');
+                    });
+                    document.querySelectorAll('.fd-tab-pane').forEach(pane => {
+                        pane.classList.toggle('active', pane.id === `fd-pane-${targetTab}`);
+                    });
+                });
+            });
+
             document.getElementById('btn-refresh').addEventListener('click', loadStatus);
             document.getElementById('btn-clear-term').addEventListener('click', () => {
                 document.getElementById('term-body').textContent = 'Cleared.\n';
             });
 
+            const confirmBar = document.getElementById('deploy-confirm-bar');
+            const btnConfirmYes = document.getElementById('btn-confirm-deploy-yes');
+            const btnConfirmCancel = document.getElementById('btn-confirm-deploy-cancel');
+
             document.getElementById('btn-sync-deploy').addEventListener('click', () => {
                 if (isSyncRunning) return;
-                if (confirm('Deploy to Production Cloudflare?\n\nThis will fetch SoundCloud, Mixcloud, Airtable, verify build, commit, and push live to jkmclaren.com.')) {
+                if (confirmBar) {
+                    const isOpen = confirmBar.style.display === 'flex';
+                    confirmBar.style.display = isOpen ? 'none' : 'flex';
+                    const term = document.getElementById('term-body');
+                    if (!isOpen && term) {
+                        term.textContent += `\n[${new Date().toLocaleTimeString()}] ⚠️ Awaiting confirmation: click "✅ YES, SYNC & DEPLOY NOW" to run SoundCloud + Mixcloud + Airtable sync & Cloudflare deploy.\n`;
+                        term.scrollTop = term.scrollHeight;
+                    }
+                } else {
                     startSyncStream(true);
                 }
             });
 
+            if (btnConfirmYes) {
+                btnConfirmYes.addEventListener('click', () => {
+                    if (confirmBar) confirmBar.style.display = 'none';
+                    startSyncStream(true);
+                });
+            }
+
+            if (btnConfirmCancel) {
+                btnConfirmCancel.addEventListener('click', () => {
+                    if (confirmBar) confirmBar.style.display = 'none';
+                    const term = document.getElementById('term-body');
+                    if (term) {
+                        term.textContent += `[${new Date().toLocaleTimeString()}] Deploy cancelled.\n`;
+                        term.scrollTop = term.scrollHeight;
+                    }
+                });
+            }
+
             document.getElementById('btn-sync-only').addEventListener('click', () => {
                 if (isSyncRunning) return;
+                if (confirmBar) confirmBar.style.display = 'none';
                 startSyncStream(false);
             });
 
@@ -546,6 +766,22 @@
             });
         }
 
+        function formatTimestamp(dttm, iso) {
+            if (dttm && String(dttm).trim()) return String(dttm).trim();
+            if (!iso) return 'Time unavailable';
+            const dt = new Date(iso);
+            if (Number.isNaN(dt.getTime())) return String(iso);
+            return dt.toLocaleString('en-GB', {
+                day: '2-digit',
+                month: 'short',
+                year: 'numeric',
+                hour: '2-digit',
+                minute: '2-digit',
+                timeZone: 'UTC',
+                timeZoneName: 'short'
+            });
+        }
+
         async function loadStatus() {
             try {
                 let res = await fetch('/api/flightdeck/status').catch(() => null);
@@ -554,20 +790,67 @@
                 }
                 if (res && res.ok) {
                     const data = await res.json();
-                    if (data.local?.build?.version) {
-                        document.getElementById('val-local-ver').textContent = data.local.build.version;
+                    const localVer = data.local?.build?.version;
+                    const localCommit = data.local?.git?.commit || '';
+                    if (localVer) {
+                        document.getElementById('val-local-ver').textContent = localVer;
+                        const localTimeEl = document.getElementById('val-local-time');
+                        if (localTimeEl) {
+                            localTimeEl.textContent = `🕒 ${formatTimestamp(data.local.build.buildDttm, data.local.build.builtAt || data.local.build.timestamp)}`;
+                        }
                     }
                     if (data.production?.version) {
                         const prodVer = data.production.version;
+                        const prodCommit = data.production.commit || '';
                         const prodEl = document.getElementById('val-prod-ver');
+                        const prodTimeEl = document.getElementById('val-prod-time');
+                        const isSyncedCommit = Boolean(localCommit && prodCommit && prodCommit === localCommit);
+                        const isSameVer = Boolean(localVer && prodVer === localVer);
                         prodEl.textContent = prodVer;
-                        prodEl.style.color = (data.local?.build?.version && prodVer === data.local.build.version) ? '#00ffcc' : '#ffaa00';
+                        prodEl.style.color = (isSyncedCommit || isSameVer) ? '#00ffcc' : '#ffaa00';
+                        if (prodTimeEl) {
+                            const prodTimeStr = formatTimestamp(data.production.buildDttm, data.production.builtAt || data.production.timestamp);
+                            const commitNote = prodCommit ? ` • ${prodCommit}` : '';
+                            const syncTag = isSyncedCommit ? ' ✓ Live' : '';
+                            prodTimeEl.textContent = `🕒 ${prodTimeStr}${commitNote}${syncTag}`;
+                        }
                     }
                     if (data.local?.git) {
-                        document.getElementById('val-git').textContent = `${data.local.git.branch} (${data.local.git.commit})${data.local.git.dirty ? ' *' : ''}`;
+                        const g = data.local.git;
+                        document.getElementById('val-git').textContent = `${g.branch} (${g.commit})${g.dirty ? ' *' : ''}`;
+                        const gitTimeEl = document.getElementById('val-git-time');
+                        if (gitTimeEl) {
+                            const rel = g.commitRelative ? ` • ${g.commitRelative}` : '';
+                            gitTimeEl.textContent = g.commitDate ? `🕒 ${g.commitDate}${rel}` : '🕒 -';
+                            gitTimeEl.title = g.commitMessage ? `${g.commitAuthor}: ${g.commitMessage}` : '';
+                        }
+                    }
+                    if (data.local?.lastSync) {
+                        const ls = data.local.lastSync;
+                        const srcEl = document.getElementById('val-last-sync-source');
+                        const timeEl = document.getElementById('val-last-sync-time');
+                        if (srcEl) {
+                            srcEl.textContent = ls.sourceLabel || 'Unknown';
+                            srcEl.className = `sync-source-pill ${ls.source === 'auto' ? 'auto' : 'manual'}`;
+                            srcEl.title = ls.message ? `${ls.author} (${ls.commit}): ${ls.message}` : '';
+                        }
+                        if (timeEl) {
+                            let line = ls.date ? `🕒 ${ls.date}` : '🕒 No sync recorded';
+                            if (ls.relative) line += ` (${ls.relative})`;
+                            if (ls.localCacheUpdatedAt && ls.iso) {
+                                const cacheMs = Date.parse(ls.localCacheUpdatedAt);
+                                const commitMs = Date.parse(ls.iso);
+                                if (Number.isFinite(cacheMs) && Number.isFinite(commitMs) && (cacheMs - commitMs > 90000)) {
+                                    line += ` • Local cache: ${formatTimestamp('', ls.localCacheUpdatedAt)}`;
+                                }
+                            }
+                            timeEl.textContent = line;
+                        }
                     }
                     if (data.local) {
                         document.getElementById('val-counts').textContent = `Mixcloud: ${data.local.mixcloud?.count || 0} | SoundCloud: ${data.local.soundcloud?.count || 0}`;
+                        const evEl = document.getElementById('val-events-count');
+                        if (evEl) evEl.textContent = `📅 Airtable Shows: ${data.local.events?.count || 0}`;
                     }
                     if (data.analytics) {
                         setVal('stat-visits', data.analytics.visits);
@@ -577,6 +860,8 @@
                     }
                     if (Array.isArray(data.recentSets)) {
                         currentSets = data.recentSets;
+                        const tabCount = document.getElementById('tab-sets-count');
+                        if (tabCount) tabCount.textContent = String(data.recentSets.length);
                         renderSets(data.recentSets);
                     }
                 }
@@ -647,26 +932,43 @@
         function startSyncStream(deployToProd = false) {
             if (isSyncRunning) return;
             isSyncRunning = true;
+            let syncCompleted = false;
 
             const term = document.getElementById('term-body');
             const badge = document.getElementById('badge-pipeline-status');
             const btnDeploy = document.getElementById('btn-sync-deploy');
             const btnSync = document.getElementById('btn-sync-only');
+            const confirmBar = document.getElementById('deploy-confirm-bar');
+            if (confirmBar) confirmBar.style.display = 'none';
 
             if (badge) {
                 badge.textContent = deployToProd ? 'DEPLOYING TO CLOUDFLARE...' : 'SYNCING DATA...';
                 badge.style.color = '#ffaa00';
+                badge.style.background = 'rgba(255, 170, 0, 0.16)';
             }
-            if (btnDeploy) btnDeploy.disabled = true;
-            if (btnSync) btnSync.disabled = true;
+            if (btnDeploy) {
+                btnDeploy.disabled = true;
+                if (deployToProd) btnDeploy.textContent = '⏳ SYNCING & DEPLOYING...';
+            }
+            if (btnSync) {
+                btnSync.disabled = true;
+                if (!deployToProd) btnSync.textContent = '⏳ SYNCING LOCAL DATA...';
+            }
 
-            term.textContent = `[${new Date().toLocaleTimeString()}] Initializing ${deployToProd ? 'Sync & Deploy' : 'Local Sync'} Stream...\n`;
+            term.textContent = `[${new Date().toLocaleTimeString()}] 🚀 Initializing ${deployToProd ? 'Full Sync (SoundCloud + Mixcloud + Airtable) & Cloudflare Deploy' : 'Local Data Sync (SoundCloud + Mixcloud + Airtable)'}...\n`;
+            term.scrollTop = term.scrollHeight;
 
             if (eventSource) {
                 try { eventSource.close(); } catch (e) {}
             }
 
-            eventSource = new EventSource(`/api/flightdeck/sync-stream?deploy=${deployToProd ? '1' : '0'}`);
+            const streamUrl = `/api/flightdeck/sync-stream?deploy=${deployToProd ? '1' : '0'}&t=${Date.now()}`;
+            eventSource = new EventSource(streamUrl);
+
+            eventSource.onopen = () => {
+                term.textContent += `[${new Date().toLocaleTimeString()}] 🟢 Connected to Flight Deck pipeline stream.\n`;
+                term.scrollTop = term.scrollHeight;
+            };
 
             eventSource.onmessage = (event) => {
                 try {
@@ -676,7 +978,8 @@
                         term.scrollTop = term.scrollHeight;
                     }
                     if (data.done) {
-                        endSync(data.success);
+                        syncCompleted = true;
+                        endSync(Boolean(data.success));
                     }
                 } catch (e) {
                     console.error('SSE parse error:', e);
@@ -684,7 +987,9 @@
             };
 
             eventSource.onerror = () => {
-                term.textContent += '\n[Pipeline Stream Ended]\n';
+                if (syncCompleted) return;
+                term.textContent += `\n[${new Date().toLocaleTimeString()}] ⚠️ Pipeline stream disconnected before completion. Ensure Vite (:5173) is running.\n`;
+                term.scrollTop = term.scrollHeight;
                 endSync(false);
             };
         }
@@ -701,27 +1006,49 @@
             const btnSync = document.getElementById('btn-sync-only');
 
             if (badge) {
-                badge.textContent = success ? 'SUCCESS / READY' : 'COMPLETE / IDLE';
-                badge.style.color = success ? '#00ffcc' : 'var(--text-dim)';
+                badge.textContent = success ? 'SUCCESS / READY' : 'FAILED / IDLE';
+                badge.style.color = success ? '#00ffcc' : '#ff6b6b';
+                badge.style.background = success ? 'rgba(0, 255, 204, 0.14)' : 'rgba(255, 107, 107, 0.14)';
             }
-            if (btnDeploy) btnDeploy.disabled = false;
-            if (btnSync) btnSync.disabled = false;
+            if (btnDeploy) {
+                btnDeploy.disabled = false;
+                btnDeploy.textContent = '🚀 SYNC ALL & DEPLOY TO CLOUDFLARE';
+            }
+            if (btnSync) {
+                btnSync.disabled = false;
+                btnSync.textContent = '🔄 SYNC DATA ONLY (LOCAL CACHES)';
+            }
 
             setTimeout(loadStatus, 1000);
         }
 
         async function runSingleSync(target) {
             if (isSyncRunning) return;
+            isSyncRunning = true;
             const term = document.getElementById('term-body');
-            term.textContent += `\n[${new Date().toLocaleTimeString()}] Running targeted scraper: "${target}"...\n`;
+            const badge = document.getElementById('badge-pipeline-status');
+            const btnDeploy = document.getElementById('btn-sync-deploy');
+            const btnSync = document.getElementById('btn-sync-only');
+            if (badge) {
+                badge.textContent = `SYNCING ${target.toUpperCase()}...`;
+                badge.style.color = '#ffaa00';
+            }
+            if (btnDeploy) btnDeploy.disabled = true;
+            if (btnSync) btnSync.disabled = true;
+
+            term.textContent += `\n[${new Date().toLocaleTimeString()}] Running targeted fetcher: "${target}"...\n`;
+            term.scrollTop = term.scrollHeight;
             try {
                 const res = await fetch(`/api/flightdeck/sync-single?target=${encodeURIComponent(target)}`, { method: 'POST' });
                 const data = await res.json();
-                term.textContent += data.output || (data.success ? `Done fetching ${target}!\n` : `Error: ${data.error}\n`);
+                term.textContent += data.output || (data.success ? `✅ Done fetching ${target}!\n` : `❌ Error: ${data.error}\n`);
+                if (data.stderr) term.textContent += `${data.stderr}\n`;
                 term.scrollTop = term.scrollHeight;
-                loadStatus();
+                endSync(Boolean(data.success));
             } catch (err) {
-                term.textContent += `\nFailed to run scraper: ${err.message}\n`;
+                term.textContent += `\n❌ Failed to run fetcher: ${err.message}\n`;
+                term.scrollTop = term.scrollHeight;
+                endSync(false);
             }
         }
 

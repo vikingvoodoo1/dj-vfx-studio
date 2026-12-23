@@ -268,19 +268,53 @@ namespace DJVFXLauncher
 
         private Icon CreateNeonTrayIcon()
         {
-            Bitmap bmp = new Bitmap(16, 16);
+            // Prefer the embedded multi-resolution Windows studio AppIcon.ico (or disk asset)
+            try
+            {
+                string[] iconCandidates = new string[] {
+                    Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "win-launcher", "AppIcon.ico"),
+                    Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "assets", "AppIcon.ico")
+                };
+                foreach (string p in iconCandidates)
+                {
+                    if (File.Exists(p)) return new Icon(p);
+                }
+                Icon assoc = Icon.ExtractAssociatedIcon(Application.ExecutablePath);
+                if (assoc != null) return assoc;
+            }
+            catch { }
+
+            // High-DPI fallback matching the macOS Studio Vinyl Turntable + 5-Bar Neon EQ icon
+            Bitmap bmp = new Bitmap(32, 32);
             using (Graphics g = Graphics.FromImage(bmp))
             {
+                g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
                 g.Clear(Color.Transparent);
-                using (Brush b1 = new SolidBrush(Color.FromArgb(0, 242, 254)))
-                using (Brush b2 = new SolidBrush(Color.FromArgb(168, 85, 247)))
-                using (Brush b3 = new SolidBrush(Color.FromArgb(255, 0, 127)))
-                using (Brush b4 = new SolidBrush(Color.FromArgb(34, 197, 94)))
+                using (Brush bg = new SolidBrush(Color.FromArgb(12, 16, 30)))
+                using (Pen ringCyan = new Pen(Color.FromArgb(0, 232, 255), 2.4f))
+                using (Pen ringMag = new Pen(Color.FromArgb(236, 56, 188), 2.4f))
                 {
-                    g.FillRectangle(b1, 1, 6, 2, 8);
-                    g.FillRectangle(b2, 5, 2, 2, 12);
-                    g.FillRectangle(b3, 9, 5, 2, 9);
-                    g.FillRectangle(b4, 13, 8, 2, 6);
+                    g.FillEllipse(bg, 2, 2, 28, 28);
+                    g.DrawArc(ringCyan, 3, 3, 26, 26, 90, 180);
+                    g.DrawArc(ringMag, 3, 3, 26, 26, 270, 180);
+                }
+                Color[] cols = new Color[] {
+                    Color.FromArgb(0, 236, 255),
+                    Color.FromArgb(110, 120, 255),
+                    Color.FromArgb(184, 72, 255),
+                    Color.FromArgb(255, 42, 144),
+                    Color.FromArgb(255, 174, 52)
+                };
+                int[] heights = new int[] { 7, 13, 18, 13, 7 };
+                for (int i = 0; i < 5; i++)
+                {
+                    int bx = 8 + i * 3 + (i > 0 ? i / 2 : 0);
+                    int bh = heights[i];
+                    int by = 16 - bh / 2;
+                    using (Brush b = new SolidBrush(cols[i]))
+                    {
+                        g.FillRectangle(b, bx, by, 2, bh);
+                    }
                 }
             }
             return Icon.FromHandle(bmp.GetHicon());
@@ -1311,6 +1345,16 @@ namespace DJVFXLauncher
 
         private void StopBridgeOnly()
         {
+            // Gracefully stop any Hardware Bridge listening on :8080 (even if launched externally)
+            try
+            {
+                var req = (System.Net.HttpWebRequest)System.Net.WebRequest.Create("http://127.0.0.1:8080/api/bridge/shutdown");
+                req.Method = "POST";
+                req.Timeout = 450;
+                req.ContentLength = 0;
+                using (var resp = req.GetResponse()) { }
+            }
+            catch { }
             try { if (bridgeProc != null && !bridgeProc.HasExited) bridgeProc.Kill(); } catch { }
             bridgeProc = null;
         }
@@ -1520,6 +1564,7 @@ namespace DJVFXLauncher
                 Hide();
                 return;
             }
+            StopAllServices();
             if (timeIsTickTimer != null) timeIsTickTimer.Stop();
             if (timeIsSyncTimer != null) timeIsSyncTimer.Stop();
             if (trayIcon != null) trayIcon.Visible = false;

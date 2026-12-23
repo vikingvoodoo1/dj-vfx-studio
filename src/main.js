@@ -8,9 +8,24 @@ import { initSceneCardThumbnails } from './ui/scene-thumbnails.js';
 import { initSceneConfigCogController, exportFullStudioBackup, importFullStudioBackup } from './ui/scene-config-cog.js';
 import { initVideoConfigCogController, ensureVideoConfig, isVideoConfigured } from './ui/video-config-cog.js';
 import { initPadDeckManager } from './ui/pad-deck-manager.js';
+import { initGuestLogoController } from './ui/guest-logo-controller.js';
+import { initNewYearShowController } from './ui/newyear-show-controller.js';
+import { createVideoBankRescanner } from './ui/video-bank-rescan.js';
 import { sessionTracker } from './services/session-tracker.js';
 import { sceneTriggersService } from './services/scene-triggers.js';
 import { getDjProfile, getDerivedDjName, saveDjProfile, resetDjProfile, onDjProfileChange } from './services/dj-profile.js';
+import {
+    AUDIO_PREF_KEYS,
+    isUmc404hdDevice,
+    isExternalAudioInterface,
+    getPreferUmc404hd,
+    setPreferUmc404hd,
+    getPreferredAudioMode,
+    setPreferredAudioMode,
+    setSavedPreferredAudioName,
+    findPreferredAudioDevice
+} from './services/audio-device-prefs.js';
+import { createDeckMetadataPriorityManager } from './services/deck-metadata-priority.js';
 
 // DJ VFX Studio Build Metadata
 const BUILD_VERSION = 'v2.8.5';
@@ -40,7 +55,21 @@ const FX_NAMES = [
     'Scene 17: Sweeping Godrays', 'Scene 18: White Godrays & Fog', 'Scene 19: Disco Floor & Godrays', 'Scene 20: VHS Dreamlover',
     'Scene 21: Pumpkin Disco', 'Scene 22: Haunted Manor', 'Scene 23: Cyber Cinema 3D',
     'Scene 24: Retro VHS Text',
-    'Scene 25: Another Chance'
+    'Scene 25: Another Chance',
+    'Scene 26: Retro Glitch Xmas',
+    'Scene 27: Spinning Xmas Bauble',
+    'Scene 28: Hanging Xmas Baubles',
+    'Scene 29: Christmas Ski Village',
+    'Scene 30: Cosy Fireplace',
+    'Scene 31: 8-Bit Winter Arcade',
+    'Scene 32: Cyber-Reindeer Herd',
+    'Scene 33: London NYE: Big Ben & Eye',
+    'Scene 34: Beat-Synced Pyrotechnics',
+    'Scene 35: Liquid Gold & Champagne',
+    'Scene 36: Laser Tunnel & Mirrorball',
+    'Scene 37: 2026 → 2027 Year Morph',
+    'Scene 38: Laser Mirrorball',
+    'Scene 39: Christmas Wave'
 ];
 window.FX_NAMES = FX_NAMES;
 
@@ -506,10 +535,12 @@ async function init() {
     const flyerPowerStatusText = document.getElementById('flyer-power-status-text');
     const nowplayingPowerStatusText = document.getElementById('nowplaying-power-status-text');
     const subtabBtnDj = document.getElementById('subtab-btn-dj');
+    const subtabBtnGuest = document.getElementById('subtab-btn-guest');
     const subtabBtnStation = document.getElementById('subtab-btn-station');
     const subtabBtnFlyer = document.getElementById('subtab-btn-flyer');
     const subtabBtnVideo = document.getElementById('subtab-btn-video');
     const subtabContentDj = document.getElementById('subtab-content-dj');
+    const subtabContentGuest = document.getElementById('subtab-content-guest');
     const subtabContentStation = document.getElementById('subtab-content-station');
     const subtabContentFlyer = document.getElementById('subtab-content-flyer');
     const subtabContentVideo = document.getElementById('subtab-content-video');
@@ -720,7 +751,7 @@ async function init() {
     let isLogoActive = true;
     let isAutoVJ = false;
     let autoVJBeatCounter = 0;
-    const TOTAL_FX = 25;
+    const TOTAL_FX = FX_NAMES.length;
 
     // -------------------------------------------------------------------------
     // Cross-Window State & Audio Synchronizer (Detachable Console / 2nd Screen / OBS)
@@ -917,10 +948,17 @@ async function init() {
             });
             updatePreview();
 
-            // If Retro VHS Text scene is active, immediately update Line 1
+            // If Retro VHS Text or Retro Glitch Xmas scenes are active, immediately update DJ identity
             if (vfx && vfx.retroVhsTextScene) {
                 const derived = getDerivedDjName();
                 vfx.retroVhsTextScene.updateConfig({ line1: derived });
+            }
+            if (vfx && vfx.retroXmasGlitchScene) {
+                const derived = getDerivedDjName();
+                vfx.retroXmasGlitchScene.updateConfig({
+                    logoText: derived,
+                    subtitleText: updated.tagline || 'LIVE IN THE MIX'
+                });
             }
 
             if (statusMsg) {
@@ -1395,9 +1433,13 @@ async function init() {
         if (!overlay) return;
         const curFx = (vfx && typeof vfx.getCurrentFX === 'function') ? vfx.getCurrentFX() : 0;
         const decksOnline = Boolean(isHardwareConnected || isHardwareDeckStreaming);
-        const shouldShow = (curFx === 3 && !decksOnline);
+        const isWaveScene = (curFx === 3 || curFx === 38);
+        const shouldShow = (isWaveScene && !decksOnline);
         overlay.classList.toggle('active', shouldShow);
+        overlay.classList.toggle('xmas-wave-theme', curFx === 38);
         overlay.style.display = shouldShow ? 'flex' : 'none';
+        const iconEl = overlay.querySelector('.hellfire-offline-icon');
+        if (iconEl) iconEl.textContent = (curFx === 38) ? '🎄' : '🔥';
     }
     window.updateHellfireDecksOverlay = updateHellfireDecksOverlay;
 
@@ -2610,6 +2652,64 @@ async function init() {
             if (vhsProf?.retroVhsText) {
                 broadcastSync({ type: 'set_retro_vhs_config', config: vhsProf.retroVhsText });
             }
+            const xmasProf = SceneProfileManager.getProfile(25);
+            if (xmasProf?.retroXmasGlitch) {
+                broadcastSync({ type: 'set_retro_xmas_config', config: xmasProf.retroXmasGlitch });
+            }
+            const baubleProf = SceneProfileManager.getProfile(26);
+            if (baubleProf?.christmasBauble) {
+                broadcastSync({ type: 'set_christmas_bauble_config', config: baubleProf.christmasBauble });
+            }
+            const hangingProf = SceneProfileManager.getProfile(27);
+            if (hangingProf?.hangingXmasBaubles) {
+                broadcastSync({ type: 'set_hanging_baubles_config', config: hangingProf.hangingXmasBaubles });
+            }
+            const skiVillageProf = SceneProfileManager.getProfile(28);
+            if (skiVillageProf?.christmasSkiVillage) {
+                broadcastSync({ type: 'set_ski_village_config', config: skiVillageProf.christmasSkiVillage });
+            }
+            const thermalProf = SceneProfileManager.getProfile(29);
+            if (thermalProf?.thermalFireplace) {
+                broadcastSync({ type: 'set_thermal_fireplace_config', config: thermalProf.thermalFireplace });
+            }
+            const arcadeProf = SceneProfileManager.getProfile(30);
+            if (arcadeProf?.arcadeWinter8bit) {
+                broadcastSync({ type: 'set_arcade_winter_config', config: arcadeProf.arcadeWinter8bit });
+            }
+            const reindeerProf = SceneProfileManager.getProfile(31);
+            if (reindeerProf?.cyberReindeerHerd) {
+                broadcastSync({ type: 'set_cyber_reindeer_config', config: reindeerProf.cyberReindeerHerd });
+            }
+            const nyeClockProf = SceneProfileManager.getProfile(32);
+            if (nyeClockProf?.nyeClockwork) {
+                broadcastSync({ type: 'set_nye_clockwork_config', config: nyeClockProf.nyeClockwork });
+            }
+            const nyePyroProf = SceneProfileManager.getProfile(33);
+            if (nyePyroProf?.nyePyroBursts) {
+                broadcastSync({ type: 'set_nye_pyro_config', config: nyePyroProf.nyePyroBursts });
+            }
+            const nyeChampProf = SceneProfileManager.getProfile(34);
+            if (nyeChampProf?.nyeLiquidChampagne) {
+                broadcastSync({ type: 'set_nye_champagne_config', config: nyeChampProf.nyeLiquidChampagne });
+            }
+            const nyeLaserProf = SceneProfileManager.getProfile(35);
+            if (nyeLaserProf?.nyeMirrorballLasers) {
+                broadcastSync({ type: 'set_nye_mirrorball_config', config: nyeLaserProf.nyeMirrorballLasers });
+            }
+            const nyeMorphProf = SceneProfileManager.getProfile(36);
+            if (nyeMorphProf?.nyeKineticYearMorph) {
+                broadcastSync({ type: 'set_nye_yearmorph_config', config: nyeMorphProf.nyeKineticYearMorph });
+            }
+            const discoLaserProf = SceneProfileManager.getProfile(37);
+            if (discoLaserProf?.discoLaserMirrorball) {
+                broadcastSync({ type: 'set_disco_laser_mirrorball_config', config: discoLaserProf.discoLaserMirrorball });
+            }
+            if (window.newYearShowCtrl && typeof window.newYearShowCtrl.getState === 'function') {
+                broadcastSync({ type: 'set_newyear_show_state', payload: window.newYearShowCtrl.getState() });
+            }
+            if (window.guestLogoCtrl && typeof window.guestLogoCtrl.broadcastState === 'function') {
+                window.guestLogoCtrl.broadcastState();
+            }
         }
         if (sliderGain) broadcastSync({ type: 'set_gain', val: parseFloat(sliderGain.value) || 1.0 });
         if (sliderSens) broadcastSync({ type: 'set_sens', val: parseFloat(sliderSens.value) || 1.0 });
@@ -2926,6 +3026,66 @@ async function init() {
             if (vfx && vfx.retroVhsTextScene && msg.config) {
                 vfx.retroVhsTextScene.updateConfig(msg.config);
             }
+        } else if (msg.type === 'set_retro_xmas_config') {
+            if (vfx && vfx.retroXmasGlitchScene && msg.config) {
+                vfx.retroXmasGlitchScene.updateConfig(msg.config);
+            }
+        } else if (msg.type === 'set_christmas_bauble_config') {
+            if (vfx && vfx.christmasBaubleScene && msg.config) {
+                vfx.christmasBaubleScene.updateConfig(msg.config);
+            }
+        } else if (msg.type === 'set_hanging_baubles_config') {
+            if (vfx && vfx.hangingXmasBaublesScene && msg.config) {
+                vfx.hangingXmasBaublesScene.updateConfig(msg.config);
+            }
+        } else if (msg.type === 'reset_hanging_snow') {
+            if (vfx && vfx.hangingXmasBaublesScene && typeof vfx.hangingXmasBaublesScene.resetSnowFloor === 'function') {
+                vfx.hangingXmasBaublesScene.resetSnowFloor();
+            }
+        } else if (msg.type === 'set_ski_village_config') {
+            if (vfx && vfx.christmasSkiVillageScene && msg.config) {
+                vfx.christmasSkiVillageScene.updateConfig(msg.config);
+            }
+        } else if (msg.type === 'reset_ski_village_snow') {
+            if (vfx && vfx.christmasSkiVillageScene && typeof vfx.christmasSkiVillageScene.resetSnowAccumulation === 'function') {
+                vfx.christmasSkiVillageScene.resetSnowAccumulation();
+            }
+        } else if (msg.type === 'set_thermal_fireplace_config') {
+            if (vfx && vfx.thermalFireplaceScene && msg.config) {
+                vfx.thermalFireplaceScene.updateConfig(msg.config);
+            }
+        } else if (msg.type === 'set_arcade_winter_config') {
+            if (vfx && vfx.arcadeWinter8BitScene && msg.config) {
+                vfx.arcadeWinter8BitScene.updateConfig(msg.config);
+            }
+        } else if (msg.type === 'set_cyber_reindeer_config') {
+            if (vfx && vfx.cyberReindeerHerdScene && msg.config) {
+                vfx.cyberReindeerHerdScene.updateConfig(msg.config);
+            }
+        } else if (msg.type === 'set_nye_clockwork_config') {
+            if (vfx && vfx.nyeClockworkScene && msg.config) vfx.nyeClockworkScene.updateConfig(msg.config);
+        } else if (msg.type === 'set_nye_pyro_config') {
+            if (vfx && vfx.nyePyroBurstsScene && msg.config) vfx.nyePyroBurstsScene.updateConfig(msg.config);
+        } else if (msg.type === 'set_nye_champagne_config') {
+            if (vfx && vfx.nyeLiquidChampagneScene && msg.config) vfx.nyeLiquidChampagneScene.updateConfig(msg.config);
+        } else if (msg.type === 'set_nye_mirrorball_config') {
+            if (vfx && vfx.nyeMirrorballLasersScene && msg.config) vfx.nyeMirrorballLasersScene.updateConfig(msg.config);
+        } else if (msg.type === 'set_nye_yearmorph_config') {
+            if (vfx && vfx.nyeKineticYearMorphScene && msg.config) vfx.nyeKineticYearMorphScene.updateConfig(msg.config);
+        } else if (msg.type === 'set_disco_laser_mirrorball_config') {
+            if (vfx && vfx.discoLaserMirrorballScene && msg.config) vfx.discoLaserMirrorballScene.updateConfig(msg.config);
+        } else if (msg.type === 'set_handover_threshold') {
+            if (vfx && typeof vfx.setHandoverThreshold === 'function' && msg.value !== undefined) vfx.setHandoverThreshold(msg.value);
+        } else if (msg.type === 'set_newyear_show_state') {
+            if (window.newYearShowCtrl && msg.payload) window.newYearShowCtrl.applyRemoteState(msg.payload);
+        } else if (msg.type === 'trigger_newyear_drop') {
+            if (window.newYearShowCtrl) window.newYearShowCtrl.applyRemoteDrop(msg.payload);
+        } else if (msg.type === 'trigger_newyear_midnight') {
+            if (window.newYearShowCtrl) window.newYearShowCtrl.applyRemoteMidnight(msg.payload);
+        } else if (msg.type === 'set_guest_logo_state' || msg.type === 'pop_guest_logo' || msg.type === 'guest_logo_sync' || msg.type === 'guest_logo_pop') {
+            if (window.guestLogoCtrl && typeof window.guestLogoCtrl.handleSyncMessage === 'function') {
+                window.guestLogoCtrl.handleSyncMessage(msg);
+            }
         } else if (msg.type === 'request_state') {
             // Broadcast full current state snapshot (from master controller only)
             if (!isOBSMode && !isCleanDisplay) {
@@ -2933,6 +3093,17 @@ async function init() {
             }
         } else if (msg.type === 'set_hue_enabled') {
             isHueActive = !!msg.enabled;
+            updateHueButtonsAndBadges();
+            updateConsoleHealthMiniStrip();
+        } else if (msg.type === 'set_master_lighting') {
+            isHueActive = !!msg.enabled;
+            if (!msg.enabled) {
+                isHueLightsOn = false;
+                dmxState.enabled = false;
+                syncDmxControlsUI();
+            } else {
+                isHueLightsOn = true;
+            }
             updateHueButtonsAndBadges();
             updateConsoleHealthMiniStrip();
         } else if (msg.type === 'set_hue_room') {
@@ -2959,70 +3130,62 @@ async function init() {
 
     let currentSelectedDeviceId = 'default';
     try {
-        currentSelectedDeviceId = localStorage.getItem('dj_vfx_audio_device_id') || 'default';
+        currentSelectedDeviceId = localStorage.getItem(AUDIO_PREF_KEYS.DEVICE_ID) || 'default';
     } catch (e) {}
 
-    let preferredAudioMode = 'auto'; // 'auto', 'default', or explicit deviceId
-    try {
-        preferredAudioMode = localStorage.getItem('dj_vfx_preferred_audio_device') || 'auto';
-    } catch (e) {}
+    let preferUmc404hd = getPreferUmc404hd();
+    let preferredAudioMode = getPreferredAudioMode(); // 'umc404hd', 'auto', 'default', or explicit deviceId
 
+    const setupPreferUmc404hd = document.getElementById('setup-prefer-umc404hd');
+    const consolePreferUmc404hd = document.getElementById('console-prefer-umc404hd');
+    const btnOpenAudioPrefsInline = document.getElementById('btn-open-audio-prefs-inline');
     const setupPreferredAudioDevice = document.getElementById('setup-preferred-audio-device');
     const btnSetupRescanAudio = document.getElementById('btn-setup-rescan-audio');
     const btnAudioRescanQuick = document.getElementById('btn-audio-rescan-quick');
     const audioDeviceFallbackBanner = document.getElementById('audio-device-fallback-banner');
+    const audioDeviceFallbackText = document.getElementById('audio-device-fallback-text');
     const setupAudioFallbackNotice = document.getElementById('setup-audio-fallback-notice');
     const setupAudioModeBadge = document.getElementById('setup-audio-mode-badge');
 
-    function isExternalAudioInterface(label) {
-        if (!label) return false;
-        const lower = label.toLowerCase();
-        // Disqualify internal laptop/monitor microphones, iOS/iPad, and virtual meeting devices
-        if (lower.includes('built-in') || lower.includes('macbook') || lower.includes('internal') || 
-            lower.includes('facetime') || lower.includes('iphone') || lower.includes('ipad') || 
-            lower.includes('display audio') || lower.includes('imac') || lower.includes('mac mini') ||
-            lower.includes('airpods') || lower.includes('virtual') || lower.includes('zoom') ||
-            lower.includes('teams') || lower.includes('webex')) {
-            return false;
-        }
-
-        let preferredName = '';
-        try { preferredName = localStorage.getItem('dj_vfx_preferred_audio_name') || ''; } catch (e) {}
-        if (preferredName && lower.includes(preferredName.toLowerCase())) {
-            return true;
-        }
-
-        // Comprehensive hardware interface patterns (Behringer UMC404HD, Focusrite Scarlett, UA Apollo, Pioneer DJM, etc.)
-        return lower.includes('umc') || lower.includes('404') || lower.includes('204') || lower.includes('202') ||
-            lower.includes('1820') || lower.includes('behringer') || lower.includes('scarlett') ||
-            lower.includes('focusrite') || lower.includes('pioneer') || lower.includes('djm') ||
-            lower.includes('denon') || lower.includes('prime') || lower.includes('usb') ||
-            lower.includes('interface') || lower.includes('line') || lower.includes('audiobox') ||
-            lower.includes('motu') || lower.includes('rme') || lower.includes('babyface') ||
-            lower.includes('komplete') || lower.includes('volt') || lower.includes('apollo') ||
-            lower.includes('universal audio') || lower.includes('rode') || lower.includes('traktor') ||
-            lower.includes('soundcard') || lower.includes('presonus') || lower.includes('steinberg') ||
-            lower.includes('ur22') || lower.includes('ur242') || lower.includes('audient') ||
-            lower.includes('evo') || lower.includes('id4') || lower.includes('id14') ||
-            lower.includes('solid state logic') || lower.includes('ssl') || lower.includes('mackie') ||
-            lower.includes('zoom') || lower.includes('tascam') || lower.includes('arturia') ||
-            lower.includes('minifuse') || lower.includes('yamaha') || lower.includes('ag03') ||
-            lower.includes('ag06') || lower.includes('mg') || lower.includes('allen & heath') ||
-            lower.includes('xone') || lower.includes('external');
+    function syncUmcCheckboxUI() {
+        if (setupPreferUmc404hd) setupPreferUmc404hd.checked = preferUmc404hd;
+        if (consolePreferUmc404hd) consolePreferUmc404hd.checked = preferUmc404hd;
     }
+    syncUmcCheckboxUI();
 
-    function updateAudioFallbackUI(isFallback, deviceName = '') {
+    function updateAudioFallbackUI(isFallback, deviceName = '', isSimulated = false) {
+        const expectedLabel = preferUmc404hd ? 'UMC404HD' : 'Audio Interface';
+        const cleanName = deviceName && deviceName.length > 26 ? deviceName.slice(0, 24) + '...' : (deviceName || 'System Input');
+
         if (audioDeviceFallbackBanner) {
             audioDeviceFallbackBanner.style.display = isFallback ? 'flex' : 'none';
         }
+        if (audioDeviceFallbackText && isFallback) {
+            audioDeviceFallbackText.textContent = isSimulated
+                ? `Simulated Audio (Check Mic Permission / Click to Enable ${expectedLabel})`
+                : `Fallback: ${cleanName} (${expectedLabel} Not Detected)`;
+        }
         if (setupAudioFallbackNotice) {
             setupAudioFallbackNotice.style.display = isFallback ? 'block' : 'none';
+            if (isFallback) {
+                setupAudioFallbackNotice.textContent = isSimulated
+                    ? `⚠️ Audio capture inactive (Simulated mode). Allow Microphone access or click Rescan to connect ${expectedLabel}.`
+                    : `⚠️ ${expectedLabel} not detected. Currently using fallback input: ${deviceName || 'Default System Input'}.`;
+            }
         }
         if (setupAudioModeBadge) {
-            if (isFallback) {
+            if (isSimulated) {
                 setupAudioModeBadge.style.borderColor = '#ffaa00';
                 setupAudioModeBadge.style.color = '#ffaa00';
-                setupAudioModeBadge.textContent = 'FALLBACK MIC';
+                setupAudioModeBadge.textContent = 'SIM MODE';
+            } else if (isFallback) {
+                setupAudioModeBadge.style.borderColor = '#ffaa00';
+                setupAudioModeBadge.style.color = '#ffaa00';
+                setupAudioModeBadge.textContent = 'FALLBACK INPUT';
+            } else if (isUmc404hdDevice(deviceName)) {
+                setupAudioModeBadge.style.borderColor = '#00ffcc';
+                setupAudioModeBadge.style.color = '#00ffcc';
+                setupAudioModeBadge.textContent = 'UMC404HD ACTIVE';
             } else {
                 setupAudioModeBadge.style.borderColor = '#00ffcc';
                 setupAudioModeBadge.style.color = '#00ffcc';
@@ -3072,12 +3235,20 @@ async function init() {
             }
         }
 
+        syncUmcCheckboxUI();
+
         if (setupPreferredAudioDevice) {
             setupPreferredAudioDevice.innerHTML = '';
-            
+
+            const umcOpt = document.createElement('option');
+            umcOpt.value = 'umc404hd';
+            umcOpt.textContent = '🔌 Behringer UMC404HD (Default Preferred)';
+            if (preferredAudioMode === 'umc404hd') umcOpt.selected = true;
+            setupPreferredAudioDevice.appendChild(umcOpt);
+
             const autoOpt = document.createElement('option');
             autoOpt.value = 'auto';
-            autoOpt.textContent = '⚡ Auto-Prioritize External Audio Interface (Recommended)';
+            autoOpt.textContent = '⚡ Auto-Prioritize Any External Audio Interface';
             if (preferredAudioMode === 'auto') autoOpt.selected = true;
             setupPreferredAudioDevice.appendChild(autoOpt);
 
@@ -3109,45 +3280,61 @@ async function init() {
         }
 
         try {
-            let devs = [];
-            if (audioProcessor && typeof audioProcessor.getDevices === 'function') {
-                devs = await audioProcessor.getDevices();
-            } else if (navigator.mediaDevices && navigator.mediaDevices.enumerateDevices) {
-                const allDevs = await navigator.mediaDevices.enumerateDevices();
-                devs = allDevs.filter(d => d.kind === 'audioinput');
+            const readAudioInputs = async () => {
+                if (audioProcessor && typeof audioProcessor.getDevices === 'function') {
+                    return await audioProcessor.getDevices();
+                }
+                if (navigator.mediaDevices && navigator.mediaDevices.enumerateDevices) {
+                    const allDevs = await navigator.mediaDevices.enumerateDevices();
+                    return allDevs.filter(d => d.kind === 'audioinput');
+                }
+                return [];
+            };
+
+            let devs = await readAudioInputs();
+
+            // If browser/WebKit hid device labels because startup getUserMedia wasn't permitted yet,
+            // request capture now (especially on user-initiated Rescan) so UMC404HD & hardware labels appear!
+            const labelsHidden = devs.length === 0 || devs.every(d => !d.label);
+            if (labelsHidden || !audioProcessor || !audioProcessor.isConnected()) {
+                if (!audioProcessor) {
+                    await enableAudioAndMedia(null);
+                } else if (typeof audioProcessor.switchDevice === 'function') {
+                    await audioProcessor.switchDevice('default');
+                }
+                devs = await readAudioInputs();
             }
 
-            // Check for saved preferred audio interface or any external studio interface
-            let preferredName = '';
-            try { preferredName = localStorage.getItem('dj_vfx_preferred_audio_name') || ''; } catch (e) {}
+            const targetDev = findPreferredAudioDevice(devs, {
+                preferUmc404hd,
+                preferredAudioMode
+            });
 
-            let targetDev = null;
-            if (preferredName) {
-                targetDev = devs.find(d => d.label && d.label.toLowerCase().includes(preferredName.toLowerCase()));
-            }
-            if (!targetDev) {
-                targetDev = devs.find(d => isExternalAudioInterface(d.label));
-            }
-            
-            if (preferredAudioMode === 'auto' || targetDev) {
-                if (targetDev) {
-                    if (currentSelectedDeviceId !== targetDev.deviceId) {
-                        console.log('[Audio Preference] 🔌 External interface detected! Auto-switching to:', targetDev.label);
-                        await enableAudioAndMedia(targetDev.deviceId);
-                    }
-                    try { localStorage.setItem('dj_vfx_preferred_audio_name', targetDev.label); } catch (e) {}
-                    updateAudioFallbackUI(false, targetDev.label);
-                } else if (preferredAudioMode === 'auto') {
-                    updateAudioFallbackUI(true);
+            if (targetDev) {
+                const activeDev = audioProcessor ? audioProcessor.getCurrentDevice() : null;
+                const alreadyOnTarget = activeDev && (
+                    activeDev.id === targetDev.deviceId ||
+                    (activeDev.label && targetDev.label && activeDev.label === targetDev.label)
+                );
+                if (!alreadyOnTarget || !audioProcessor || !audioProcessor.isConnected()) {
+                    console.log('[Audio Preference] 🔌 Preferred interface detected! Auto-switching to:', targetDev.label);
+                    await enableAudioAndMedia(targetDev.deviceId);
                 }
-            } else if (preferredAudioMode !== 'default' && preferredAudioMode !== 'auto') {
-                const hasExplicit = devs.some(d => d.deviceId === preferredAudioMode);
-                if (hasExplicit && currentSelectedDeviceId !== preferredAudioMode) {
-                    await enableAudioAndMedia(preferredAudioMode);
-                    updateAudioFallbackUI(false);
-                } else if (!hasExplicit) {
-                    updateAudioFallbackUI(true);
+                setSavedPreferredAudioName(targetDev.label);
+                const postDev = audioProcessor ? audioProcessor.getCurrentDevice() : { label: targetDev.label };
+                const connected = audioProcessor ? audioProcessor.isConnected() : false;
+                updateAudioFallbackUI(!connected || !isExternalAudioInterface(postDev.label), postDev.label, !connected);
+            } else if (preferredAudioMode === 'default' && !preferUmc404hd) {
+                if (currentSelectedDeviceId !== 'default') {
+                    await enableAudioAndMedia('default');
                 }
+                const postDev = audioProcessor ? audioProcessor.getCurrentDevice() : { label: 'Default Audio Input' };
+                const connected = audioProcessor ? audioProcessor.isConnected() : false;
+                updateAudioFallbackUI(!connected || !isExternalAudioInterface(postDev.label), postDev.label, !connected);
+            } else {
+                const postDev = audioProcessor ? audioProcessor.getCurrentDevice() : { label: 'Default Audio Input' };
+                const connected = audioProcessor ? audioProcessor.isConnected() : false;
+                updateAudioFallbackUI(true, postDev.label, !connected);
             }
 
             if (typeof updateConsoleHealthMiniStrip === 'function') {
@@ -3190,16 +3377,20 @@ async function init() {
             });
 
             const initialDevs = await audioProcessor.getDevices();
-            const externalDev = initialDevs.find(d => isExternalAudioInterface(d.label));
+            const preferredDev = findPreferredAudioDevice(initialDevs, {
+                preferUmc404hd,
+                preferredAudioMode
+            });
 
-            // Auto-prioritize external interface if preferred
-            if (preferredAudioMode === 'auto' && externalDev && (targetDeviceId === null || targetDeviceId === 'default')) {
-                deviceToUse = externalDev.deviceId;
-                currentSelectedDeviceId = externalDev.deviceId;
-                try { localStorage.setItem('dj_vfx_audio_device_id', externalDev.deviceId); } catch (e) {}
+            // Auto-prioritize UMC404HD / preferred studio interface on startup (even if an older stale deviceId was saved)
+            if (preferredDev && (targetDeviceId === null || targetDeviceId === 'default')) {
+                deviceToUse = preferredDev.deviceId;
+                currentSelectedDeviceId = preferredDev.deviceId;
+                setSavedPreferredAudioName(preferredDev.label);
+                try { localStorage.setItem(AUDIO_PREF_KEYS.DEVICE_ID, preferredDev.deviceId); } catch (e) {}
             } else if (targetDeviceId !== null) {
                 currentSelectedDeviceId = targetDeviceId;
-                try { localStorage.setItem('dj_vfx_audio_device_id', targetDeviceId); } catch (e) {}
+                try { localStorage.setItem(AUDIO_PREF_KEYS.DEVICE_ID, targetDeviceId); } catch (e) {}
             }
 
             if (currentSelectedDeviceId && currentSelectedDeviceId !== 'default' && currentSelectedDeviceId !== 'system-tab-audio' && currentSelectedDeviceId !== 'deck-live') {
@@ -3218,7 +3409,7 @@ async function init() {
             }
         } else if (targetDeviceId !== null && targetDeviceId !== 'system-tab-audio') {
             currentSelectedDeviceId = targetDeviceId;
-            try { localStorage.setItem('dj_vfx_audio_device_id', targetDeviceId); } catch (e) {}
+            try { localStorage.setItem(AUDIO_PREF_KEYS.DEVICE_ID, targetDeviceId); } catch (e) {}
             const devToConnect = (targetDeviceId === 'deck-live') ? 'default' : deviceToUse;
             await audioProcessor.switchDevice(devToConnect);
         }
@@ -3232,10 +3423,10 @@ async function init() {
             const isExt = isExternalAudioInterface(devInfo.label) || currentSelectedDeviceId === 'deck-live';
             const isFallback = !isExt && !isSysAudio;
 
-            updateAudioFallbackUI(isFallback, devInfo.label);
+            updateAudioFallbackUI(isFallback, devInfo.label, false);
 
             audioStatus.innerHTML = `<span style="color:${isSysAudio ? '#00d2ff' : isExt ? '#00ffcc' : '#ffaa00'}" title="${devInfo.label}">● ${cleanLabel}</span>`;
-            if (audioDeviceBadge) audioDeviceBadge.textContent = isSysAudio ? 'SYS AUDIO' : isExt ? 'LINE-IN' : 'FALLBACK';
+            if (audioDeviceBadge) audioDeviceBadge.textContent = isSysAudio ? 'SYS AUDIO' : isUmc404hdDevice(devInfo.label) ? 'UMC404HD' : isExt ? 'LINE-IN' : 'FALLBACK';
             const tabAudio = document.querySelector('.activity-tab[data-tab="perform"], .activity-tab[data-tab="audio"]');
             if (tabAudio) tabAudio.classList.add('has-dot');
             hudStatus.textContent = 'LIVE REACTIVE';
@@ -3245,7 +3436,7 @@ async function init() {
             audioStatus.innerHTML = `<span style="color:#ffaa00">● Simulated Audio</span>`;
             if (audioDeviceBadge) audioDeviceBadge.textContent = 'SIM';
             hudStatus.textContent = 'SIM ACTIVE';
-            updateAudioFallbackUI(true);
+            updateAudioFallbackUI(true, '', true);
         }
 
         if (typeof updateSceneRequirementsUI === 'function') {
@@ -3272,32 +3463,82 @@ async function init() {
         btnSetupRescanAudio.addEventListener('click', () => rescanAudioDevices(true));
     }
 
+    function openSetupAudioPrefsTab() {
+        const setupTab = document.querySelector('.activity-tab[data-tab="setup"]');
+        if (setupTab) setupTab.click();
+        const audioSubtab = document.getElementById('subtab-btn-audio');
+        if (audioSubtab) audioSubtab.click();
+        const focusTarget = setupPreferUmc404hd || setupPreferredAudioDevice;
+        if (focusTarget) {
+            focusTarget.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        }
+    }
+
     if (audioDeviceFallbackBanner) {
         audioDeviceFallbackBanner.addEventListener('click', () => {
-            const setupTab = document.querySelector('.activity-tab[data-tab="setup"]');
-            if (setupTab) setupTab.click();
-            const masterSubtab = document.getElementById('subtab-btn-master');
-            if (masterSubtab) masterSubtab.click();
-            if (setupPreferredAudioDevice) {
-                setupPreferredAudioDevice.scrollIntoView({ behavior: 'smooth', block: 'center' });
-            }
+            openSetupAudioPrefsTab();
             rescanAudioDevices(true);
         });
     }
 
+    if (btnOpenAudioPrefsInline) {
+        btnOpenAudioPrefsInline.addEventListener('click', () => {
+            openSetupAudioPrefsTab();
+            rescanAudioDevices(false);
+        });
+    }
+
+    async function handlePreferUmcToggle(checked) {
+        preferUmc404hd = setPreferUmc404hd(checked);
+        syncUmcCheckboxUI();
+        if (preferUmc404hd) {
+            preferredAudioMode = setPreferredAudioMode('umc404hd');
+            if (setupPreferredAudioDevice) setupPreferredAudioDevice.value = 'umc404hd';
+            showToast('🔌 Behringer UMC404HD set as default preferred interface');
+            await rescanAudioDevices(false);
+        } else {
+            if (preferredAudioMode === 'umc404hd') {
+                preferredAudioMode = setPreferredAudioMode('auto');
+                if (setupPreferredAudioDevice) setupPreferredAudioDevice.value = 'auto';
+            }
+            showToast('🎙️ UMC404HD default lock disabled — using selected preference');
+            await rescanAudioDevices(false);
+        }
+    }
+
+    if (setupPreferUmc404hd) {
+        setupPreferUmc404hd.addEventListener('change', (e) => handlePreferUmcToggle(e.target.checked));
+    }
+
+    if (consolePreferUmc404hd) {
+        consolePreferUmc404hd.addEventListener('change', (e) => handlePreferUmcToggle(e.target.checked));
+    }
+
     if (setupPreferredAudioDevice) {
         setupPreferredAudioDevice.addEventListener('change', async (e) => {
-            preferredAudioMode = e.target.value;
-            try { 
-                localStorage.setItem('dj_vfx_preferred_audio_device', preferredAudioMode);
-                if (e.target.selectedOptions && e.target.selectedOptions[0]) {
-                    const optText = e.target.selectedOptions[0].textContent.replace(/^[🔌🎙️⚡]\s*/, '');
-                    if (preferredAudioMode !== 'auto' && preferredAudioMode !== 'default') {
-                        localStorage.setItem('dj_vfx_preferred_audio_name', optText);
-                    }
+            preferredAudioMode = setPreferredAudioMode(e.target.value);
+            let optText = '';
+            if (e.target.selectedOptions && e.target.selectedOptions[0]) {
+                optText = e.target.selectedOptions[0].textContent.replace(/^[🔌🎙️⚡]\s*/, '');
+                if (preferredAudioMode !== 'auto' && preferredAudioMode !== 'default' && preferredAudioMode !== 'umc404hd') {
+                    setSavedPreferredAudioName(optText, { allowNonExternal: true });
                 }
-            } catch (err) {}
-            showToast(`🎙️ Audio Preference Updated: ${preferredAudioMode === 'auto' ? 'Auto-Prioritize External Interface' : 'Explicit Device'}`);
+            }
+            if (preferredAudioMode === 'umc404hd' || isUmc404hdDevice(optText)) {
+                preferUmc404hd = setPreferUmc404hd(true);
+            } else if (preferredAudioMode !== 'auto') {
+                preferUmc404hd = setPreferUmc404hd(false);
+            }
+            syncUmcCheckboxUI();
+
+            const prefDesc = preferredAudioMode === 'umc404hd'
+                ? 'Behringer UMC404HD (Default)'
+                : preferredAudioMode === 'auto'
+                    ? 'Auto-Prioritize External Interface'
+                    : preferredAudioMode === 'default'
+                        ? 'System Default Input'
+                        : optText || 'Explicit Device';
+            showToast(`🎙️ Audio Preference Updated: ${prefDesc}`);
             await rescanAudioDevices(false);
         });
     }
@@ -3308,7 +3549,7 @@ async function init() {
             if (e.target.selectedOptions && e.target.selectedOptions[0]) {
                 const optText = e.target.selectedOptions[0].textContent.replace(/^[🔌🎙️⚡🟢🖥️]\s*/, '');
                 if (e.target.value !== 'default' && e.target.value !== 'deck-live') {
-                    try { localStorage.setItem('dj_vfx_preferred_audio_name', optText); } catch (err) {}
+                    setSavedPreferredAudioName(optText);
                 }
             }
             await enableAudioAndMedia(e.target.value);
@@ -3354,10 +3595,14 @@ async function init() {
         });
     }
 
+    let lastAutoUnlockAttemptMs = 0;
     window.addEventListener('click', (e) => {
         vfx.playLogoVideo();
         if (!audioProcessor) {
             enableAudioAndMedia(currentSelectedDeviceId);
+        } else if (!audioProcessor.isConnected() && (Date.now() - lastAutoUnlockAttemptMs > 3000)) {
+            lastAutoUnlockAttemptMs = Date.now();
+            rescanAudioDevices(false);
         } else {
             audioProcessor.resume();
         }
@@ -3399,11 +3644,16 @@ async function init() {
     // Logos Sub-Tabs Switcher (DJ Logo vs Station Logo vs Event Flyer)
     function switchLogosSubtab(subtabId) {
         if (subtabBtnDj) subtabBtnDj.classList.toggle('active', subtabId === 'dj');
+        if (subtabBtnGuest) subtabBtnGuest.classList.toggle('active', subtabId === 'guest');
         if (subtabBtnStation) subtabBtnStation.classList.toggle('active', subtabId === 'station');
         if (subtabBtnFlyer) subtabBtnFlyer.classList.toggle('active', subtabId === 'flyer');
         if (subtabContentDj) {
             subtabContentDj.classList.toggle('active', subtabId === 'dj');
             subtabContentDj.style.display = subtabId === 'dj' ? 'block' : 'none';
+        }
+        if (subtabContentGuest) {
+            subtabContentGuest.classList.toggle('active', subtabId === 'guest');
+            subtabContentGuest.style.display = subtabId === 'guest' ? 'block' : 'none';
         }
         if (subtabContentStation) {
             subtabContentStation.classList.toggle('active', subtabId === 'station');
@@ -3417,6 +3667,7 @@ async function init() {
     }
 
     if (subtabBtnDj) subtabBtnDj.addEventListener('click', () => switchLogosSubtab('dj'));
+    if (subtabBtnGuest) subtabBtnGuest.addEventListener('click', () => switchLogosSubtab('guest'));
     if (subtabBtnStation) subtabBtnStation.addEventListener('click', () => switchLogosSubtab('station'));
     if (subtabBtnFlyer) subtabBtnFlyer.addEventListener('click', () => switchLogosSubtab('flyer'));
 
@@ -4701,8 +4952,14 @@ async function init() {
                 } catch (e) {}
             }
 
-            // Restore saved positions
-            const savedLogoPos = localStorage.getItem('dj_vfx_logo_pos');
+            // Restore saved positions (deferring to active scene profile position when defined, e.g. Scene 29 top-center)
+            const curFxNow = (vfx && typeof vfx.getCurrentFX === 'function') ? vfx.getCurrentFX() : 0;
+            const curSceneProf = (typeof SceneProfileManager !== 'undefined' && typeof SceneProfileManager.getProfile === 'function')
+                ? SceneProfileManager.getProfile(curFxNow)
+                : null;
+            const savedLogoPos = (curSceneProf && curSceneProf.djLogo && curSceneProf.djLogo.position && curSceneProf.djLogo.position !== 'center')
+                ? curSceneProf.djLogo.position
+                : localStorage.getItem('dj_vfx_logo_pos');
             if (savedLogoPos) {
                 posPills.forEach(p => p.classList.toggle('active', p.getAttribute('data-pos') === savedLogoPos));
                 vfx.setLogoPosition(savedLogoPos);
@@ -4895,55 +5152,7 @@ async function init() {
         let clipStartTime = performance.now() / 1000;
         let isTransitioning = false;
 
-        async function scanAndLoadFolder(folderPath, bankIndex = activeBankIndex, autoPlay = false) {
-            try {
-                const res = await fetch(`/api/videos/scan?folder=${encodeURIComponent(folderPath)}`);
-                const data = await res.json();
-                if (data && data.success && data.videos && data.videos.length > 0) {
-                    const folderName = folderPath.split('/').filter(Boolean).pop() || `Bank ${bankIndex + 1}`;
-                    banks[bankIndex].name = `Bank ${bankIndex + 1}: 📁 ${folderName}`;
-                    banks[bankIndex].folderPath = folderPath;
-                    banks[bankIndex].videos = data.videos.map(v => ({
-                        ...v,
-                        thumbnailUrl: '',
-                        previewTime: 1.0
-                    }));
-                    saveBanks();
-                    renderBankSelector();
-                    if (bankIndex === activeBankIndex) {
-                        renderVideoGrid();
-                        if (autoPlay) playVideoItem(0, false);
-                    }
-                    return true;
-                }
-            } catch (err) {
-                console.warn(`[Bank ${bankIndex + 1}] Folder scan error:`, err);
-            }
-            return false;
-        }
-
-        // Auto-seed Bank 1 with Big Screen if empty or if currently pointing to Neon
-        const b0NeedsBigScreen = banks[0].videos.length === 0 || (banks[0].folderPath && banks[0].folderPath.includes('Neon'));
-        if (b0NeedsBigScreen) {
-            scanAndLoadFolder(PREMAPPED_BANKS[0].folderPath, 0, false).then(() => {
-                if (activeBankIndex === 0 && banks[0].videos.length > 0) {
-                    playVideoItem(0, false);
-                }
-            });
-        }
-
-        // Staggered background pre-scan for the remaining banks so their videos & counts are ready
-        setTimeout(() => {
-            PREMAPPED_BANKS.forEach((pm, bIdx) => {
-                if (bIdx > 0 && banks[bIdx].videos.length === 0 && banks[bIdx].folderPath) {
-                    setTimeout(() => {
-                        scanAndLoadFolder(banks[bIdx].folderPath, bIdx, false);
-                    }, bIdx * 180);
-                }
-            });
-        }, 1000);
-
-        // Load saved settings
+        // Load saved settings BEFORE initial auto-scan so activeBankIndex is respected
         try {
             const savedSettings = localStorage.getItem(SETTINGS_KEY);
             if (savedSettings) {
@@ -4961,6 +5170,59 @@ async function init() {
             }
         } catch (e) {}
 
+        const videoRescanner = createVideoBankRescanner({
+            getBanks: () => banks,
+            getPremappedBanks: () => PREMAPPED_BANKS,
+            getActiveBankIndex: () => activeBankIndex,
+            saveBanks: () => saveBanks(),
+            renderBankSelector: () => renderBankSelector(),
+            renderVideoGrid: () => renderVideoGrid(),
+            playVideoItem: (idx, useTrans) => playVideoItem(idx, useTrans),
+            showToast: (msg) => showToast(msg),
+            onRescanComplete: () => {
+                videoRescanner.updateFxBannerVideoStats();
+                if (window.padDeckManager && typeof window.padDeckManager.renderConfigurator === 'function') {
+                    window.padDeckManager.renderConfigurator();
+                }
+            }
+        });
+
+        async function scanAndLoadFolder(folderPath, bankIndex = activeBankIndex, autoPlay = false) {
+            const res = await videoRescanner.scanFolder(folderPath, bankIndex, { autoPlay });
+            return Boolean(res && res.ok);
+        }
+
+        // Auto-seed active bank and Bank 1 (Big Screen) if empty
+        const b0NeedsBigScreen = banks[0].videos.length === 0 || (banks[0].folderPath && banks[0].folderPath.includes('Neon'));
+        if (b0NeedsBigScreen) {
+            scanAndLoadFolder(PREMAPPED_BANKS[0].folderPath, 0, false).then(() => {
+                if (activeBankIndex === 0 && banks[0].videos.length > 0) {
+                    playVideoItem(0, false);
+                }
+            });
+        }
+        if (activeBankIndex > 0 && banks[activeBankIndex] && banks[activeBankIndex].videos.length === 0) {
+            const activeFp = banks[activeBankIndex].folderPath || PREMAPPED_BANKS[activeBankIndex]?.folderPath;
+            if (activeFp) {
+                scanAndLoadFolder(activeFp, activeBankIndex, false).then(() => {
+                    if (banks[activeBankIndex].videos.length > 0) {
+                        playVideoItem(0, false);
+                    }
+                });
+            }
+        }
+
+        // Staggered background pre-scan for the remaining banks so their videos & counts are ready
+        setTimeout(() => {
+            PREMAPPED_BANKS.forEach((pm, bIdx) => {
+                if (bIdx > 0 && banks[bIdx].videos.length === 0 && banks[bIdx].folderPath) {
+                    setTimeout(() => {
+                        scanAndLoadFolder(banks[bIdx].folderPath, bIdx, false);
+                    }, bIdx * 180);
+                }
+            });
+        }, 1000);
+
         if (vfx && typeof vfx.setVideoRenderQuality === 'function') {
             vfx.setVideoRenderQuality(videoQuality);
         }
@@ -4977,6 +5239,7 @@ async function init() {
                         duration: v.duration || 10,
                         previewTime: v.previewTime || 1.0,
                         included: v.included !== false,
+                        ...(v.config ? { config: v.config } : {}),
                         thumbnailUrl: (v.thumbnailUrl && v.thumbnailUrl.startsWith('data:image/jpeg') && v.thumbnailUrl.length > 1800) ? v.thumbnailUrl : ''
                     }))
                 }));
@@ -5037,6 +5300,7 @@ async function init() {
                     videoBankChipsBar.appendChild(chip);
                 });
             }
+            if (typeof videoRescanner !== 'undefined') videoRescanner.updateFxBannerVideoStats();
         }
 
         async function switchBank(bankIdx) {
@@ -5581,6 +5845,13 @@ async function init() {
                 sceneTriggersService.onManualVideoSelect(activeBankIndex, idx);
             }
 
+            // Apply per-video remembered speed BEFORE starting video playback so it starts at exact speed
+            const vCfg = ensureVideoConfig(targetVid);
+            playbackSpeed = Math.max(0.1, Math.min(3.0, Number(vCfg.speed) || 1.0));
+            loopMode = vCfg.loop ? 'single' : 'playlist';
+            if (vfx.setVideoSpeed) vfx.setVideoSpeed(playbackSpeed);
+            if (videoSpeedVal) videoSpeedVal.textContent = `${playbackSpeed.toFixed(2)}x`;
+
             if (useTransition && vfx.transitionToVideo) {
                 isTransitioning = true;
                 vfx.transitionToVideo(targetVid.url, targetVid.title, transitionType, transitionDuration);
@@ -5631,11 +5902,11 @@ async function init() {
 
             clipStartTime = performance.now() / 1000;
             // Apply per-video remembered Play Time, Loop, Speed & Branding/Lighting snapshot
-            const vCfg = ensureVideoConfig(targetVid);
-            playbackSpeed = vCfg.speed || 1.0;
-            loopMode = vCfg.loop ? 'single' : 'playlist';
             if (window.videoConfigCogCtrl && typeof window.videoConfigCogCtrl.applyVideoConfigOnPlay === 'function') {
                 window.videoConfigCogCtrl.applyVideoConfigOnPlay(targetVid);
+            }
+            if (window.sceneConfigCogCtrl && typeof window.sceneConfigCogCtrl.updateActiveSceneBanner === 'function') {
+                window.sceneConfigCogCtrl.updateActiveSceneBanner();
             }
             if (typeof broadcastSync === 'function') {
                 broadcastSync({
@@ -5954,6 +6225,30 @@ async function init() {
         if (btnRevealFinder) {
             btnRevealFinder.addEventListener('click', handleRevealFinder);
         }
+        const btnRescanVideoBank = document.getElementById('btn-rescan-video-bank');
+        const btnRescanAllVideoBanks = document.getElementById('btn-rescan-all-video-banks');
+        const btnSetupRescanVideos = document.getElementById('btn-setup-rescan-videos');
+        const btnFxBannerRescanVideos = document.getElementById('btn-fx-banner-rescan-videos');
+        if (btnRescanVideoBank) {
+            btnRescanVideoBank.addEventListener('click', () => {
+                videoRescanner.rescanActiveBank({ alsoFillEmpty: true, triggerBtn: btnRescanVideoBank });
+            });
+        }
+        if (btnRescanAllVideoBanks) {
+            btnRescanAllVideoBanks.addEventListener('click', () => {
+                videoRescanner.rescanAllBanks({ triggerBtn: btnRescanAllVideoBanks, notify: true });
+            });
+        }
+        if (btnSetupRescanVideos) {
+            btnSetupRescanVideos.addEventListener('click', () => {
+                videoRescanner.rescanAllBanks({ triggerBtn: btnSetupRescanVideos, notify: true });
+            });
+        }
+        if (btnFxBannerRescanVideos) {
+            btnFxBannerRescanVideos.addEventListener('click', () => {
+                videoRescanner.rescanAllBanks({ triggerBtn: btnFxBannerRescanVideos, notify: true });
+            });
+        }
         if (btnChooseVideoFiles && fileVideoFiles) {
             btnChooseVideoFiles.addEventListener('click', () => fileVideoFiles.click());
         }
@@ -6262,6 +6557,11 @@ async function init() {
                 mutations.forEach(m => {
                     if (m.type === 'attributes' && m.attributeName === 'class') {
                         if (paneVideo.classList.contains('active')) {
+                            const curr = banks[activeBankIndex];
+                            if (!curr || !curr.videos || curr.videos.length === 0) {
+                                const fp = curr?.folderPath || PREMAPPED_BANKS[activeBankIndex]?.folderPath;
+                                if (fp) scanAndLoadFolder(fp, activeBankIndex, false);
+                            }
                             ensureFirstFrames();
                         }
                     }
@@ -6275,16 +6575,73 @@ async function init() {
                 syncBadges();
                 const currBank = banks[activeBankIndex];
                 if (currBank && currBank.videos && currBank.videos[currentVideoIndex]) {
+                    const activeVid = currBank.videos[currentVideoIndex];
+                    const vCfg = ensureVideoConfig(activeVid);
+                    playbackSpeed = Math.max(0.1, Math.min(3.0, Number(vCfg.speed) || 1.0));
+                    if (vfx.setVideoSpeed) vfx.setVideoSpeed(playbackSpeed);
                     if (vfx.playVideoInScene) {
-                        vfx.playVideoInScene(currBank.videos[currentVideoIndex].url, currBank.videos[currentVideoIndex].title);
+                        vfx.playVideoInScene(activeVid.url, activeVid.title);
+                    }
+                    if (typeof broadcastSync === 'function') {
+                        broadcastSync({ type: 'set_cyber_video_speed', speed: playbackSpeed });
+                    }
+                    if (window.sceneConfigCogCtrl && typeof window.sceneConfigCogCtrl.updateActiveSceneBanner === 'function') {
+                        window.sceneConfigCogCtrl.updateActiveSceneBanner();
                     }
                 }
+            },
+            getActiveVideoSpeed: () => {
+                const currBank = banks[activeBankIndex];
+                const activeVid = currBank && currBank.videos ? currBank.videos[currentVideoIndex] : null;
+                if (activeVid) {
+                    const vCfg = ensureVideoConfig(activeVid);
+                    return Math.max(0.1, Math.min(3.0, Number(vCfg.speed) || 1.0));
+                }
+                return Math.max(0.1, Math.min(3.0, Number(playbackSpeed) || 1.0));
+            },
+            setActiveVideoSpeed: (spd) => {
+                const clamped = Math.max(0.1, Math.min(3.0, Number(spd) || 1.0));
+                isBpmSync = false;
+                playbackSpeed = clamped;
+                if (vfx.setVideoSpeed) vfx.setVideoSpeed(clamped);
+                if (videoSpeedVal) videoSpeedVal.textContent = `${clamped.toFixed(2)}x`;
+                const currBank = banks[activeBankIndex];
+                const activeVid = currBank && currBank.videos ? currBank.videos[currentVideoIndex] : null;
+                if (activeVid) {
+                    const vCfg = ensureVideoConfig(activeVid);
+                    vCfg.speed = clamped;
+                    saveBanks();
+                    renderVideoGrid();
+                }
+                SceneProfileManager.updateParam(22, 'fx', 'speed', clamped);
+                if (typeof broadcastSync === 'function') {
+                    broadcastSync({ type: 'set_cyber_video_speed', speed: clamped });
+                }
+                saveSettings();
+                syncBadges();
+                return clamped;
             },
             nextClip: transitionToNextVideo,
             playVideoItem,
             ensureFirstFrames,
             renderGrid: renderVideoGrid,
-            getBanks: () => banks
+            getBanks: () => banks,
+            switchBank,
+            rescanActiveBank: (opts) => videoRescanner.rescanActiveBank(opts),
+            rescanAllBanks: (opts) => videoRescanner.rescanAllBanks(opts),
+            playByBankAndIndex: async (bIdx, vIdx = 0) => {
+                if (bIdx !== undefined && bIdx !== null && bIdx !== activeBankIndex && banks[bIdx]) {
+                    await switchBank(bIdx);
+                }
+                const targetBank = banks[activeBankIndex];
+                if ((!targetBank || !targetBank.videos || targetBank.videos.length === 0) && targetBank?.folderPath) {
+                    await scanAndLoadFolder(targetBank.folderPath, activeBankIndex, false);
+                }
+                playVideoItem(vIdx, true);
+                if (vfx && typeof vfx.getCurrentFX === 'function' && vfx.getCurrentFX() !== 22) {
+                    selectFX(22);
+                }
+            }
         };
     }
 
@@ -6673,7 +7030,7 @@ async function init() {
             broadcastFullVisualState(targetIndex);
         }
 
-        if (targetIndex === 3) {
+        if (targetIndex === 3 || targetIndex === 38) {
             if (trackBanner) trackBanner.classList.add('banner-hidden');
             cachedDeckWaveforms.forEach((pkt) => {
                 if (vfx.setDeckWaveform) vfx.setDeckWaveform(pkt);
@@ -6981,6 +7338,7 @@ async function init() {
                 const val = parseInt(e.target.value, 10);
                 labelToleranceVal.textContent = `${val}% (Fader Threshold)`;
                 if (vfx.setHandoverThreshold) vfx.setHandoverThreshold(val / 100.0);
+                broadcastSync({ type: 'set_handover_threshold', value: val / 100.0 });
                 try { localStorage.setItem('dj_vfx_handover_threshold', String(val / 100.0)); } catch (err) {}
             });
         }
@@ -7759,10 +8117,10 @@ async function init() {
 
             // 1. DJ Logo
             if (profile.djLogo) {
-                const targetLogoActive = (isSceneCustomized && profile.djLogo.enabled !== undefined)
-                    ? profile.djLogo.enabled
-                    : (profile.djLogo.enabled !== undefined ? profile.djLogo.enabled : true);
-                updateLogoVisibility(targetLogoActive, false);
+                const targetLogoActive = (profile.djLogo.enabled !== undefined)
+                    ? Boolean(profile.djLogo.enabled)
+                    : true;
+                updateLogoVisibility(targetLogoActive, !isOBSMode && !isCleanDisplay);
                 if (isSceneCustomized && profile.djLogo.url && profile.djLogo.url !== currentDjLogoUrl) {
                     selectDjLogo(profile.djLogo.url, profile.djLogo.title, profile.djLogo.isVideo, false);
                 } else if (!currentDjLogoUrl && profile.djLogo.url) {
@@ -7924,26 +8282,29 @@ async function init() {
                 }
             }
 
-            // 4b. Per-Scene Effect Speed & Hellfire Handover Threshold
-            const isSpeedLocked = (sceneIndex === 3 || sceneIndex === 15);
-            const targetSpeed = (!isSpeedLocked && profile.fx && profile.fx.speed !== undefined)
-                ? Number(profile.fx.speed)
+            // 4b. Per-Scene Effect Speed (All Graphic & Video Scenes) & Hellfire Handover Threshold
+            const targetSpeed = (profile.fx && profile.fx.speed !== undefined)
+                ? Math.max(0.1, Math.min(3.0, Number(profile.fx.speed) || 1.0))
                 : 1.0;
-            if (vfx && typeof vfx.setSceneSpeed === 'function') {
-                vfx.setSceneSpeed(sceneIndex, targetSpeed);
+            if (sceneIndex === 22 && window.videoPlaybackManager && typeof window.videoPlaybackManager.getActiveVideoSpeed === 'function') {
+                const vidSpeed = window.videoPlaybackManager.getActiveVideoSpeed();
+                if (vfx && typeof vfx.setVideoSpeed === 'function') vfx.setVideoSpeed(vidSpeed);
+                broadcastSync({ type: 'set_cyber_video_speed', speed: vidSpeed });
+            } else {
+                if (vfx && typeof vfx.setSceneSpeed === 'function') {
+                    vfx.setSceneSpeed(sceneIndex, targetSpeed);
+                }
+                broadcastSync({ type: 'set_scene_speed', sceneIndex, speed: targetSpeed });
             }
-            if (sceneIndex === 3 && profile.fx && profile.fx.handoverThreshold !== undefined) {
+            if ((sceneIndex === 3 || sceneIndex === 38) && profile.fx && profile.fx.handoverThreshold !== undefined) {
                 const pct = Math.max(50, Math.min(98, Number(profile.fx.handoverThreshold) || 85));
                 if (vfx && typeof vfx.setHandoverThreshold === 'function') {
                     vfx.setHandoverThreshold(pct / 100);
                 }
             }
 
-            // 5. Lighting (Hue / DMX)
+            // 5. Lighting (Hue / DMX) — Master ON/OFF stays strictly manual (never auto-enabled by scene changes)
             if (profile.lighting) {
-                if (isSceneCustomized && profile.lighting.hueSync !== undefined) {
-                    isHueActive = !!profile.lighting.hueSync;
-                }
                 updateHueButtonsAndBadges();
                 if (profile.lighting.hueMode && hueModePills) {
                     hueCurrentMode = profile.lighting.hueMode;
@@ -7963,7 +8324,7 @@ async function init() {
                     isHueKickStrobeActive = !!profile.lighting.hueKickStrobe;
                     if (btnHueKickStrobe) btnHueKickStrobe.classList.toggle('active', isHueKickStrobeActive);
                 }
-                if (profile.lighting.dmxEnabled !== undefined) dmxState.enabled = !!profile.lighting.dmxEnabled;
+                // Keep dmxState.enabled strictly manual; restore DMX rig parameters only
                 if (profile.lighting.dmxProtocol) dmxState.protocol = profile.lighting.dmxProtocol;
                 if (profile.lighting.dmxProfile) dmxState.profile = profile.lighting.dmxProfile;
                 if (profile.lighting.dmxUniverse !== undefined) dmxState.universe = Number(profile.lighting.dmxUniverse) || 1;
@@ -7997,6 +8358,68 @@ async function init() {
             if (sceneIndex === 24 && vfx && vfx.anotherChanceScene) {
                 const acConfig = profile.anotherChance || DEFAULT_SCENE_PROFILE.anotherChance;
                 vfx.anotherChanceScene.updateConfig(acConfig);
+            }
+
+            // 8. Retro Glitch Xmas Scene Parameters (Scene 26 / Index 25)
+            if (sceneIndex === 25 && vfx && vfx.retroXmasGlitchScene) {
+                const xmasConfig = profile.retroXmasGlitch || DEFAULT_SCENE_PROFILE.retroXmasGlitch;
+                vfx.retroXmasGlitchScene.updateConfig(xmasConfig);
+            }
+
+            // 9. Spinning Xmas Bauble Scene Parameters (Scene 27 / Index 26)
+            if (sceneIndex === 26 && vfx && vfx.christmasBaubleScene) {
+                const baubleConfig = profile.christmasBauble || DEFAULT_SCENE_PROFILE.christmasBauble;
+                vfx.christmasBaubleScene.updateConfig(baubleConfig);
+            }
+
+            // 10. Hanging Xmas Baubles Scene Parameters (Scene 28 / Index 27)
+            if (sceneIndex === 27 && vfx && vfx.hangingXmasBaublesScene) {
+                const hangingConfig = profile.hangingXmasBaubles || DEFAULT_SCENE_PROFILE.hangingXmasBaubles;
+                vfx.hangingXmasBaublesScene.updateConfig(hangingConfig);
+            }
+
+            // 11. Christmas Ski Village Scene Parameters (Scene 29 / Index 28)
+            if (sceneIndex === 28 && vfx && vfx.christmasSkiVillageScene) {
+                const skiConfig = profile.christmasSkiVillage || getDefaultProfileForScene(28).christmasSkiVillage;
+                vfx.christmasSkiVillageScene.updateConfig(skiConfig);
+            }
+
+            // 12. Thermal Fireplace Scene Parameters (Scene 30 / Index 29)
+            if (sceneIndex === 29 && vfx && vfx.thermalFireplaceScene) {
+                const thermalConfig = profile.thermalFireplace || getDefaultProfileForScene(29).thermalFireplace;
+                vfx.thermalFireplaceScene.updateConfig(thermalConfig);
+            }
+
+            // 13. 8-Bit Winter Arcade Scene Parameters (Scene 31 / Index 30)
+            if (sceneIndex === 30 && vfx && vfx.arcadeWinter8BitScene) {
+                const arcadeConfig = profile.arcadeWinter8bit || getDefaultProfileForScene(30).arcadeWinter8bit;
+                vfx.arcadeWinter8BitScene.updateConfig(arcadeConfig);
+            }
+
+            // 14. Cyber-Reindeer Wireframe Herd Scene Parameters (Scene 32 / Index 31)
+            if (sceneIndex === 31 && vfx && vfx.cyberReindeerHerdScene) {
+                const reindeerConfig = profile.cyberReindeerHerd || getDefaultProfileForScene(31).cyberReindeerHerd;
+                vfx.cyberReindeerHerdScene.updateConfig(reindeerConfig);
+            }
+
+            // 15. New Year Series Scene Parameters (Scenes 33-37 / Indices 32-36)
+            if (sceneIndex === 32 && vfx && vfx.nyeClockworkScene) {
+                vfx.nyeClockworkScene.updateConfig(profile.nyeClockwork || getDefaultProfileForScene(32).nyeClockwork);
+            }
+            if (sceneIndex === 33 && vfx && vfx.nyePyroBurstsScene) {
+                vfx.nyePyroBurstsScene.updateConfig(profile.nyePyroBursts || getDefaultProfileForScene(33).nyePyroBursts);
+            }
+            if (sceneIndex === 34 && vfx && vfx.nyeLiquidChampagneScene) {
+                vfx.nyeLiquidChampagneScene.updateConfig(profile.nyeLiquidChampagne || getDefaultProfileForScene(34).nyeLiquidChampagne);
+            }
+            if (sceneIndex === 35 && vfx && vfx.nyeMirrorballLasersScene) {
+                vfx.nyeMirrorballLasersScene.updateConfig(profile.nyeMirrorballLasers || getDefaultProfileForScene(35).nyeMirrorballLasers);
+            }
+            if (sceneIndex === 36 && vfx && vfx.nyeKineticYearMorphScene) {
+                vfx.nyeKineticYearMorphScene.updateConfig(profile.nyeKineticYearMorph || getDefaultProfileForScene(36).nyeKineticYearMorph);
+            }
+            if (sceneIndex === 37 && vfx && vfx.discoLaserMirrorballScene) {
+                vfx.discoLaserMirrorballScene.updateConfig(profile.discoLaserMirrorball || getDefaultProfileForScene(37).discoLaserMirrorball);
             }
         } catch (err) {
             console.warn('[SceneProfileManager] Error applying profile:', err);
@@ -8118,6 +8541,21 @@ async function init() {
     });
 
     // Initialize 4-Bank x 16-Pad Touch Deck & Stream Deck Manager
+    window.guestLogoCtrl = initGuestLogoController({
+        vfx,
+        MediaDB,
+        broadcastSync,
+        showToast,
+        isDisplayOnly: isOBSMode || isCleanDisplay
+    });
+
+    // Initialize New Year Show Controller (Energy Presets, Tension/Drop + WebMIDI, Alpha Overlays)
+    window.newYearShowCtrl = initNewYearShowController({
+        vfx,
+        broadcastSync,
+        isCleanView: isOBSMode || isCleanDisplay
+    });
+
     window.padDeckManager = initPadDeckManager({
         vfx,
         sceneCatalog: SCENE_METADATA,
@@ -8207,11 +8645,9 @@ async function init() {
     };
 
     window.playVideoByBankAndIndex = function(bIdx, vIdx) {
-        if (bIdx !== undefined && bIdx !== null && bIdx !== activeBankIndex && banks[bIdx]) {
-            switchVideoBank(bIdx);
-        }
-        if (typeof playVideoItem === 'function') {
-            playVideoItem(vIdx);
+        if (window.videoPlaybackManager && typeof window.videoPlaybackManager.playByBankAndIndex === 'function') {
+            window.videoPlaybackManager.playByBankAndIndex(bIdx, vIdx);
+            return;
         }
         if (vfx && typeof vfx.getCurrentFX === 'function' && vfx.getCurrentFX() !== 22) {
             selectFX(22);
@@ -10321,9 +10757,9 @@ async function init() {
     }
 
     function processLiveAudioBpm(audioData, now) {
-        if (isHardwareDeckStreaming) {
+        if (isHardwareDeckStreaming || isHardwareConnected) {
             updateMicListeningMeter(audioData, false);
-            return; // Hardware deck takes absolute priority
+            return; // Connected hardware decks take absolute priority over audio BPM estimation
         }
         if (!audioData) return;
 
@@ -11006,42 +11442,86 @@ async function init() {
     }, 10000);
 
     // 6. Connect to Universal DJ Hardware & Software Bridge via WebSocket
+    const deckPriority = createDeckMetadataPriorityManager();
+
+    function applyHardwareMasterBpm(bpmRaw, deckNum = 1, sourceLabel = '') {
+        const bpmNum = Number(bpmRaw);
+        if (!Number.isFinite(bpmNum) || bpmNum <= 40 || bpmNum >= 300) return;
+        const nowBpm = performance.now();
+        const bpmFixed = bpmNum.toFixed(1);
+
+        if (bpmVal && bpmVal.textContent !== bpmFixed) {
+            bpmVal.textContent = bpmFixed;
+            bpmVal.style.opacity = '1.0';
+        }
+        if (nowplayingPaneBpm && nowplayingPaneBpm.textContent !== `${bpmFixed} BPM`) {
+            nowplayingPaneBpm.textContent = `${bpmFixed} BPM`;
+        }
+        if (trackBpmBadge && trackBpmBadge.textContent !== `${bpmFixed} BPM`) {
+            trackBpmBadge.textContent = `${bpmFixed} BPM`;
+        }
+        if (vfx && typeof vfx.setBPM === 'function') {
+            vfx.setBPM(bpmNum);
+        }
+        if (phraseSyncSource) {
+            const srcTag = sourceLabel || lastHardwareSource || 'DENON STAGELINQ';
+            const expectedText = `SOURCE: ${srcTag} (LIVE HARDWARE)`;
+            if (phraseSyncSource.textContent !== expectedText) {
+                phraseSyncSource.style.display = 'inline-block';
+                phraseSyncSource.textContent = expectedText;
+                phraseSyncSource.style.color = '#00ffcc';
+                phraseSyncSource.style.borderColor = 'rgba(0, 255, 204, 0.45)';
+                phraseSyncSource.title = `Live hardware deck tempo priority (Deck ${deckNum}): ${bpmFixed} BPM`;
+            }
+        }
+
+        const bpmChanged = !window._lastSyncedBpm || Math.abs(bpmNum - window._lastSyncedBpm) >= 0.05;
+        if (bpmChanged || !window._lastBpmBroadcastTime || (nowBpm - window._lastBpmBroadcastTime >= 1000)) {
+            window._lastSyncedBpm = bpmNum;
+            window._lastBpmBroadcastTime = nowBpm;
+            broadcastSync({ type: 'set_bpm', bpm: bpmNum });
+
+            if (typeof sceneTriggersService?.evaluateBpm === 'function') {
+                sceneTriggersService.evaluateBpm(bpmNum, (vfx && typeof vfx.getCurrentFX === 'function') ? vfx.getCurrentFX() : 0, {
+                    selectFX,
+                    playVideoItem: window.playVideoByBankAndIndex,
+                    showToast
+                });
+            }
+        }
+    }
+
     stagelinqClient = setupStageLinqClient({
         onSync: (msg) => handleSyncMessage(msg),
-        onDecksOffline: handleDecksOffline,
+        onDecksOffline: (info) => {
+            deckPriority.reset();
+            handleDecksOffline(info);
+        },
         onBPM: (bpm, deck, packet = {}) => {
             if (bpm && bpm > 40 && bpm < 300) {
-                const nowBpm = performance.now();
                 const bpmNum = Number(bpm);
                 const bpmFixed = bpmNum.toFixed(1);
+                const deckNum = parseInt(deck, 10) || 1;
+                const srcEco = packet.ecosystem ? packet.ecosystem.toUpperCase() : 'PRO DJ LINK';
                 markPlaybackActivity();
                 if (packet.isHardware) {
                     isHardwareConnected = true;
-                    notifyHardwareDeckPacket(packet.ecosystem ? packet.ecosystem.toUpperCase() : 'PRO DJ LINK');
+                    notifyHardwareDeckPacket(srcEco);
                 }
-                if (bpmVal && bpmVal.textContent !== bpmFixed) {
-                    bpmVal.textContent = bpmFixed;
-                    bpmVal.style.opacity = '1.0';
-                }
-                vfx.setBPM(bpmNum);
-                if (vfx.setDeckData) vfx.setDeckData({ deck: deck || 1, bpm: bpmNum });
+                deckPriority.ingestDeckData(deckNum, {
+                    ...packet,
+                    deck: deckNum,
+                    bpm: bpmNum,
+                    ...(packet.liveBpm ? { liveBpm: Number(packet.liveBpm) } : {})
+                });
+                if (vfx.setDeckData) vfx.setDeckData({ deck: deckNum, bpm: bpmNum });
 
-                const bpmChanged = !window._lastSyncedBpm || Math.abs(bpmNum - window._lastSyncedBpm) >= 0.05;
-                if (bpmChanged || !window._lastBpmBroadcastTime || (nowBpm - window._lastBpmBroadcastTime >= 1000)) {
-                    window._lastSyncedBpm = bpmNum;
-                    window._lastBpmBroadcastTime = nowBpm;
-                    broadcastSync({ type: 'set_bpm', bpm: bpmNum });
-
-                    if (typeof sceneTriggersService?.evaluateBpm === 'function') {
-                        sceneTriggersService.evaluateBpm(bpmNum, (vfx && typeof vfx.getCurrentFX === 'function') ? vfx.getCurrentFX() : 0, {
-                            selectFX,
-                            playVideoItem: window.playVideoByBankAndIndex,
-                            showToast
-                        });
-                    }
+                const vfxPrim = vfx.getPrimaryDeck ? vfx.getPrimaryDeck() : null;
+                if (deckPriority.shouldDeckDriveMaster(deckNum, vfxPrim)) {
+                    applyHardwareMasterBpm(bpmNum, deckNum, srcEco);
                 }
 
-                const dIdx = (parseInt(deck, 10) || 1) - 1;
+                const dIdx = deckNum - 1;
                 if (deckCards[dIdx] && deckCards[dIdx].bpm && deckCards[dIdx].bpm.textContent !== bpmFixed) {
                     deckCards[dIdx].bpm.textContent = bpmFixed;
                 }
@@ -11153,17 +11633,22 @@ async function init() {
                 });
             }
 
-            if (data.bpm && data.bpm > 40 && data.bpm < 300) {
-                bpmVal.textContent = Number(data.bpm).toFixed(1);
-                vfx.setBPM(data.bpm);
-            }
-            if (data.title) {
-                trackTitle.textContent = data.title;
-                if (nowplayingPaneTitle) nowplayingPaneTitle.textContent = data.title;
-            }
-            if (data.artist) {
-                trackArtist.textContent = `${data.artist} • Deck ${data.deck || 1}`;
-                if (nowplayingPaneArtist) nowplayingPaneArtist.textContent = data.artist;
+            const loadedDeckId = parseInt(data.deck, 10) || 1;
+            deckPriority.ingestDeckData(loadedDeckId, data);
+            const loadedCanDriveMaster = deckPriority.shouldDeckDriveMaster(loadedDeckId, vfx.getPrimaryDeck ? vfx.getPrimaryDeck() : null);
+
+            if (loadedCanDriveMaster) {
+                if (data.bpm && data.bpm > 40 && data.bpm < 300) {
+                    applyHardwareMasterBpm(data.bpm, loadedDeckId, data.ecosystem ? data.ecosystem.toUpperCase() : 'DENON STAGELINQ');
+                }
+                if (data.title) {
+                    trackTitle.textContent = data.title;
+                    if (nowplayingPaneTitle) nowplayingPaneTitle.textContent = data.title;
+                }
+                if (data.artist) {
+                    trackArtist.textContent = `${data.artist} • Deck ${loadedDeckId}`;
+                    if (nowplayingPaneArtist) nowplayingPaneArtist.textContent = data.artist;
+                }
             }
 
             const cleanT = data.title ? data.title.trim() : '';
@@ -11184,20 +11669,25 @@ async function init() {
             const hasRealTitle = trackData.title && trackData.title.trim() !== '';
             if (!hasRealTitle && !trackData.isHardware) return;
 
+            const trDeckId = parseInt(trackData.deck, 10) || 1;
             if (trackData.isHardware) {
                 notifyHardwareDeckPacket(trackData.ecosystem ? trackData.ecosystem.toUpperCase() : 'PRO DJ LINK');
             }
-            if (trackData.title) trackTitle.textContent = trackData.title;
-            if (trackData.artist) trackArtist.textContent = `${trackData.artist} • Deck ${trackData.deck || 1}`;
-            if (trackData.bpm && trackData.bpm > 40 && trackData.bpm < 300) {
-                bpmVal.textContent = Number(trackData.bpm).toFixed(1);
-                vfx.setBPM(trackData.bpm);
-            }
+            deckPriority.ingestDeckData(trDeckId, trackData);
+            const trCanDriveMaster = Boolean(trackData.force) || deckPriority.shouldDeckDriveMaster(trDeckId, vfx.getPrimaryDeck ? vfx.getPrimaryDeck() : null);
 
-            if (nowplayingPaneTitle && trackData.title) nowplayingPaneTitle.textContent = trackData.title;
-            if (nowplayingPaneArtist && trackData.artist) nowplayingPaneArtist.textContent = trackData.artist;
-            if (nowplayingPaneDeck) nowplayingPaneDeck.textContent = `DECK ${trackData.deck || 1}`;
-            if (nowplayingPaneBpm && trackData.bpm) nowplayingPaneBpm.textContent = `${Number(trackData.bpm).toFixed(1)} BPM`;
+            if (trCanDriveMaster) {
+                if (trackData.title) trackTitle.textContent = trackData.title;
+                if (trackData.artist) trackArtist.textContent = `${trackData.artist} • Deck ${trDeckId}`;
+                if (trackData.bpm && trackData.bpm > 40 && trackData.bpm < 300) {
+                    applyHardwareMasterBpm(trackData.bpm, trDeckId, trackData.ecosystem ? trackData.ecosystem.toUpperCase() : 'DENON STAGELINQ');
+                }
+
+                if (nowplayingPaneTitle && trackData.title) nowplayingPaneTitle.textContent = trackData.title;
+                if (nowplayingPaneArtist && trackData.artist) nowplayingPaneArtist.textContent = trackData.artist;
+                if (nowplayingPaneDeck) nowplayingPaneDeck.textContent = `DECK ${trDeckId}`;
+                if (nowplayingPaneBpm && trackData.bpm) nowplayingPaneBpm.textContent = `${Number(trackData.bpm).toFixed(1)} BPM`;
+            }
 
             if (vfx.setDeckData) vfx.setDeckData(trackData);
             updatePerformDeckTrackCard(trackData);
@@ -11278,6 +11768,7 @@ async function init() {
             const dNum = Number(data.deck) || 1;
             console.log(`[Universal Bridge] ⏹️ Deck ${dNum} unloaded — resetting to ARMED-READY`);
             cachedDeckWaveforms.delete(dNum);
+            deckPriority.ingestDeckData(dNum, { deck: dNum, unloaded: true });
             if (vfx.unloadDeck) {
                 vfx.unloadDeck(dNum);
             }
@@ -11300,6 +11791,18 @@ async function init() {
             if (waveformPacket.isHardware || waveformPacket.source?.startsWith('denon')) isHardwareConnected = true;
             console.log(`[Universal Bridge] 🌊 Received pre-analyzed 3-band waveform for [Deck ${waveformPacket.deck || 1}]: "${waveformPacket.title}" (${waveformPacket.source})`);
             cachedDeckWaveforms.set(waveformPacket.deck || 1, waveformPacket);
+            deckPriority.ingestDeckData(waveformPacket.deck || 1, {
+                deck: waveformPacket.deck || 1,
+                title: waveformPacket.title,
+                artist: waveformPacket.artist,
+                trackBpm: waveformPacket.bpm,
+                duration: waveformPacket.duration,
+                key: waveformPacket.key,
+                album: waveformPacket.album,
+                genre: waveformPacket.genre,
+                artworkUrl: waveformPacket.artworkUrl || waveformPacket.coverart || '',
+                isHardware: Boolean(waveformPacket.isHardware || waveformPacket.source?.startsWith('denon'))
+            });
             if (vfx.setDeckWaveform) {
                 vfx.setDeckWaveform(waveformPacket);
             }
@@ -11338,19 +11841,39 @@ async function init() {
         onDeckTelemetry: (telemetry) => {
             if (!telemetry) return;
             if (telemetry.play || (telemetry.bpm && telemetry.bpm > 40)) markPlaybackActivity();
-            if (telemetry.isHardware) isHardwareConnected = true;
+            if (telemetry.isHardware) {
+                isHardwareConnected = true;
+                notifyHardwareDeckPacket(telemetry.ecosystem ? telemetry.ecosystem.toUpperCase() : 'DENON STAGELINQ');
+            }
             if (!isHardwareConnected) return;
+            const telDeckId = parseInt(telemetry.deck, 10) || 1;
+            deckPriority.ingestDeckData(telDeckId, telemetry);
             if (vfx.setDeckData) {
                 vfx.setDeckData(telemetry);
             }
-            updateDenonStageBarUI(telemetry);
+            const telBpm = telemetry.liveBpm || telemetry.bpm;
+            if (telBpm && telBpm > 40 && telBpm < 300) {
+                const vfxPrim = vfx.getPrimaryDeck ? vfx.getPrimaryDeck() : null;
+                if (deckPriority.shouldDeckDriveMaster(telDeckId, vfxPrim)) {
+                    applyHardwareMasterBpm(telBpm, telDeckId, telemetry.ecosystem ? telemetry.ecosystem.toUpperCase() : 'DENON STAGELINQ');
+                }
+            }
+            const _telNow = performance.now();
+            const _domDue = (_telNow - (window.__lastDenonTelemetryDomMs || 0)) >= 100;
+            if (_domDue) {
+                window.__lastDenonTelemetryDomMs = _telNow;
+                updateDenonStageBarUI(telemetry);
+            }
 
-            const targetDeck = (telemetry.deck === 2 || telemetry.deck === '2' || telemetry.deck === 'B') ? 2 : 1;
+            const targetDeck = (telemetry.deck === 2 || telemetry.deck === '2' || telemetry.deck === 'B' || telemetry.deck === 4 || telemetry.deck === '4' || telemetry.deck === 'D') ? 2 : 1;
 
             // Automatically switch on-air track banner and titles when transitioning decks on mixer or playback
-            const pDeck = vfx.getPrimaryDeck ? vfx.getPrimaryDeck() : targetDeck;
+            const pDeck = deckPriority.selectPrimaryDeck(vfx.getPrimaryDeck ? vfx.getPrimaryDeck() : targetDeck);
             if (pDeck !== lastDisplayedTrackDeck) {
                 const deckInfo = vfx.getDeckData ? vfx.getDeckData(pDeck) : (cachedDeckWaveforms.get(pDeck) || null);
+                const prioSnap = deckPriority.getPrimaryMasterSnapshot(pDeck);
+                const effBpm = (prioSnap && prioSnap.bpm) || (deckInfo && deckInfo.bpm);
+                if (effBpm) applyHardwareMasterBpm(effBpm, pDeck);
                 if (deckInfo && deckInfo.title && deckInfo.title !== 'No Track Loaded' && deckInfo.title !== '—') {
                     if (sessionTracker && lastDisplayedTrackDeck) {
                         sessionTracker.recordHandover(lastDisplayedTrackDeck, pDeck, telemetry.fader ?? 0.85);
@@ -11358,7 +11881,7 @@ async function init() {
                     lastDisplayedTrackDeck = pDeck;
                     if (trackTitle) trackTitle.textContent = deckInfo.title;
                     if (trackArtist) trackArtist.textContent = `${deckInfo.artist || 'LIVE'} • Deck ${pDeck}`;
-                    if (bpmVal && deckInfo.bpm) bpmVal.textContent = Number(deckInfo.bpm).toFixed(1);
+                    if (bpmVal && effBpm) bpmVal.textContent = Number(effBpm).toFixed(1);
                     if (nowplayingPaneTitle) nowplayingPaneTitle.textContent = deckInfo.title;
                     if (nowplayingPaneArtist) nowplayingPaneArtist.textContent = deckInfo.artist || 'LIVE';
                     if (nowplayingPaneDeck) nowplayingPaneDeck.textContent = `DECK ${pDeck}`;
@@ -11367,16 +11890,16 @@ async function init() {
                         artist: deckInfo.artist,
                         album: deckInfo.album,
                         deck: pDeck,
-                        bpm: deckInfo.bpm,
-                        key: deckInfo.key,
+                        bpm: effBpm,
+                        key: deckInfo.key || (prioSnap && prioSnap.key),
                         artworkUrl: deckInfo.artworkUrl
                     });
                     showTrackBanner({
                         title: deckInfo.title,
                         artist: deckInfo.artist,
                         deck: pDeck,
-                        bpm: deckInfo.bpm,
-                        key: deckInfo.key,
+                        bpm: effBpm,
+                        key: deckInfo.key || (prioSnap && prioSnap.key),
                         artworkUrl: deckInfo.artworkUrl
                     }, { force: true });
                 }
@@ -11396,9 +11919,12 @@ async function init() {
         },
         onCrossfader: (xfVal) => {
             if (vfx.setCrossfader) vfx.setCrossfader(xfVal);
-            const pDeck = vfx.getPrimaryDeck ? vfx.getPrimaryDeck() : 1;
+            const pDeck = deckPriority.selectPrimaryDeck(vfx.getPrimaryDeck ? vfx.getPrimaryDeck() : 1);
             if (pDeck !== lastDisplayedTrackDeck) {
                 const deckInfo = vfx.getDeckData ? vfx.getDeckData(pDeck) : (cachedDeckWaveforms.get(pDeck) || null);
+                const prioSnap = deckPriority.getPrimaryMasterSnapshot(pDeck);
+                const effBpm = (prioSnap && prioSnap.bpm) || (deckInfo && deckInfo.bpm);
+                if (effBpm) applyHardwareMasterBpm(effBpm, pDeck);
                 if (deckInfo && deckInfo.title && deckInfo.title !== 'No Track Loaded' && deckInfo.title !== '—') {
                     if (sessionTracker && lastDisplayedTrackDeck) {
                         sessionTracker.recordHandover(lastDisplayedTrackDeck, pDeck, xfVal);
@@ -11406,7 +11932,7 @@ async function init() {
                     lastDisplayedTrackDeck = pDeck;
                     if (trackTitle) trackTitle.textContent = deckInfo.title;
                     if (trackArtist) trackArtist.textContent = `${deckInfo.artist || 'LIVE'} • Deck ${pDeck}`;
-                    if (bpmVal && deckInfo.bpm) bpmVal.textContent = Number(deckInfo.bpm).toFixed(1);
+                    if (bpmVal && effBpm) bpmVal.textContent = Number(effBpm).toFixed(1);
                     if (nowplayingPaneTitle) nowplayingPaneTitle.textContent = deckInfo.title;
                     if (nowplayingPaneArtist) nowplayingPaneArtist.textContent = deckInfo.artist || 'LIVE';
                     if (nowplayingPaneDeck) nowplayingPaneDeck.textContent = `DECK ${pDeck}`;
@@ -11415,16 +11941,16 @@ async function init() {
                         artist: deckInfo.artist,
                         album: deckInfo.album,
                         deck: pDeck,
-                        bpm: deckInfo.bpm,
-                        key: deckInfo.key,
+                        bpm: effBpm,
+                        key: deckInfo.key || (prioSnap && prioSnap.key),
                         artworkUrl: deckInfo.artworkUrl
                     });
                     showTrackBanner({
                         title: deckInfo.title,
                         artist: deckInfo.artist,
                         deck: pDeck,
-                        bpm: deckInfo.bpm,
-                        key: deckInfo.key,
+                        bpm: effBpm,
+                        key: deckInfo.key || (prioSnap && prioSnap.key),
                         artworkUrl: deckInfo.artworkUrl
                     }, { force: true });
                 }
@@ -11437,6 +11963,7 @@ async function init() {
                     isHardwareConnected = true;
                     notifyHardwareDeckPacket('DENON STAGELINQ');
                 }
+                deckPriority.ingestSnapshot(decks);
                 const hasActivePlaying = decks.some(d => d.play && (d.isHardware || isHw));
                 if (hasActivePlaying) {
                     markPlaybackActivity();
@@ -11447,7 +11974,8 @@ async function init() {
                 decks.forEach(deckData => {
                     const idx = (parseInt(deckData.deck, 10) || 1) - 1;
                     if (deckCards[idx]) {
-                        if (deckCards[idx].bpm && deckData.bpm) deckCards[idx].bpm.textContent = Number(deckData.bpm).toFixed(1);
+                        const cardBpm = deckData.liveBpm || deckData.bpm;
+                        if (deckCards[idx].bpm && cardBpm) deckCards[idx].bpm.textContent = Number(cardBpm).toFixed(1);
                         if (deckCards[idx].state) deckCards[idx].state.textContent = deckData.play ? '● ACTIVE' : (deckData.title ? 'PAUSED' : 'STANDBY');
                         if (deckData.play || deckData.title) {
                             const deckCol = (idx === 1) ? '#ff4d2e' : '#ffaa00';
@@ -11459,18 +11987,20 @@ async function init() {
                     if (vfx.setDeckData) vfx.setDeckData(deckData);
                 });
 
-                // Restore primary deck track info if loaded
-                const pDeck = vfx.getPrimaryDeck ? vfx.getPrimaryDeck() : 1;
+                // Restore primary on-air deck tempo & core metadata from hardware priority manager
+                const pDeck = deckPriority.selectPrimaryDeck(vfx.getPrimaryDeck ? vfx.getPrimaryDeck() : 1);
+                const primarySnap = deckPriority.getPrimaryMasterSnapshot(pDeck);
                 const primaryDeckData = decks.find(d => (parseInt(d.deck, 10) || 1) === pDeck) || decks[0];
+                const effBpm = (primarySnap && primarySnap.bpm) || (primaryDeckData && (primaryDeckData.liveBpm || primaryDeckData.bpm));
+                if (effBpm && effBpm > 40 && effBpm < 300) {
+                    applyHardwareMasterBpm(effBpm, pDeck, packet.ecosystem ? packet.ecosystem.toUpperCase() : 'DENON STAGELINQ');
+                }
                 if (primaryDeckData && primaryDeckData.title && primaryDeckData.title !== '—' && primaryDeckData.title !== 'No Track Loaded') {
                     if (trackTitle && trackTitle.textContent !== primaryDeckData.title) {
                         trackTitle.textContent = primaryDeckData.title.toUpperCase();
                     }
                     if (trackArtist && primaryDeckData.artist && trackArtist.textContent !== primaryDeckData.artist) {
                         trackArtist.textContent = primaryDeckData.artist;
-                    }
-                    if (bpmVal && primaryDeckData.bpm) {
-                        bpmVal.textContent = Number(primaryDeckData.bpm).toFixed(1);
                     }
                 }
 
@@ -11708,10 +12238,59 @@ async function init() {
             }
         }
 
-        const tabHue = document.querySelector('.activity-tab[data-tab="setup"], .activity-tab[data-tab="hue"]');
-        if (tabHue) tabHue.classList.toggle('has-dot', isHueActive);
+        const btnMasterLightingToggle = document.getElementById('btn-master-lighting-toggle');
+        const anyLightingOn = Boolean(isHueActive || dmxState.enabled);
+        if (btnMasterLightingToggle) {
+            if (anyLightingOn) {
+                btnMasterLightingToggle.textContent = '💡 ON';
+                btnMasterLightingToggle.style.background = 'rgba(255,170,0,0.22)';
+                btnMasterLightingToggle.style.borderColor = '#ffaa00';
+                btnMasterLightingToggle.style.color = '#ffcc44';
+                btnMasterLightingToggle.title = 'Master Lighting is ON — click to turn ALL lighting OFF';
+            } else {
+                btnMasterLightingToggle.textContent = '💡 OFF';
+                btnMasterLightingToggle.style.background = 'rgba(255,255,255,0.06)';
+                btnMasterLightingToggle.style.borderColor = 'rgba(255,255,255,0.18)';
+                btnMasterLightingToggle.style.color = 'rgba(255,255,255,0.55)';
+                btnMasterLightingToggle.title = 'Master Lighting is OFF (default) — click to turn lighting ON';
+            }
+        }
+
+        const tabHue = document.querySelector('.activity-tab[data-tab="setup"], .activity-tab[data-tab="hue"], .activity-tab[data-tab="lighting"]');
+        if (tabHue) tabHue.classList.toggle('has-dot', anyLightingOn);
     }
     updateHueButtonsAndBadges();
+
+    function setMasterLightingEnabled(enabled) {
+        isHueActive = !!enabled;
+        if (enabled) {
+            if (stagelinqClient && typeof stagelinqClient.setHueEnabled === 'function') {
+                stagelinqClient.setHueEnabled(true, false);
+            }
+            isHueLightsOn = true;
+            showToast('💡 Master Lighting: ENABLED');
+        } else {
+            dmxState.enabled = false;
+            syncDmxControlsUI();
+            if (stagelinqClient && typeof stagelinqClient.setHueEnabled === 'function') {
+                stagelinqClient.setHueEnabled(false, true);
+            }
+            isHueLightsOn = false;
+            showToast('🌑 Master Lighting: OFF');
+        }
+        updateHueButtonsAndBadges();
+        updateConsoleHealthMiniStrip();
+        broadcastSync({ type: 'set_master_lighting', enabled: isHueActive });
+    }
+    window.setMasterLightingEnabled = setMasterLightingEnabled;
+
+    const btnMasterLighting = document.getElementById('btn-master-lighting-toggle');
+    if (btnMasterLighting) {
+        btnMasterLighting.addEventListener('click', () => {
+            const currentlyOn = Boolean(isHueActive || dmxState.enabled);
+            setMasterLightingEnabled(!currentlyOn);
+        });
+    }
 
     // Philips Hue UI Event Listeners
     if (btnHueToggle) {
@@ -12375,8 +12954,8 @@ async function init() {
             }
         }
 
-        // Live Deck Telemetry vs Auto-BPM Audio Detection
-        if (isHardwareDeckStreaming) {
+        // Live Deck Telemetry vs Auto-BPM Audio Detection (Connected Hardware Decks Always Have Priority)
+        if (isHardwareDeckStreaming || isHardwareConnected) {
             if (!isHardwareConnected && (now - lastHardwarePacketTimestamp > 15000)) {
                 // Deck stream timed out / disconnected (>15s without hardware packets)
                 isHardwareDeckStreaming = false;

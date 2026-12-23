@@ -24,6 +24,8 @@
     <true/>
     <key>NSAppleEventsUsageDescription</key>
     <string>DJ VFX Launcher uses Apple Events to open and enter Full Screen mode in Google Chrome and Safari.</string>
+    <key>NSMicrophoneUsageDescription</key>
+    <string>DJ VFX Studio uses your USB audio interface (e.g. Behringer UMC404HD) or microphone for live beat-reactive visuals and spectrum analysis.</string>
     <key>NSAppTransportSecurity</key>
     <dict>
         <key>NSAllowsArbitraryLoads</key>

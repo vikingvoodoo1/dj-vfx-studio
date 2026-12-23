@@ -18,15 +18,22 @@
     "launcher:build:mac": "bash scripts/build-mac-launcher.sh",
     "launcher:build:win": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/build-win-launcher.ps1",
     "build": "vite build && node scripts/verify-native-sync.mjs && node scripts/verify-documentation-sync.mjs",
-    "verify": "node scripts/verify-studio-health.mjs && node scripts/verify-native-sync.mjs && node scripts/verify-documentation-sync.mjs",
+    "verify": "node scripts/verify-studio-health.mjs && node scripts/verify-console-pad-sync.mjs && node scripts/verify-scene-performance.mjs && node scripts/verify-native-sync.mjs && node scripts/verify-documentation-sync.mjs",
     "verify:studio": "node scripts/verify-studio-health.mjs",
+    "verify:console-pad": "node scripts/verify-console-pad-sync.mjs",
+    "verify:perf": "node scripts/verify-scene-performance.mjs",
+    "bench:scene": "node scripts/bench-scene-fps.mjs",
     "verify:native": "node scripts/verify-native-sync.mjs",
     "verify:docs": "node scripts/verify-documentation-sync.mjs",
     "verify:git": "node scripts/verify-git-status.mjs",
-    "verify:all": "node scripts/verify-studio-health.mjs && node scripts/verify-native-sync.mjs && node scripts/verify-documentation-sync.mjs && node scripts/verify-git-status.mjs",
+    "verify:all": "node scripts/verify-studio-health.mjs && node scripts/verify-console-pad-sync.mjs && node scripts/verify-scene-performance.mjs && node scripts/verify-native-sync.mjs && node scripts/verify-documentation-sync.mjs && node scripts/verify-git-status.mjs",
     "git:status": "node scripts/verify-git-status.mjs",
     "git:checkin": "node scripts/git-checkin.mjs",
     "security:audit": "node ../jkmclaren-dj-website/scripts/run-security-audit.mjs",
+    "hygiene:check": "node scripts/mac-hygiene-purge.mjs",
+    "hygiene:purge": "node scripts/mac-hygiene-purge.mjs --purge",
+    "hygiene:schedule": "node scripts/mac-hygiene-purge.mjs --install-schedule",
+    "hygiene:unschedule": "node scripts/mac-hygiene-purge.mjs --uninstall-schedule",
     "preview": "vite preview",
     "electron:dev": "electron electron/main.cjs --dev",
     "electron:launcher": "electron electron/main.cjs --dev --launcher",
@@ -58,6 +65,7 @@
       "package.json"
     ],
     "mac": {
+      "icon": "assets/AppIcon.icns",
       "category": "public.app-category.music",
       "extraResources": [
         {
@@ -85,6 +93,7 @@
       "gatekeeperAssess": false
     },
     "win": {
+      "icon": "assets/AppIcon.ico",
       "extraFiles": [
         {
           "from": "DJ VFX Launcher.exe",
@@ -101,6 +110,7 @@
       ]
     },
     "linux": {
+      "icon": "assets/AppIcon-1024.png",
       "target": [
         "AppImage",
         "tar.gz"

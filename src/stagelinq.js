@@ -150,6 +150,7 @@ export function setupStageLinqClient({
         pairHue: (ip) => sendJson({ type: 'hue_pair', ip }),
         getHueRooms: () => sendJson({ type: 'hue_get_rooms' }),
         setHueConfig: (config) => sendJson({ type: 'hue_set_config', config }),
+        setHueEnabled: (enabled, turnOffPhysical = false) => sendJson({ type: 'set_hue_enabled', enabled: !!enabled, turnOffPhysical: !!turnOffPhysical }),
         turnOffHue: (groupId) => sendJson({ type: 'hue_turn_off', groupId }),
         turnOnHue: (groupId) => sendJson({ type: 'hue_turn_on', groupId }),
         resetHueWhite: (groupId) => sendJson({ type: 'hue_reset_white', groupId }),

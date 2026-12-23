@@ -210,6 +210,7 @@ function apiHandlerPlugin() {
                                     } catch (err) {}
                                 }
                             }
+                            videos.sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: 'base' }));
                         }
 
                         res.setHeader('Content-Type', 'application/json');
@@ -222,10 +223,11 @@ function apiHandlerPlugin() {
                             videos
                         }));
                     } catch (err) {
+                        const permissionDenied = err && (err.code === 'EPERM' || err.code === 'EACCES');
                         res.setHeader('Content-Type', 'application/json');
                         res.setHeader('Access-Control-Allow-Origin', '*');
-                        res.statusCode = 500;
-                        res.end(JSON.stringify({ success: false, message: err.message }));
+                        res.statusCode = permissionDenied ? 403 : 500;
+                        res.end(JSON.stringify({ success: false, permissionDenied, message: err.message }));
                     }
                     return;
                 }
@@ -388,6 +390,16 @@ export default defineConfig({
     plugins: [apiHandlerPlugin()],
     server: {
         port: 5173,
-        host: true
+        host: true,
+        watch: {
+            // Prevent Vite from crawling macOS .app bundles or native launcher directories (avoids macOS App Management TCC alerts)
+            ignored: [
+                '**/DJ VFX Launcher.app/**',
+                '**/*.app/**',
+                '**/mac-launcher/**',
+                '**/win-launcher/**',
+                '**/dist/**'
+            ]
+        }
     }
 });

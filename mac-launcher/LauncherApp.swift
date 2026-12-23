@@ -2,6 +2,8 @@ import Cocoa
 import SwiftUI
 import Network
 import WebKit
+import ApplicationServices
+import CoreAudio
 
 // MARK: - Data Models & Shared Configuration (~/.dj-vfx-launcher.json)
 
@@ -160,12 +162,25 @@ final class VFXLauncherController: ObservableObject {
     @Published var config: LauncherConfig = LauncherConfig()
     @Published var viteOnline: Bool = false
     @Published var bridgeOnline: Bool = false
+    @Published var preferredAudioOnline: Bool = false
+    @Published var preferredAudioName: String = "UMC404HD"
+    @Published var preferredAudioFullName: String = "Behringer UMC404HD"
+    @Published var lightingEnabled: Bool = false
     @Published var activeModeId: String = "studio"
     @Published var isLaunching: Bool = false
     @Published var statusBanner: String = "Ready — Select a startup mode or launch your Default Mode."
     @Published var logLines: [String] = []
     @Published var showLogs: Bool = false
     @Published var padDeckLanUrl: String = "http://localhost:8080/pad"
+    @Published var accessibilityGranted: Bool = false
+    @Published var chromeAutomationStatus: String = "Untested"
+    @Published var codeSignIdentity: String = "Checking..."
+    @Published var isAdHocSigned: Bool = true
+    @Published var installedInApplications: Bool = false
+    @Published var runningFromApplications: Bool = false
+    @Published var nodeBinaryDetected: String = ""
+    @Published var requestedSetupTabNonce: Int = 0
+    @Published var requestedConsoleTabNonce: Int = 0
 
     private var viteProcess: Process?
     private var bridgeProcess: Process?
@@ -181,7 +196,159 @@ final class VFXLauncherController: ObservableObject {
     init() {
         loadConfig()
         detectProjectDirectory()
+        refreshSystemPermissions()
         startPortPolling()
+    }
+
+    func refreshSystemPermissions() {
+        let axTrusted = AXIsProcessTrusted()
+        let nodeBin = findNodeBinary()
+        let bundlePath = Bundle.main.bundlePath
+        let fromApps = bundlePath.hasPrefix("/Applications/")
+        let appsInstalled = FileManager.default.fileExists(atPath: "/Applications/DJ VFX Launcher.app")
+
+        accessibilityGranted = axTrusted
+        nodeBinaryDetected = nodeBin
+        runningFromApplications = fromApps
+        installedInApplications = appsInstalled
+
+        Task.detached {
+            let signInfo = Self.readCodeSignIdentity(bundlePath: bundlePath)
+            await MainActor.run {
+                self.codeSignIdentity = signInfo.label
+                self.isAdHocSigned = signInfo.isAdHoc
+            }
+        }
+    }
+
+    nonisolated private static func readCodeSignIdentity(bundlePath: String) -> (label: String, isAdHoc: Bool) {
+        let proc = Process()
+        proc.executableURL = URL(fileURLWithPath: "/usr/bin/codesign")
+        proc.arguments = ["-dv", "--verbose=2", bundlePath]
+        let errPipe = Pipe()
+        proc.standardOutput = FileHandle.nullDevice
+        proc.standardError = errPipe
+        do {
+            try proc.run()
+            proc.waitUntilExit()
+            let data = errPipe.fileHandleForReading.readDataToEndOfFile()
+            let text = String(data: data, encoding: .utf8) ?? ""
+            for line in text.split(separator: "\n") {
+                if line.hasPrefix("Authority=") {
+                    let auth = String(line.dropFirst("Authority=".count)).trimmingCharacters(in: .whitespacesAndNewlines)
+                    if !auth.isEmpty {
+                        return (auth, false)
+                    }
+                }
+            }
+            if text.contains("Signature=adhoc") {
+                return ("Ad-hoc (re-prompts after rebuilds)", true)
+            }
+            return ("Unsigned / Ad-hoc", true)
+        } catch {
+            return ("Unknown", true)
+        }
+    }
+
+    func openSystemPrivacyPane(_ anchor: String) {
+        let urlStr = "x-apple.systempreferences:com.apple.preference.security?\(anchor)"
+        if let url = URL(string: urlStr) {
+            NSWorkspace.shared.open(url)
+            statusBanner = "🛡️ Opened macOS Privacy & Security (\(anchor))"
+            appendLog("[Setup] Opened macOS System Settings pane: \(anchor)")
+        }
+    }
+
+    func requestAccessibilityPrompt() {
+        let opts = ["AXTrustedCheckOptionPrompt": true] as CFDictionary
+        let trusted = AXIsProcessTrustedWithOptions(opts)
+        accessibilityGranted = trusted
+        if trusted {
+            statusBanner = "✅ Accessibility permission is already granted."
+            appendLog("[Setup] Accessibility permission verified: GRANTED")
+        } else {
+            statusBanner = "🛡️ Enable DJ VFX Launcher in System Settings → Privacy & Security → Accessibility"
+            appendLog("[Setup] Prompted macOS Accessibility permission")
+            openSystemPrivacyPane("Privacy_Accessibility")
+        }
+    }
+
+    func testChromeAutomationPermission() {
+        statusBanner = "🔍 Testing Automation permission for Google Chrome..."
+        appendLog("[Setup] Testing Apple Events Automation permission for Google Chrome...")
+        Task.detached {
+            let out = self.runAppleScriptSync("""
+            try
+                tell application "Google Chrome" to return name
+            on error errMsg
+                return "ERR:" & errMsg
+            end try
+            """)
+            await MainActor.run {
+                if out.contains("Google Chrome") {
+                    self.chromeAutomationStatus = "Granted"
+                    self.statusBanner = "✅ Automation permission for Google Chrome is granted!"
+                    self.appendLog("[Setup] Google Chrome Automation verified: GRANTED")
+                } else {
+                    self.chromeAutomationStatus = "Needs Approval"
+                    self.statusBanner = "⚠️ Approve Google Chrome under System Settings → Automation"
+                    self.appendLog("[Setup] Google Chrome Automation check returned: \(out)")
+                    self.openSystemPrivacyPane("Privacy_Automation")
+                }
+            }
+        }
+    }
+
+    func openKeychainAccess() {
+        let kcUrl = URL(fileURLWithPath: "/System/Applications/Utilities/Keychain Access.app")
+        NSWorkspace.shared.open(kcUrl)
+        statusBanner = "🔐 Opened Keychain Access — create Code Signing cert named 'DJ VFX Local Dev'"
+        appendLog("[Setup] Opened Keychain Access for persistent Code Signing certificate creation")
+    }
+
+    func chooseProjectDirectory() {
+        let panel = NSOpenPanel()
+        panel.canChooseFiles = false
+        panel.canChooseDirectories = true
+        panel.allowsMultipleSelection = false
+        panel.prompt = "Select DJ VFX Studio Folder"
+        panel.message = "Choose your dj-vfx-studio workspace folder containing package.json"
+        if FileManager.default.fileExists(atPath: config.projectPath) {
+            panel.directoryURL = URL(fileURLWithPath: config.projectPath)
+        }
+        if panel.runModal() == .OK, let url = panel.url {
+            if FileManager.default.fileExists(atPath: url.path + "/package.json") {
+                config.projectPath = url.path
+                saveConfig()
+                statusBanner = "✅ Studio workspace set to \(url.path)"
+                appendLog("[Setup] Updated projectPath to \(url.path)")
+            } else {
+                statusBanner = "⚠️ Selected folder does not contain package.json"
+            }
+        }
+    }
+
+    func installToApplications() {
+        let sourceURL = Bundle.main.bundleURL
+        let destURL = URL(fileURLWithPath: "/Applications/DJ VFX Launcher.app")
+        if sourceURL.standardizedFileURL == destURL.standardizedFileURL {
+            statusBanner = "✅ Already running from /Applications/DJ VFX Launcher.app"
+            refreshSystemPermissions()
+            return
+        }
+        do {
+            let fm = FileManager.default
+            if fm.fileExists(atPath: destURL.path) {
+                try fm.removeItem(at: destURL)
+            }
+            try fm.copyItem(at: sourceURL, to: destURL)
+            refreshSystemPermissions()
+            statusBanner = "✅ Installed DJ VFX Launcher.app to /Applications! Launch it from Applications next."
+            appendLog("[Setup] Copied app bundle to /Applications/DJ VFX Launcher.app")
+        } catch {
+            statusBanner = "⚠️ Copy to /Applications failed: \(error.localizedDescription)"
+            appendLog("[Setup] Failed to install to /Applications: \(error.localizedDescription)")
+        }
     }
 
     func detectProjectDirectory() {
@@ -292,15 +459,164 @@ final class VFXLauncherController: ObservableObject {
         Task.detached {
             let vOnline = Self.isPortOpen(port: 5173)
             let bOnline = Self.isPortOpen(port: 8080)
+            let audioProbe = Self.detectPreferredAudioInterface()
+            var lightOn = false
+            if bOnline, let url = URL(string: "http://127.0.0.1:8080/api/lighting/status") {
+                var req = URLRequest(url: url)
+                req.timeoutInterval = 1.0
+                if let (data, _) = try? await URLSession.shared.data(for: req),
+                   let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+                   let enabled = obj["enabled"] as? Bool {
+                    lightOn = enabled
+                }
+            }
+            let finalLightOn = lightOn
             await MainActor.run {
-                let changed = (self.viteOnline != vOnline) || (self.bridgeOnline != bOnline)
+                let changed = (self.viteOnline != vOnline)
+                    || (self.bridgeOnline != bOnline)
+                    || (self.preferredAudioOnline != audioProbe.connected)
+                    || (self.preferredAudioName != audioProbe.shortName)
+                    || (self.lightingEnabled != finalLightOn)
                 self.viteOnline = vOnline
                 self.bridgeOnline = bOnline
+                self.preferredAudioOnline = audioProbe.connected
+                self.preferredAudioName = audioProbe.shortName
+                self.preferredAudioFullName = audioProbe.fullName
+                self.lightingEnabled = finalLightOn
                 if changed {
                     self.onMenuBarPreferenceChanged?()
                 }
             }
             _ = projectDir
+        }
+    }
+
+    nonisolated static func detectPreferredAudioInterface() -> (connected: Bool, shortName: String, fullName: String) {
+        var propAddress = AudioObjectPropertyAddress(
+            mSelector: kAudioHardwarePropertyDevices,
+            mScope: kAudioObjectPropertyScopeGlobal,
+            mElement: kAudioObjectPropertyElementMain
+        )
+        var dataSize: UInt32 = 0
+        guard AudioObjectGetPropertyDataSize(AudioObjectID(kAudioObjectSystemObject), &propAddress, 0, nil, &dataSize) == noErr,
+              dataSize > 0 else {
+            return (false, "UMC404HD", "Behringer UMC404HD")
+        }
+
+        let deviceCount = Int(dataSize) / MemoryLayout<AudioDeviceID>.size
+        var deviceIds = [AudioDeviceID](repeating: 0, count: deviceCount)
+        guard AudioObjectGetPropertyData(AudioObjectID(kAudioObjectSystemObject), &propAddress, 0, nil, &dataSize, &deviceIds) == noErr else {
+            return (false, "UMC404HD", "Behringer UMC404HD")
+        }
+
+        let disqualified = [
+            "built-in", "macbook", "internal", "facetime", "iphone", "ipad", "display audio",
+            "imac", "mac mini", "airpods", "virtual", "boomaudio", "boom audio", "zoomaudio",
+            "teams", "webex", "nomachine", "splashtop", "hue sync", "wave link", "mmaudio",
+            "mjaudiorecorder", "blackhole", "soundflower", "loopback", "webcam", "c922", "c920"
+        ]
+        let externalPatterns = [
+            "umc", "404hd", "204hd", "202hd", "behringer", "scarlett", "focusrite", "pioneer",
+            "djm", "denon", "prime", "audiobox", "motu", "rme", "babyface", "komplete", "volt",
+            "apollo", "universal audio", "rode", "traktor", "presonus", "steinberg", "ur22",
+            "audient", "evo", "ssl", "solid state logic", "mackie", "tascam", "arturia",
+            "minifuse", "yamaha", "ag03", "ag06", "allen & heath", "xone"
+        ]
+
+        var fallbackExternal: (shortName: String, fullName: String)? = nil
+
+        for devId in deviceIds {
+            // Confirm device has at least 1 audio input channel
+            var streamAddr = AudioObjectPropertyAddress(
+                mSelector: kAudioDevicePropertyStreamConfiguration,
+                mScope: kAudioDevicePropertyScopeInput,
+                mElement: kAudioObjectPropertyElementMain
+            )
+            var streamSize: UInt32 = 0
+            if AudioObjectGetPropertyDataSize(devId, &streamAddr, 0, nil, &streamSize) != noErr || streamSize == 0 {
+                continue
+            }
+            let rawBuf = UnsafeMutableRawPointer.allocate(byteCount: Int(streamSize), alignment: MemoryLayout<AudioBufferList>.alignment)
+            defer { rawBuf.deallocate() }
+            if AudioObjectGetPropertyData(devId, &streamAddr, 0, nil, &streamSize, rawBuf) != noErr {
+                continue
+            }
+            let bufList = UnsafeMutableAudioBufferListPointer(rawBuf.assumingMemoryBound(to: AudioBufferList.self))
+            let inputChannels = bufList.reduce(0) { $0 + Int($1.mNumberChannels) }
+            if inputChannels <= 0 { continue }
+
+            // Read device name
+            var nameAddr = AudioObjectPropertyAddress(
+                mSelector: kAudioObjectPropertyName,
+                mScope: kAudioObjectPropertyScopeGlobal,
+                mElement: kAudioObjectPropertyElementMain
+            )
+            var cfName: Unmanaged<CFString>?
+            var nameSize = UInt32(MemoryLayout<Unmanaged<CFString>?>.size)
+            guard AudioObjectGetPropertyData(devId, &nameAddr, 0, nil, &nameSize, &cfName) == noErr,
+                  let name = cfName?.takeUnretainedValue() as String? else {
+                continue
+            }
+            let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+            let lower = trimmed.lowercased()
+
+            // Priority 1: Preferred Behringer UMC404HD
+            if lower.contains("umc404") || lower.contains("umc 404") || (lower.contains("behringer") && lower.contains("404")) {
+                return (true, "UMC404HD", trimmed)
+            }
+
+            if disqualified.contains(where: { lower.contains($0) }) { continue }
+            if fallbackExternal == nil && externalPatterns.contains(where: { lower.contains($0) }) {
+                let shortLabel = trimmed.count > 14 ? String(trimmed.prefix(12)) + "…" : trimmed
+                fallbackExternal = (shortLabel, trimmed)
+            }
+        }
+
+        if let ext = fallbackExternal {
+            return (true, ext.shortName, ext.fullName)
+        }
+        return (false, "UMC404HD", "Behringer UMC404HD")
+    }
+
+    func toggleMasterLighting() {
+        let targetAction = lightingEnabled ? "off" : "on"
+        if !bridgeOnline {
+            ensureBridgeStarted()
+        }
+        statusBanner = targetAction == "on" ? "💡 Turning Lighting ON..." : "🌑 Turning Lighting OFF..."
+        appendLog("[Lighting] Requesting master lighting \(targetAction.uppercased()) via Bridge :8080...")
+
+        Task {
+            for _ in 0..<20 {
+                if Self.isPortOpen(port: 8080) { break }
+                try? await Task.sleep(nanoseconds: 200_000_000)
+            }
+            guard let url = URL(string: "http://127.0.0.1:8080/api/lighting/\(targetAction)") else { return }
+            var req = URLRequest(url: url)
+            req.httpMethod = "POST"
+            req.timeoutInterval = 4.0
+            do {
+                let (data, _) = try await URLSession.shared.data(for: req)
+                var nextEnabled = (targetAction == "on")
+                if let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+                   let enabled = obj["enabled"] as? Bool {
+                    nextEnabled = enabled
+                }
+                let finalState = nextEnabled
+                await MainActor.run {
+                    self.lightingEnabled = finalState
+                    self.statusBanner = finalState
+                        ? "💡 Lighting is now ON (Synced across Launcher, Console & Pad Deck)"
+                        : "🌑 Lighting is now OFF"
+                    self.appendLog("[Lighting] Master Lighting set to \(finalState ? "ON" : "OFF")")
+                    self.onMenuBarPreferenceChanged?()
+                }
+            } catch {
+                await MainActor.run {
+                    self.statusBanner = "⚠️ Could not reach Bridge (:8080) to toggle lighting."
+                    self.appendLog("[Lighting] Toggle error: \(error.localizedDescription)")
+                }
+            }
         }
     }
 
@@ -673,6 +989,73 @@ final class VFXLauncherController: ObservableObject {
         }
     }
 
+    func openConsoleTab() {
+        ensureViteStarted()
+        ensureBridgeStarted()
+        requestedConsoleTabNonce += 1
+        resizeLauncherWindowForTab(4)
+        statusBanner = "🎛️ Opened Detached Studio Console inside Launcher Console tab (:5173/?mode=controller)"
+    }
+
+    func resizeLauncherWindowForTab(_ tab: Int) {
+        guard let win = NSApp.windows.first(where: { $0.title.contains("DJ VFX Studio") }) else { return }
+        let visibleFrame = (win.screen ?? NSScreen.main)?.visibleFrame ?? NSRect(x: 0, y: 0, width: 1440, height: 900)
+
+        let desiredW: CGFloat
+        let desiredH: CGFloat
+        if tab == 4 || tab == 1 || tab == 2 {
+            // Spacious studio layout for Detached Console, Flight Deck & Touch Pad Deck
+            desiredW = min(1320, visibleFrame.width - 36)
+            desiredH = min(940, visibleFrame.height - 36)
+        } else {
+            desiredW = min(1080, visibleFrame.width - 48)
+            desiredH = min(720, visibleFrame.height - 48)
+        }
+
+        // Only expand if current window is smaller than desired (never annoyingly shrink if user maximized it!)
+        let cur = win.frame
+        let nextW = (tab == 4 || tab == 1 || tab == 2) ? max(cur.width, desiredW) : cur.width
+        let nextH = (tab == 4 || tab == 1 || tab == 2) ? max(cur.height, desiredH) : cur.height
+        if abs(nextW - cur.width) < 4 && abs(nextH - cur.height) < 4 { return }
+
+        let nextX = max(visibleFrame.minX + 12, min(cur.midX - nextW * 0.5, visibleFrame.maxX - nextW - 12))
+        let nextY = max(visibleFrame.minY + 12, min(cur.midY - nextH * 0.5, visibleFrame.maxY - nextH - 12))
+        let targetFrame = NSRect(x: nextX, y: nextY, width: nextW, height: nextH)
+        win.setFrame(targetFrame, display: true, animate: true)
+    }
+
+    func fitLauncherWindowToScreen() {
+        guard let win = NSApp.windows.first(where: { $0.title.contains("DJ VFX Studio") }) else { return }
+        let visibleFrame = (win.screen ?? NSScreen.main)?.visibleFrame ?? NSRect(x: 0, y: 0, width: 1440, height: 900)
+        let targetFrame = visibleFrame.insetBy(dx: 16, dy: 16)
+        win.setFrame(targetFrame, display: true, animate: true)
+    }
+
+    func openConsoleInSeparateWindow(_ browser: String? = nil) {
+        ensureViteStarted()
+        ensureBridgeStarted()
+        let targetUrl = "http://localhost:5173/?mode=controller"
+        let prevBrowser = config.preferredBrowser
+        if let forced = browser, !forced.isEmpty {
+            config.preferredBrowser = forced
+        }
+        let openAction = {
+            self.openURLInPreferredBrowser(targetUrl, fullscreenOverride: false)
+            self.config.preferredBrowser = prevBrowser
+            let activeLabel = (browser ?? prevBrowser) == "safari" ? "Safari" : "Google Chrome"
+            self.statusBanner = "🪟 Opened Detached Master Console in \(activeLabel) (\(targetUrl))"
+        }
+        if viteOnline {
+            openAction()
+        } else {
+            statusBanner = "⚡ Starting Vite Visualizer (:5173) for Detached Console..."
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) {
+                self.checkPorts()
+                openAction()
+            }
+        }
+    }
+
     func openURLInPreferredBrowser(_ urlString: String, fullscreenOverride: Bool? = nil) {
         let useFullscreen = fullscreenOverride ?? config.launchFullscreen
         let browser = config.preferredBrowser
@@ -682,56 +1065,149 @@ final class VFXLauncherController: ObservableObject {
         let escapedUrl = urlString.replacingOccurrences(of: "\"", with: "\\\"")
 
         if browser == "chrome" {
-            let chromeBin = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
-            if FileManager.default.isExecutableFile(atPath: chromeBin) {
-                let proc = Process()
-                proc.executableURL = URL(fileURLWithPath: chromeBin)
-                proc.arguments = useFullscreen
-                    ? ["--new-window", "--start-fullscreen", urlString]
-                    : ["--new-window", urlString]
-                try? proc.run()
-                appendLog("[Browser] Opened Google Chrome\(useFullscreen ? " (Full Screen)" : ""): \(urlString)")
+            let chromeRunning = !NSRunningApplication.runningApplications(withBundleIdentifier: "com.google.Chrome").isEmpty
+            let normalizedTarget = normalizeBrowserURL(urlString)
+            let escapedNormalized = normalizedTarget.replacingOccurrences(of: "\"", with: "\\\"")
 
-                // Always bring Google Chrome straight to the foreground via LaunchServices/NSRunningApplication
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) {
-                    NSRunningApplication
-                        .runningApplications(withBundleIdentifier: "com.google.Chrome")
-                        .first?
-                        .activate(options: [.activateAllWindows, .activateIgnoringOtherApps])
-                }
+            if chromeRunning {
+                // Reuse existing matching DJ VFX Chrome tab (and prune any extra duplicates) instead of spawning a new session
+                let reuseScript = """
+                on normalizeUrl(rawUrl)
+                    set s to rawUrl as text
+                    if length of s > 1 and s ends with "/" then
+                        set s to text 1 thru -2 of s
+                    end if
+                    return s
+                end normalizeUrl
 
-                if useFullscreen {
-                    let script = """
-                    delay 0.65
-                    tell application "Google Chrome"
-                        activate
-                        try
-                            set bounds of front window to {0, 0, \(screenW), \(screenH)}
-                        end try
-                    end tell
-                    delay 0.30
-                    try
-                        tell application "System Events"
-                            tell process "Google Chrome"
-                                if value of attribute "AXFullScreen" of front window is false then
-                                    set value of attribute "AXFullScreen" of front window to true
+                set targetNorm to my normalizeUrl("\(escapedNormalized)")
+                set foundWinIdx to 0
+                set foundTabIdx to 0
+                set prunedCount to 0
+
+                tell application "Google Chrome"
+                    repeat with wIdx from 1 to (count of windows)
+                        set w to window wIdx
+                        set tabTotal to (count of tabs of w)
+                        repeat with tIdx from tabTotal to 1 by -1
+                            set curNorm to my normalizeUrl(URL of tab tIdx of w)
+                            if curNorm is equal to targetNorm then
+                                if foundWinIdx is 0 then
+                                    set foundWinIdx to wIdx
+                                    set foundTabIdx to tIdx
+                                else
+                                    try
+                                        close tab tIdx of w
+                                        set prunedCount to prunedCount + 1
+                                    end try
                                 end if
-                            end tell
+                            end if
+                        end repeat
+                    end repeat
+
+                    if foundWinIdx > 0 then
+                        set targetWin to window foundWinIdx
+                        set active tab index of targetWin to foundTabIdx
+                        set index of targetWin to 1
+                        activate
+                        return "REUSED:" & prunedCount
+                    else
+                        set newWin to make new window
+                        set URL of active tab of newWin to "\(escapedUrl)"
+                        set index of newWin to 1
+                        activate
+                        return "OPENED:0"
+                    end if
+                end tell
+                """
+
+                Task.detached {
+                    let result = self.runAppleScriptSync(reuseScript)
+                    await MainActor.run {
+                        NSRunningApplication
+                            .runningApplications(withBundleIdentifier: "com.google.Chrome")
+                            .first?
+                            .activate(options: [.activateAllWindows])
+
+                        if result.hasPrefix("REUSED") {
+                            self.appendLog("[Browser] Focused existing Google Chrome session (no duplicate created): \(urlString)")
+                            self.statusBanner = "🌐 Focused existing Chrome VFX session"
+                        } else if result.hasPrefix("OPENED") {
+                            self.appendLog("[Browser] Opened Google Chrome\(useFullscreen ? " (Full Screen)" : ""): \(urlString)")
+                        } else {
+                            // Apple Events fallback if Chrome automation permission was not granted
+                            let openProc = Process()
+                            openProc.executableURL = URL(fileURLWithPath: "/usr/bin/open")
+                            openProc.arguments = ["-a", "Google Chrome", urlString]
+                            try? openProc.run()
+                            self.appendLog("[Browser] Opened Google Chrome via open -a: \(urlString)")
+                        }
+                    }
+
+                    if useFullscreen {
+                        let fsScript = """
+                        delay 0.45
+                        tell application "Google Chrome"
+                            activate
+                            try
+                                set bounds of front window to {0, 0, \(screenW), \(screenH)}
+                            end try
                         end tell
-                    end try
-                    """
-                    runAppleScriptAsync(script)
+                        delay 0.25
+                        try
+                            tell application "System Events"
+                                tell process "Google Chrome"
+                                    if value of attribute "AXFullScreen" of front window is false then
+                                        set value of attribute "AXFullScreen" of front window to true
+                                    end if
+                                end tell
+                            end tell
+                        end try
+                        """
+                        _ = self.runAppleScriptSync(fsScript)
+                    }
                 }
-                return
-            } else {
-                // Fallback via macOS `open -a "Google Chrome"`
-                let openProc = Process()
-                openProc.executableURL = URL(fileURLWithPath: "/usr/bin/open")
-                openProc.arguments = ["-a", "Google Chrome", urlString]
-                try? openProc.run()
-                appendLog("[Browser] Opened Google Chrome via open -a: \(urlString)")
                 return
             }
+
+            // Launch Google Chrome cleanly via macOS LaunchServices (`open -a`) so Chrome runs independently
+            // instead of as a child process of DJ VFX Launcher (prevents macOS App Management TCC warnings!)
+            let openProc = Process()
+            openProc.executableURL = URL(fileURLWithPath: "/usr/bin/open")
+            openProc.arguments = ["-a", "Google Chrome", urlString]
+            try? openProc.run()
+            appendLog("[Browser] Launched Google Chrome via LaunchServices\(useFullscreen ? " (Full Screen)" : ""): \(urlString)")
+
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.70) {
+                NSRunningApplication
+                    .runningApplications(withBundleIdentifier: "com.google.Chrome")
+                    .first?
+                    .activate(options: [.activateAllWindows])
+            }
+
+            if useFullscreen {
+                let script = """
+                delay 0.90
+                tell application "Google Chrome"
+                    activate
+                    try
+                        set bounds of front window to {0, 0, \(screenW), \(screenH)}
+                    end try
+                end tell
+                delay 0.30
+                try
+                    tell application "System Events"
+                        tell process "Google Chrome"
+                            if value of attribute "AXFullScreen" of front window is false then
+                                set value of attribute "AXFullScreen" of front window to true
+                            end if
+                        end tell
+                    end tell
+                end try
+                """
+                runAppleScriptAsync(script)
+            }
+            return
         } else if browser == "safari" {
             // Open directly via macOS `open -a Safari` (guaranteed even if Apple Events isn't approved yet)
             let openProc = Process()
@@ -743,7 +1219,7 @@ final class VFXLauncherController: ObservableObject {
                 NSRunningApplication
                     .runningApplications(withBundleIdentifier: "com.apple.Safari")
                     .first?
-                    .activate(options: [.activateAllWindows, .activateIgnoringOtherApps])
+                    .activate(options: [.activateAllWindows])
             }
 
             if useFullscreen {
@@ -778,13 +1254,265 @@ final class VFXLauncherController: ObservableObject {
         }
     }
 
+    private func normalizeBrowserURL(_ raw: String) -> String {
+        var trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        while trimmed.count > 1 && trimmed.hasSuffix("/") {
+            trimmed.removeLast()
+        }
+        return trimmed
+    }
+
+    private nonisolated func runAppleScriptSync(_ source: String) -> String {
+        let proc = Process()
+        proc.executableURL = URL(fileURLWithPath: "/usr/bin/osascript")
+        proc.arguments = ["-e", source]
+        let outPipe = Pipe()
+        proc.standardOutput = outPipe
+        proc.standardError = FileHandle.nullDevice
+        do {
+            try proc.run()
+            proc.waitUntilExit()
+            let data = outPipe.fileHandleForReading.readDataToEndOfFile()
+            return (String(data: data, encoding: .utf8) ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        } catch {
+            return ""
+        }
+    }
+
     private func runAppleScriptAsync(_ source: String) {
         Task.detached {
-            let proc = Process()
-            proc.executableURL = URL(fileURLWithPath: "/usr/bin/osascript")
-            proc.arguments = ["-e", source]
-            try? proc.run()
-            proc.waitUntilExit()
+            _ = self.runAppleScriptSync(source)
+        }
+    }
+
+    /// Synchronously closes all DJ VFX Studio browser tabs (:5173 & :8080) in Google Chrome & Safari without touching personal tabs.
+    @discardableResult
+    private nonisolated func closeVfxBrowserTabsNow(chromeRunning: Bool, safariRunning: Bool) -> Int {
+        var totalClosed = 0
+
+        if chromeRunning {
+            let chromeCloseScript = """
+            set closedCount to 0
+            tell application "Google Chrome"
+                repeat with wIdx from (count of windows) to 1 by -1
+                    set w to window wIdx
+                    repeat with tIdx from (count of tabs of w) to 1 by -1
+                        try
+                            set u to (URL of tab tIdx of w) as text
+                            if (u starts with "http://localhost:5173") or (u starts with "http://127.0.0.1:5173") or (u starts with "http://localhost:8080") or (u starts with "http://127.0.0.1:8080") then
+                                close tab tIdx of w
+                                set closedCount to closedCount + 1
+                            end if
+                        end try
+                    end repeat
+                end repeat
+            end tell
+            return closedCount as text
+            """
+            let out = self.runAppleScriptSync(chromeCloseScript)
+            totalClosed += Int(out) ?? 0
+        }
+
+        if safariRunning {
+            let safariCloseScript = """
+            set closedCount to 0
+            tell application "Safari"
+                repeat with wIdx from (count of windows) to 1 by -1
+                    set w to window wIdx
+                    repeat with tIdx from (count of tabs of w) to 1 by -1
+                        try
+                            set u to (URL of tab tIdx of w) as text
+                            if (u starts with "http://localhost:5173") or (u starts with "http://127.0.0.1:5173") or (u starts with "http://localhost:8080") or (u starts with "http://127.0.0.1:8080") then
+                                close tab tIdx of w
+                                set closedCount to closedCount + 1
+                            end if
+                        end try
+                    end repeat
+                end repeat
+            end tell
+            return closedCount as text
+            """
+            let out = self.runAppleScriptSync(safariCloseScript)
+            totalClosed += Int(out) ?? 0
+        }
+
+        return totalClosed
+    }
+
+    /// Closes all DJ VFX Studio browser tabs (:5173 & :8080) in Google Chrome & Safari without touching personal tabs.
+    func closeVfxBrowserSessions(completion: ((Int) -> Void)? = nil) {
+        let chromeRunning = !NSRunningApplication.runningApplications(withBundleIdentifier: "com.google.Chrome").isEmpty
+        let safariRunning = !NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.Safari").isEmpty
+        guard chromeRunning || safariRunning else {
+            completion?(0)
+            return
+        }
+
+        Task.detached {
+            let finalClosed = self.closeVfxBrowserTabsNow(chromeRunning: chromeRunning, safariRunning: safariRunning)
+            await MainActor.run {
+                if finalClosed > 0 {
+                    self.appendLog("[Browser] Closed \(finalClosed) DJ VFX Studio browser session tab(s) (personal tabs preserved).")
+                }
+                completion?(finalClosed)
+            }
+        }
+    }
+
+    /// Rescues and moves any DJ VFX Studio web windows (:5173 / :8080) open in Google Chrome or Safari
+    /// onto the primary macOS display (even if stranded in Full Screen on a switched-off external monitor).
+    func moveVfxBrowserScreensToPrimaryDisplay() {
+        let chromeRunning = !NSRunningApplication.runningApplications(withBundleIdentifier: "com.google.Chrome").isEmpty
+        let safariRunning = !NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.Safari").isEmpty
+        guard chromeRunning || safariRunning else {
+            statusBanner = "🖥️ No Chrome or Safari VFX windows are currently open."
+            appendLog("[Display] No running Chrome or Safari browser found.")
+            return
+        }
+
+        // Primary display (origin 0,0 — the display with the macOS Menu Bar)
+        let primaryScreen = NSScreen.screens.first ?? NSScreen.main
+        let pFrame = primaryScreen?.frame ?? NSRect(x: 0, y: 0, width: 1728, height: 1117)
+        let pVisible = primaryScreen?.visibleFrame ?? pFrame
+        let topInset = max(28, Int(pFrame.height - (pVisible.origin.y + pVisible.height)))
+        let pWidth = Int(pFrame.width)
+        let pHeight = Int(pFrame.height)
+        let screenName = primaryScreen?.localizedName ?? "Primary Display"
+
+        statusBanner = "🖥️ Moving DJ VFX web screens to \(screenName)..."
+        appendLog("[Display] Moving DJ VFX Studio Chrome/Safari windows onto \(screenName) ({0, \(topInset), \(pWidth), \(pHeight)})...")
+
+        Task.detached {
+            var movedTotal = 0
+
+            if chromeRunning {
+                let chromeMoveScript = """
+                set exitedFs to false
+                try
+                    tell application "System Events"
+                        tell process "Google Chrome"
+                            repeat with sw in windows
+                                try
+                                    if (value of attribute "AXFullScreen" of sw) is true then
+                                        set wName to (name of sw) as text
+                                        if wName contains "DJ VFX" or wName contains "localhost:5173" or wName contains "localhost:8080" or wName contains "Flight Deck" or wName contains "Pad Deck" then
+                                            set value of attribute "AXFullScreen" of sw to false
+                                            set exitedFs to true
+                                        end if
+                                    end if
+                                end try
+                            end repeat
+                        end tell
+                    end tell
+                end try
+                if exitedFs then delay 0.85
+
+                set movedCount to 0
+                tell application "Google Chrome"
+                    set allIds to id of every window
+                    repeat with rawId in allIds
+                        set wid to (contents of rawId)
+                        try
+                            set w to window id wid
+                            set hasVfx to false
+                            set vfxTabIdx to 1
+                            repeat with tIdx from 1 to (count of tabs of w)
+                                set u to (URL of tab tIdx of w) as text
+                                if (u starts with "http://localhost:5173") or (u starts with "http://127.0.0.1:5173") or (u starts with "http://localhost:8080") or (u starts with "http://127.0.0.1:8080") then
+                                    set hasVfx to true
+                                    set vfxTabIdx to tIdx
+                                    exit repeat
+                                end if
+                            end repeat
+                            if hasVfx then
+                                try
+                                    set minimized of w to false
+                                end try
+                                set active tab index of w to vfxTabIdx
+                                set offsetPx to movedCount * 28
+                                set bounds of w to {offsetPx, \(topInset) + offsetPx, \(pWidth), \(pHeight)}
+                                set index of w to 1
+                                set movedCount to movedCount + 1
+                            end if
+                        end try
+                    end repeat
+                    if movedCount > 0 then activate
+                end tell
+                return movedCount as text
+                """
+                let out = self.runAppleScriptSync(chromeMoveScript)
+                movedTotal += Int(out) ?? 0
+            }
+
+            if safariRunning {
+                let safariMoveScript = """
+                set exitedFs to false
+                try
+                    tell application "System Events"
+                        tell process "Safari"
+                            repeat with sw in windows
+                                try
+                                    if (value of attribute "AXFullScreen" of sw) is true then
+                                        set wName to (name of sw) as text
+                                        if wName contains "DJ VFX" or wName contains "localhost:5173" or wName contains "localhost:8080" or wName contains "Flight Deck" or wName contains "Pad Deck" then
+                                            set value of attribute "AXFullScreen" of sw to false
+                                            set exitedFs to true
+                                        end if
+                                    end if
+                                end try
+                            end repeat
+                        end tell
+                    end tell
+                end try
+                if exitedFs then delay 0.85
+
+                set movedCount to 0
+                tell application "Safari"
+                    set allIds to id of every window
+                    repeat with rawId in allIds
+                        set wid to (contents of rawId)
+                        try
+                            set w to window id wid
+                            set hasVfx to false
+                            set vfxTabIdx to 1
+                            repeat with tIdx from 1 to (count of tabs of w)
+                                set u to (URL of tab tIdx of w) as text
+                                if (u starts with "http://localhost:5173") or (u starts with "http://127.0.0.1:5173") or (u starts with "http://localhost:8080") or (u starts with "http://127.0.0.1:8080") then
+                                    set hasVfx to true
+                                    set vfxTabIdx to tIdx
+                                    exit repeat
+                                end if
+                            end repeat
+                            if hasVfx then
+                                try
+                                    set miniaturized of w to false
+                                end try
+                                set current tab of w to tab vfxTabIdx of w
+                                set offsetPx to movedCount * 28
+                                set bounds of w to {offsetPx, \(topInset) + offsetPx, \(pWidth), \(pHeight)}
+                                set index of w to 1
+                                set movedCount to movedCount + 1
+                            end if
+                        end try
+                    end repeat
+                    if movedCount > 0 then activate
+                end tell
+                return movedCount as text
+                """
+                let out = self.runAppleScriptSync(safariMoveScript)
+                movedTotal += Int(out) ?? 0
+            }
+
+            let finalMoved = movedTotal
+            await MainActor.run {
+                if finalMoved > 0 {
+                    self.statusBanner = "🖥️ Moved \(finalMoved) DJ VFX web window(s) onto \(screenName)."
+                    self.appendLog("[Display] Rescued \(finalMoved) DJ VFX Chrome/Safari window(s) onto \(screenName).")
+                } else {
+                    self.statusBanner = "🖥️ No active DJ VFX Chrome/Safari windows found (:5173 / :8080)."
+                    self.appendLog("[Display] No matching DJ VFX Chrome/Safari windows found to move.")
+                }
+            }
         }
     }
 
@@ -838,41 +1566,97 @@ final class VFXLauncherController: ObservableObject {
         }
     }
 
-    func stopViteOnly() {
+    func stopViteOnly(wait: Bool = false) {
         if let proc = viteProcess, proc.isRunning {
             proc.terminate()
         }
         viteProcess = nil
-        killPort(5173)
+        killPort(5173, wait: wait)
     }
 
-    func stopBridgeOnly() {
+    func stopBridgeOnly(wait: Bool = false) {
         if let proc = bridgeProcess, proc.isRunning {
             proc.terminate()
         }
         bridgeProcess = nil
-        killPort(8080)
+        stopBridgeProcessTree(wait: wait)
     }
 
     func stopAllServices() {
-        appendLog("Stopping all DJ VFX Studio services...")
-        stopViteOnly()
-        stopBridgeOnly()
+        appendLog("Stopping all DJ VFX Studio services & closing VFX browser sessions...")
+        stopViteOnly(wait: false)
+        stopBridgeOnly(wait: false)
         if let eProc = electronProcess, eProc.isRunning {
             eProc.terminate()
         }
         electronProcess = nil
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) {
-            self.checkPorts()
-            self.statusBanner = "⏹️ All VFX services (:5173 & :8080) stopped."
+        closeVfxBrowserSessions { closedTabs in
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
+                self.checkPorts()
+                if closedTabs > 0 {
+                    self.statusBanner = "⏹️ All VFX services stopped & \(closedTabs) Chrome/Safari VFX session(s) closed."
+                } else {
+                    self.statusBanner = "⏹️ All VFX services (:5173 & :8080) stopped."
+                }
+            }
         }
     }
 
-    private func killPort(_ port: Int) {
+    /// Synchronously stops Vite (:5173), Hardware Bridge (:8080 — including externally launched instances),
+    /// Electron, and VFX browser tabs before the macOS app process exits.
+    func stopAllServicesSync() {
+        appendLog("[Quit] Stopping all DJ VFX Studio services before exit...")
+        stopViteOnly(wait: true)
+        stopBridgeOnly(wait: true)
+        if let eProc = electronProcess, eProc.isRunning {
+            eProc.terminate()
+        }
+        electronProcess = nil
+        let chromeRunning = !NSRunningApplication.runningApplications(withBundleIdentifier: "com.google.Chrome").isEmpty
+        let safariRunning = !NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.Safari").isEmpty
+        if chromeRunning || safariRunning {
+            _ = closeVfxBrowserTabsNow(chromeRunning: chromeRunning, safariRunning: safariRunning)
+        }
+    }
+
+    private func stopBridgeProcessTree(wait: Bool) {
+        let cmd = """
+        curl -sS -m 0.4 -X POST http://127.0.0.1:8080/api/bridge/shutdown >/dev/null 2>&1 || true;
+        PIDS=$(lsof -ti tcp:8080 -sTCP:LISTEN 2>/dev/null || true);
+        if [ -n "$PIDS" ]; then
+          kill -15 $PIDS 2>/dev/null || true;
+          sleep 0.25;
+          STILL=$(lsof -ti tcp:8080 -sTCP:LISTEN 2>/dev/null || true);
+          if [ -n "$STILL" ]; then kill -9 $STILL 2>/dev/null || true; fi;
+        fi;
+        pkill -TERM -f "server/[s]tagelinq-bridge.js" 2>/dev/null || true
+        """
         let task = Process()
         task.executableURL = URL(fileURLWithPath: "/bin/sh")
-        task.arguments = ["-c", "lsof -ti tcp:\(port) | xargs kill -15 2>/dev/null || true"]
+        task.arguments = ["-c", cmd]
         try? task.run()
+        if wait {
+            task.waitUntilExit()
+        }
+    }
+
+    private func killPort(_ port: Int, wait: Bool = false) {
+        let cmd = """
+        PIDS=$(lsof -ti tcp:\(port) -sTCP:LISTEN 2>/dev/null || true);
+        if [ -n "$PIDS" ]; then
+          kill -15 $PIDS 2>/dev/null || true;
+          sleep 0.2;
+          STILL=$(lsof -ti tcp:\(port) -sTCP:LISTEN 2>/dev/null || true);
+          if [ -n "$STILL" ]; then kill -9 $STILL 2>/dev/null || true; fi;
+        fi
+        """
+        let task = Process()
+        task.executableURL = URL(fileURLWithPath: "/bin/sh")
+        task.arguments = ["-c", cmd]
+        try? task.run()
+        if wait {
+            task.waitUntilExit()
+        }
     }
 }
 
@@ -893,12 +1677,91 @@ extension Color {
 struct FlightDeckWebView: NSViewRepresentable {
     let url: URL
 
+    final class Coordinator: NSObject, WKScriptMessageHandler, WKUIDelegate {
+        func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
+            guard message.name == "vfxLauncher",
+                  let body = message.body as? [String: Any],
+                  let action = body["action"] as? String else { return }
+            if action == "open_console" {
+                let separateWindow = (body["separateWindow"] as? Bool) ?? false
+                Task { @MainActor in
+                    if separateWindow {
+                        VFXLauncherController.shared.openConsoleInSeparateWindow()
+                    } else {
+                        VFXLauncherController.shared.openConsoleTab()
+                    }
+                }
+            }
+        }
+
+        func webView(_ webView: WKWebView, createWebViewWith configuration: WKWebViewConfiguration, for navigationAction: WKNavigationAction, windowFeatures: WKWindowFeatures) -> WKWebView? {
+            if let targetUrl = navigationAction.request.url {
+                NSWorkspace.shared.open(targetUrl)
+            }
+            return nil
+        }
+
+        @available(macOS 12.0, *)
+        func webView(
+            _ webView: WKWebView,
+            requestMediaCapturePermissionFor origin: WKSecurityOrigin,
+            initiatedByFrame frame: WKFrameInfo,
+            type: WKMediaCaptureType,
+            decisionHandler: @escaping (WKPermissionDecision) -> Void
+        ) {
+            let host = origin.host.lowercased()
+            if host == "localhost" || host == "127.0.0.1" || host == "::1" {
+                decisionHandler(.grant)
+            } else {
+                decisionHandler(.prompt)
+            }
+        }
+
+        func webView(
+            _ webView: WKWebView,
+            runJavaScriptAlertPanelWithMessage message: String,
+            initiatedByFrame frame: WKFrameInfo,
+            completionHandler: @escaping () -> Void
+        ) {
+            let alert = NSAlert()
+            alert.messageText = "DJ VFX Studio"
+            alert.informativeText = message
+            alert.alertStyle = .informational
+            alert.addButton(withTitle: "OK")
+            alert.runModal()
+            completionHandler()
+        }
+
+        func webView(
+            _ webView: WKWebView,
+            runJavaScriptConfirmPanelWithMessage message: String,
+            initiatedByFrame frame: WKFrameInfo,
+            completionHandler: @escaping (Bool) -> Void
+        ) {
+            let alert = NSAlert()
+            alert.messageText = "DJ VFX Studio"
+            alert.informativeText = message
+            alert.alertStyle = .warning
+            alert.addButton(withTitle: "Confirm")
+            alert.addButton(withTitle: "Cancel")
+            let response = alert.runModal()
+            completionHandler(response == .alertFirstButtonReturn)
+        }
+    }
+
+    func makeCoordinator() -> Coordinator {
+        Coordinator()
+    }
+
     func makeNSView(context: Context) -> WKWebView {
         let prefs = WKWebpagePreferences()
         prefs.allowsContentJavaScript = true
         let config = WKWebViewConfiguration()
         config.defaultWebpagePreferences = prefs
+        config.mediaTypesRequiringUserActionForPlayback = []
+        config.userContentController.add(context.coordinator, name: "vfxLauncher")
         let webView = WKWebView(frame: .zero, configuration: config)
+        webView.uiDelegate = context.coordinator
         webView.setValue(false, forKey: "drawsBackground")
         let request = URLRequest(url: url)
         webView.load(request)
@@ -1252,9 +2115,10 @@ struct TimeIsBannerView: View {
 
 struct LauncherRootView: View {
     @ObservedObject var controller = VFXLauncherController.shared
-    @State private var selectedLauncherTab: Int = 0 // 0: Launch Studio, 1: Website & Flight Deck, 2: Touch Pad Deck
+    @State private var selectedLauncherTab: Int = 0 // 0: Launch Studio, 1: Website & Flight Deck, 2: Touch Pad Deck, 3: Setup, 4: Detached Console
     @State private var showAdvancedModes: Bool = false
     @State private var padDeckReloadNonce: Int = 0
+    @State private var consoleReloadNonce: Int = 0
 
     private let columns = [
         GridItem(.flexible(), spacing: 14),
@@ -1270,9 +2134,11 @@ struct LauncherRootView: View {
             )
             .ignoresSafeArea()
 
-            VStack(spacing: 12) {
+            VStack(spacing: selectedLauncherTab == 4 ? 8 : 12) {
                 headerBar
-                TimeIsBannerView()
+                if selectedLauncherTab != 4 {
+                    TimeIsBannerView()
+                }
 
                 if selectedLauncherTab == 0 {
                     simpleLaunchPanel
@@ -1287,13 +2153,38 @@ struct LauncherRootView: View {
                     footerBar
                 } else if selectedLauncherTab == 1 {
                     flightDeckView
-                } else {
+                } else if selectedLauncherTab == 2 {
                     padDeckView
+                } else if selectedLauncherTab == 4 {
+                    consoleView
+                } else {
+                    setupPermissionsView
                 }
             }
-            .padding(20)
+            .padding(selectedLauncherTab == 4 ? 12 : 18)
         }
-        .frame(minWidth: 860, minHeight: showAdvancedModes || selectedLauncherTab != 0 ? 720 : 480)
+        .frame(
+            minWidth: selectedLauncherTab == 4 ? 1040 : 940,
+            minHeight: selectedLauncherTab == 4 ? 780 : (showAdvancedModes || selectedLauncherTab != 0 ? 740 : 540)
+        )
+        .onChange(of: selectedLauncherTab) { newTab in
+            controller.resizeLauncherWindowForTab(newTab)
+        }
+        .onChange(of: controller.requestedSetupTabNonce) { _ in
+            selectedLauncherTab = 3
+            controller.refreshSystemPermissions()
+        }
+        .onChange(of: controller.requestedConsoleTabNonce) { _ in
+            selectedLauncherTab = 4
+            controller.resizeLauncherWindowForTab(4)
+            if !controller.viteOnline {
+                controller.ensureViteStarted()
+                DispatchQueue.main.asyncAfter(deadline: .now() + 1.4) {
+                    controller.checkPorts()
+                    consoleReloadNonce += 1
+                }
+            }
+        }
     }
 
     private var headerBar: some View {
@@ -1380,6 +2271,35 @@ struct LauncherRootView: View {
                 .buttonStyle(.plain)
 
                 Button(action: {
+                    selectedLauncherTab = 4
+                    if !controller.viteOnline {
+                        controller.ensureViteStarted()
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 1.4) {
+                            controller.checkPorts()
+                            consoleReloadNonce += 1
+                        }
+                    }
+                }) {
+                    HStack(spacing: 5) {
+                        Text("🎛️")
+                        Text("Console")
+                            .font(.system(size: 12, weight: .bold))
+                    }
+                    .padding(.horizontal, 11)
+                    .padding(.vertical, 7)
+                    .background(
+                        RoundedRectangle(cornerRadius: 8)
+                            .fill(selectedLauncherTab == 4 ? Color(hex: "#A855F7").opacity(0.24) : Color.clear)
+                    )
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 8)
+                            .stroke(selectedLauncherTab == 4 ? Color(hex: "#A855F7") : Color.clear, lineWidth: 1)
+                    )
+                    .foregroundColor(selectedLauncherTab == 4 ? Color(hex: "#D8B4FE") : Color.white.opacity(0.65))
+                }
+                .buttonStyle(.plain)
+
+                Button(action: {
                     selectedLauncherTab = 1
                     if !controller.viteOnline {
                         controller.ensureViteStarted()
@@ -1401,6 +2321,29 @@ struct LauncherRootView: View {
                             .stroke(selectedLauncherTab == 1 ? Color(hex: "#00FFCC") : Color.clear, lineWidth: 1)
                     )
                     .foregroundColor(selectedLauncherTab == 1 ? Color(hex: "#00FFCC") : Color.white.opacity(0.65))
+                }
+                .buttonStyle(.plain)
+
+                Button(action: {
+                    selectedLauncherTab = 3
+                    controller.refreshSystemPermissions()
+                }) {
+                    HStack(spacing: 6) {
+                        Text("🛡️")
+                        Text("Setup")
+                            .font(.system(size: 12, weight: .bold))
+                    }
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 7)
+                    .background(
+                        RoundedRectangle(cornerRadius: 8)
+                            .fill(selectedLauncherTab == 3 ? Color(hex: "#F59E0B").opacity(0.22) : Color.clear)
+                    )
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 8)
+                            .stroke(selectedLauncherTab == 3 ? Color(hex: "#F59E0B") : Color.clear, lineWidth: 1)
+                    )
+                    .foregroundColor(selectedLauncherTab == 3 ? Color(hex: "#FDE047") : Color.white.opacity(0.65))
                 }
                 .buttonStyle(.plain)
             }
@@ -1441,6 +2384,196 @@ struct LauncherRootView: View {
         }
     }
 
+    private var setupPermissionsView: some View {
+        ScrollView {
+            VStack(spacing: 12) {
+                // Header Strip
+                HStack(spacing: 10) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("🛡️ macOS Permissions & New-Machine Setup")
+                            .font(.system(size: 15, weight: .heavy, design: .rounded))
+                            .foregroundColor(.white)
+                        Text("Verify permissions, install to /Applications, and eliminate recurring macOS security popups.")
+                            .font(.system(size: 11.5))
+                            .foregroundColor(Color.white.opacity(0.65))
+                    }
+                    Spacer()
+                    Button(action: {
+                        controller.refreshSystemPermissions()
+                        controller.statusBanner = "🔄 Refreshed macOS permission & workspace diagnostics."
+                    }) {
+                        Text("🔄 Refresh Status")
+                            .font(.system(size: 11.5, weight: .bold))
+                            .padding(.horizontal, 11)
+                            .padding(.vertical, 6)
+                            .background(Color(hex: "#00F2FE").opacity(0.16))
+                            .overlay(RoundedRectangle(cornerRadius: 7).stroke(Color(hex: "#00F2FE").opacity(0.5), lineWidth: 1))
+                            .foregroundColor(Color(hex: "#00F2FE"))
+                            .clipShape(RoundedRectangle(cornerRadius: 7))
+                    }
+                    .buttonStyle(.plain)
+                }
+                .padding(14)
+                .background(RoundedRectangle(cornerRadius: 12).fill(Color(hex: "#12182C").opacity(0.95)))
+                .overlay(RoundedRectangle(cornerRadius: 12).stroke(Color(hex: "#F59E0B").opacity(0.35), lineWidth: 1))
+
+                // Card 1: App Location, Workspace & Signing Identity
+                VStack(alignment: .leading, spacing: 10) {
+                    Text("1. INSTALLATION, WORKSPACE & CODE SIGNING")
+                        .font(.system(size: 10.5, weight: .heavy))
+                        .foregroundColor(Color(hex: "#00F2FE"))
+
+                    setupRow(
+                        ok: FileManager.default.fileExists(atPath: controller.config.projectPath + "/package.json"),
+                        title: "Studio Workspace & Node.js",
+                        detail: "\(controller.config.projectPath)  •  Node: \(controller.nodeBinaryDetected)",
+                        primaryLabel: "📁 Browse Folder…",
+                        primaryAction: { controller.chooseProjectDirectory() },
+                        secondaryLabel: nil,
+                        secondaryAction: nil
+                    )
+
+                    setupRow(
+                        ok: controller.runningFromApplications,
+                        title: "Install in /Applications (Recommended)",
+                        detail: controller.runningFromApplications
+                            ? "Running cleanly from /Applications/DJ VFX Launcher.app"
+                            : (controller.installedInApplications
+                                ? "Installed in /Applications — launch from Applications so Vite doesn't watch the .app bundle"
+                                : "Copy DJ VFX Launcher.app to /Applications to avoid App Management warnings"),
+                        primaryLabel: controller.installedInApplications ? "↻ Update /Applications" : "⬇️ Install to /Applications",
+                        primaryAction: { controller.installToApplications() },
+                        secondaryLabel: nil,
+                        secondaryAction: nil
+                    )
+
+                    setupRow(
+                        ok: !controller.isAdHocSigned,
+                        title: "Persistent Code-Signing Certificate",
+                        detail: controller.isAdHocSigned
+                            ? "Current: \(controller.codeSignIdentity) — Create a free 'DJ VFX Local Dev' Code Signing cert in Keychain Access & rebuild so macOS remembers approvals forever."
+                            : "Signed with: \(controller.codeSignIdentity)",
+                        primaryLabel: "🔐 Keychain Access",
+                        primaryAction: { controller.openKeychainAccess() },
+                        secondaryLabel: nil,
+                        secondaryAction: nil
+                    )
+                }
+                .padding(14)
+                .background(RoundedRectangle(cornerRadius: 12).fill(Color.white.opacity(0.04)))
+                .overlay(RoundedRectangle(cornerRadius: 12).stroke(Color.white.opacity(0.10), lineWidth: 1))
+
+                // Card 2: macOS Privacy & Security One-Click Deep Links
+                VStack(alignment: .leading, spacing: 10) {
+                    Text("2. MACOS PRIVACY & SECURITY PERMISSIONS (1-CLICK SETTINGS)")
+                        .font(.system(size: 10.5, weight: .heavy))
+                        .foregroundColor(Color(hex: "#FDE047"))
+
+                    setupRow(
+                        ok: controller.accessibilityGranted,
+                        title: "Accessibility (Full Screen & Primary Screen Rescue)",
+                        detail: controller.accessibilityGranted
+                            ? "Granted — Full Screen launch & 🖥️ Primary Screen rescue ready."
+                            : "Required so 🖥️ Primary Screen can pull Full Screen Chrome/Safari windows off turned-off monitors.",
+                        primaryLabel: "⚡ Request",
+                        primaryAction: { controller.requestAccessibilityPrompt() },
+                        secondaryLabel: "Open Settings",
+                        secondaryAction: { controller.openSystemPrivacyPane("Privacy_Accessibility") }
+                    )
+
+                    setupRow(
+                        ok: controller.chromeAutomationStatus == "Granted",
+                        title: "Automation (Chrome & Safari Session Control)",
+                        detail: "Status: \(controller.chromeAutomationStatus) — Needed for Chrome tab reuse (no duplicate sessions) & closing VFX tabs on Stop VFX.",
+                        primaryLabel: "🧪 Test Chrome",
+                        primaryAction: { controller.testChromeAutomationPermission() },
+                        secondaryLabel: "Open Settings",
+                        secondaryAction: { controller.openSystemPrivacyPane("Privacy_Automation") }
+                    )
+
+                    setupRow(
+                        ok: true,
+                        title: "Files & Folders (Video Loop Libraries)",
+                        detail: "Allow Documents Folder (or Full Disk Access) if your video loops live in ~/Documents or external drives.",
+                        primaryLabel: "📂 Files & Folders",
+                        primaryAction: { controller.openSystemPrivacyPane("Privacy_FilesAndFolders") },
+                        secondaryLabel: "Full Disk Access",
+                        secondaryAction: { controller.openSystemPrivacyPane("Privacy_AllFiles") }
+                    )
+
+                    setupRow(
+                        ok: controller.runningFromApplications,
+                        title: "App Management",
+                        detail: "Only needed if macOS warns 'prevented from modifying apps'. Moving to /Applications + Vite ignore eliminates most triggers.",
+                        primaryLabel: "⚙️ App Management",
+                        primaryAction: { controller.openSystemPrivacyPane("Privacy_AppManagement") },
+                        secondaryLabel: nil,
+                        secondaryAction: nil
+                    )
+                }
+                .padding(14)
+                .background(RoundedRectangle(cornerRadius: 12).fill(Color.white.opacity(0.04)))
+                .overlay(RoundedRectangle(cornerRadius: 12).stroke(Color.white.opacity(0.10), lineWidth: 1))
+            }
+            .padding(.bottom, 8)
+        }
+    }
+
+    private func setupRow(
+        ok: Bool,
+        title: String,
+        detail: String,
+        primaryLabel: String,
+        primaryAction: @escaping () -> Void,
+        secondaryLabel: String?,
+        secondaryAction: (() -> Void)?
+    ) -> some View {
+        HStack(spacing: 10) {
+            Text(ok ? "✅" : "⚠️")
+                .font(.system(size: 14))
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title)
+                    .font(.system(size: 12.5, weight: .bold))
+                    .foregroundColor(.white)
+                Text(detail)
+                    .font(.system(size: 11))
+                    .foregroundColor(Color.white.opacity(0.62))
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            Spacer()
+            HStack(spacing: 6) {
+                Button(action: primaryAction) {
+                    Text(primaryLabel)
+                        .font(.system(size: 11, weight: .bold))
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 6)
+                        .background(Color(hex: "#00F2FE").opacity(0.16))
+                        .overlay(RoundedRectangle(cornerRadius: 7).stroke(Color(hex: "#00F2FE").opacity(0.45), lineWidth: 1))
+                        .foregroundColor(Color(hex: "#00F2FE"))
+                        .clipShape(RoundedRectangle(cornerRadius: 7))
+                }
+                .buttonStyle(.plain)
+
+                if let secLabel = secondaryLabel, let secAct = secondaryAction {
+                    Button(action: secAct) {
+                        Text(secLabel)
+                            .font(.system(size: 11, weight: .semibold))
+                            .padding(.horizontal, 9)
+                            .padding(.vertical, 6)
+                            .background(Color.white.opacity(0.08))
+                            .overlay(RoundedRectangle(cornerRadius: 7).stroke(Color.white.opacity(0.20), lineWidth: 1))
+                            .foregroundColor(.white)
+                            .clipShape(RoundedRectangle(cornerRadius: 7))
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+        }
+        .padding(10)
+        .background(RoundedRectangle(cornerRadius: 9).fill(Color.black.opacity(0.28)))
+        .overlay(RoundedRectangle(cornerRadius: 9).stroke(ok ? Color(hex: "#22C55E").opacity(0.25) : Color(hex: "#F59E0B").opacity(0.30), lineWidth: 1))
+    }
+
     private var flightDeckView: some View {
         VStack(spacing: 10) {
             HStack(spacing: 12) {
@@ -1478,9 +2611,7 @@ struct LauncherRootView: View {
                 }
 
                 Button(action: {
-                    if let url = URL(string: "http://localhost:5173/flight-deck.html") {
-                        NSWorkspace.shared.open(url)
-                    }
+                    controller.openURLInPreferredBrowser("http://localhost:5173/flight-deck.html", fullscreenOverride: false)
                 }) {
                     HStack(spacing: 6) {
                         Text("↗ Open in External Browser")
@@ -1546,6 +2677,30 @@ struct LauncherRootView: View {
                     .buttonStyle(.plain)
                 }
 
+                Button(action: { controller.openConsoleTab() }) {
+                    Text("🎛️ Console Tab")
+                        .font(.system(size: 11, weight: .bold))
+                        .padding(.horizontal, 9)
+                        .padding(.vertical, 5)
+                        .background(Color(hex: "#A855F7").opacity(0.20))
+                        .overlay(RoundedRectangle(cornerRadius: 6).stroke(Color(hex: "#A855F7").opacity(0.65), lineWidth: 1))
+                        .foregroundColor(Color(hex: "#E9D5FF"))
+                }
+                .buttonStyle(.plain)
+                .help("Open the Detached DJ VFX Console in the Launcher's Console tab")
+
+                Button(action: { controller.openConsoleInSeparateWindow() }) {
+                    Text("🪟 Console Screen")
+                        .font(.system(size: 11, weight: .bold))
+                        .padding(.horizontal, 9)
+                        .padding(.vertical, 5)
+                        .background(Color(hex: "#00E5FF").opacity(0.16))
+                        .overlay(RoundedRectangle(cornerRadius: 6).stroke(Color(hex: "#00E5FF").opacity(0.6), lineWidth: 1))
+                        .foregroundColor(Color(hex: "#67E8F9"))
+                }
+                .buttonStyle(.plain)
+                .help("Pop out the Detached DJ VFX Console into a separate browser window for another screen")
+
                 Button(action: { controller.copyPadDeckLanUrl() }) {
                     Text("📋 Copy iPad URL")
                         .font(.system(size: 11, weight: .bold))
@@ -1601,6 +2756,116 @@ struct LauncherRootView: View {
             FlightDeckWebView(url: URL(string: "http://localhost:8080/pad?r=\(padDeckReloadNonce)")!)
                 .clipShape(RoundedRectangle(cornerRadius: 12))
                 .overlay(RoundedRectangle(cornerRadius: 12).stroke(Color(hex: "#FF00AA").opacity(0.32), lineWidth: 1))
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+    }
+
+    private var consoleView: some View {
+        VStack(spacing: 10) {
+            HStack(spacing: 10) {
+                HStack(spacing: 6) {
+                    Circle()
+                        .fill(controller.viteOnline ? Color(hex: "#00FF88") : Color(hex: "#FF3B30"))
+                        .frame(width: 8, height: 8)
+                    Text("🎛️ Detached Master Console")
+                        .font(.system(size: 13, weight: .bold))
+                        .foregroundColor(.white)
+                    Text("•")
+                        .foregroundColor(.gray)
+                    Text("http://localhost:5173/?mode=controller")
+                        .font(.system(size: 11, design: .monospaced))
+                        .foregroundColor(Color(hex: "#D8B4FE").opacity(0.9))
+                        .lineLimit(1)
+                }
+
+                Spacer()
+
+                if !controller.viteOnline {
+                    Button(action: {
+                        controller.ensureViteStarted()
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) {
+                            controller.checkPorts()
+                            consoleReloadNonce += 1
+                        }
+                    }) {
+                        Text("⚡ Start Studio (:5173)")
+                            .font(.system(size: 11, weight: .bold))
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 5)
+                            .background(Color(hex: "#F59E0B").opacity(0.2))
+                            .overlay(RoundedRectangle(cornerRadius: 6).stroke(Color(hex: "#F59E0B"), lineWidth: 1))
+                            .foregroundColor(Color(hex: "#F59E0B"))
+                    }
+                    .buttonStyle(.plain)
+                }
+
+                Button(action: { controller.fitLauncherWindowToScreen() }) {
+                    Text("⛶ Fit Screen")
+                        .font(.system(size: 11, weight: .bold))
+                        .padding(.horizontal, 9)
+                        .padding(.vertical, 5)
+                        .background(Color(hex: "#A855F7").opacity(0.20))
+                        .overlay(RoundedRectangle(cornerRadius: 6).stroke(Color(hex: "#A855F7").opacity(0.65), lineWidth: 1))
+                        .foregroundColor(Color(hex: "#E9D5FF"))
+                }
+                .buttonStyle(.plain)
+                .help("Expand Launcher window to fill your full display for maximum Console space")
+
+                Button(action: { selectedLauncherTab = 2 }) {
+                    Text("📱 Pad Deck")
+                        .font(.system(size: 11, weight: .bold))
+                        .padding(.horizontal, 9)
+                        .padding(.vertical, 5)
+                        .background(Color(hex: "#FF00AA").opacity(0.18))
+                        .overlay(RoundedRectangle(cornerRadius: 6).stroke(Color(hex: "#FF00AA").opacity(0.55), lineWidth: 1))
+                        .foregroundColor(Color(hex: "#FF88CC"))
+                }
+                .buttonStyle(.plain)
+
+                Button(action: { controller.openConsoleInSeparateWindow("chrome") }) {
+                    Text("🪟 Chrome Window")
+                        .font(.system(size: 11, weight: .bold))
+                        .padding(.horizontal, 9)
+                        .padding(.vertical, 5)
+                        .background(Color(hex: "#00F2FE").opacity(0.15))
+                        .overlay(RoundedRectangle(cornerRadius: 6).stroke(Color(hex: "#00F2FE").opacity(0.55), lineWidth: 1))
+                        .foregroundColor(Color(hex: "#00F2FE"))
+                }
+                .buttonStyle(.plain)
+
+                Button(action: { controller.openConsoleInSeparateWindow("safari") }) {
+                    Text("🧭 Safari Window")
+                        .font(.system(size: 11, weight: .bold))
+                        .padding(.horizontal, 9)
+                        .padding(.vertical, 5)
+                        .background(Color.white.opacity(0.08))
+                        .overlay(RoundedRectangle(cornerRadius: 6).stroke(Color.white.opacity(0.22), lineWidth: 1))
+                        .foregroundColor(.white)
+                }
+                .buttonStyle(.plain)
+
+                Button(action: {
+                    controller.checkPorts()
+                    consoleReloadNonce += 1
+                }) {
+                    Text("↻")
+                        .font(.system(size: 12, weight: .bold))
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 5)
+                        .background(Color.white.opacity(0.08))
+                        .overlay(RoundedRectangle(cornerRadius: 6).stroke(Color.white.opacity(0.2), lineWidth: 1))
+                        .foregroundColor(.white)
+                }
+                .buttonStyle(.plain)
+            }
+            .padding(.horizontal, 14)
+            .padding(.vertical, 8)
+            .background(RoundedRectangle(cornerRadius: 10).fill(Color(hex: "#101426").opacity(0.75)))
+            .overlay(RoundedRectangle(cornerRadius: 10).stroke(Color.white.opacity(0.08), lineWidth: 1))
+
+            FlightDeckWebView(url: URL(string: "http://localhost:5173/?mode=controller&r=\(consoleReloadNonce)")!)
+                .clipShape(RoundedRectangle(cornerRadius: 12))
+                .overlay(RoundedRectangle(cornerRadius: 12).stroke(Color(hex: "#A855F7").opacity(0.38), lineWidth: 1))
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
     }
@@ -1766,6 +3031,48 @@ struct LauncherRootView: View {
                 .buttonStyle(.plain)
 
                 Button(action: {
+                    controller.moveVfxBrowserScreensToPrimaryDisplay()
+                }) {
+                    HStack(spacing: 6) {
+                        Text("🖥️")
+                        Text("Primary Screen")
+                            .font(.system(size: 13, weight: .bold))
+                    }
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 11)
+                    .foregroundColor(Color(hex: "#34D399"))
+                    .background(Color(hex: "#10B981").opacity(0.15))
+                    .clipShape(RoundedRectangle(cornerRadius: 10))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 10)
+                            .stroke(Color(hex: "#10B981").opacity(0.45), lineWidth: 1)
+                    )
+                }
+                .buttonStyle(.plain)
+                .help("Move any open DJ VFX Chrome or Safari windows onto the Primary Display (rescues windows stranded on turned-off external monitors)")
+
+                Button(action: {
+                    controller.toggleMasterLighting()
+                }) {
+                    HStack(spacing: 6) {
+                        Text(controller.lightingEnabled ? "💡" : "🌑")
+                        Text(controller.lightingEnabled ? "Lights: ON" : "Lights: OFF")
+                            .font(.system(size: 13, weight: .bold))
+                    }
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 11)
+                    .foregroundColor(controller.lightingEnabled ? Color(hex: "#FDE047") : Color(hex: "#94A3B8"))
+                    .background(controller.lightingEnabled ? Color(hex: "#F59E0B").opacity(0.24) : Color.white.opacity(0.07))
+                    .clipShape(RoundedRectangle(cornerRadius: 10))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 10)
+                            .stroke(controller.lightingEnabled ? Color(hex: "#F59E0B").opacity(0.75) : Color.white.opacity(0.20), lineWidth: 1)
+                    )
+                }
+                .buttonStyle(.plain)
+                .help("Toggle Philips Hue & DMX Master Lighting ON/OFF (defaults OFF on startup)")
+
+                Button(action: {
                     controller.stopAllServices()
                 }) {
                     HStack(spacing: 7) {
@@ -1905,6 +3212,22 @@ struct LauncherRootView: View {
                     .fontWeight(.bold)
                     .foregroundColor(controller.bridgeOnline ? Color(hex: "#4ADE80") : Color.white.opacity(0.5))
             }
+
+            HStack(spacing: 6) {
+                Circle()
+                    .fill(controller.preferredAudioOnline ? Color(hex: "#22C55E") : Color(hex: "#F59E0B").opacity(0.75))
+                    .frame(width: 8, height: 8)
+                Text("Audio (\(controller.preferredAudioName)):")
+                    .foregroundColor(Color.white.opacity(0.65))
+                Text(controller.preferredAudioOnline ? "ONLINE" : "OFFLINE")
+                    .fontWeight(.bold)
+                    .foregroundColor(controller.preferredAudioOnline ? Color(hex: "#4ADE80") : Color(hex: "#FBBF24"))
+            }
+            .help(
+                controller.preferredAudioOnline
+                    ? "Preferred Audio Interface connected: \(controller.preferredAudioFullName)"
+                    : "Preferred Audio Interface (\(controller.preferredAudioFullName)) not detected"
+            )
 
             Divider()
                 .frame(height: 14)
@@ -2065,6 +3388,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSApp.setActivationPolicy(.regular)
+        if let appIcon = Bundle.main.image(forResource: "AppIcon") {
+            NSApp.applicationIconImage = appIcon
+        }
 
         controller.onMenuBarPreferenceChanged = { [weak self] in
             self?.syncMenuBarAndMenus()
@@ -2093,8 +3419,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         }
 
         let contentView = LauncherRootView(controller: controller)
+        let screenVisible = NSScreen.main?.visibleFrame ?? NSRect(x: 0, y: 0, width: 1440, height: 900)
+        let initW = min(1140, screenVisible.width - 48)
+        let initH = min(760, screenVisible.height - 48)
         let win = NSWindow(
-            contentRect: NSRect(x: 0, y: 0, width: 920, height: 540),
+            contentRect: NSRect(x: 0, y: 0, width: initW, height: initH),
             styleMask: [.titled, .closable, .miniaturizable, .resizable],
             backing: .buffered,
             defer: false
@@ -2123,6 +3452,67 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         return !(controller.config.showInMenuBar && controller.config.keepInMenuBarOnClose)
     }
 
+    func applicationWillTerminate(_ notification: Notification) {
+        controller.stopAllServicesSync()
+    }
+
+    private func makeMenuBarIcon(running: Bool) -> NSImage {
+        let size = NSSize(width: 20, height: 18)
+        let img = NSImage(size: size, flipped: false) { rect in
+            guard let ctx = NSGraphicsContext.current?.cgContext else { return false }
+            ctx.setShouldAntialias(true)
+
+            let cx: CGFloat = 9.0
+            let cy: CGFloat = 9.0
+            let outerR: CGFloat = 7.4
+
+            // Turntable platter ring
+            let ringRect = CGRect(x: cx - outerR, y: cy - outerR, width: outerR * 2, height: outerR * 2)
+            ctx.setLineWidth(1.55)
+            if running {
+                ctx.setStrokeColor(NSColor(calibratedRed: 0.0, green: 0.90, blue: 1.0, alpha: 0.95).cgColor)
+            } else {
+                ctx.setStrokeColor(NSColor.labelColor.cgColor)
+            }
+            ctx.strokeEllipse(in: ringRect)
+
+            // 5 precision equalizer bars inside the platter ring (matches Dock AppIcon!)
+            let heights: [CGFloat] = [4.0, 7.2, 10.0, 7.2, 4.0]
+            let barColors: [NSColor] = [
+                NSColor(calibratedRed: 0.0, green: 0.92, blue: 1.0, alpha: 1.0),
+                NSColor(calibratedRed: 0.42, green: 0.45, blue: 1.0, alpha: 1.0),
+                NSColor(calibratedRed: 0.72, green: 0.28, blue: 1.0, alpha: 1.0),
+                NSColor(calibratedRed: 1.0, green: 0.16, blue: 0.56, alpha: 1.0),
+                NSColor(calibratedRed: 1.0, green: 0.68, blue: 0.20, alpha: 1.0)
+            ]
+            let barW: CGFloat = 1.45
+            let gap: CGFloat = 0.85
+            let totalW = CGFloat(heights.count) * barW + CGFloat(heights.count - 1) * gap
+            let startX = cx - totalW * 0.5
+
+            for i in 0..<heights.count {
+                let bh = heights[i]
+                let bx = startX + CGFloat(i) * (barW + gap)
+                let by = cy - bh * 0.5
+                let bRect = CGRect(x: bx, y: by, width: barW, height: bh)
+                let bPath = CGPath(roundedRect: bRect, cornerWidth: 0.65, cornerHeight: 0.65, transform: nil)
+                ctx.setFillColor((running ? barColors[i] : NSColor.labelColor).cgColor)
+                ctx.addPath(bPath)
+                ctx.fillPath()
+            }
+
+            // Crisp live neon-emerald status indicator dot when Vite/Bridge active
+            if running {
+                let dotRect = CGRect(x: 14.5, y: 12.2, width: 4.5, height: 4.5)
+                ctx.setFillColor(NSColor(calibratedRed: 0.12, green: 0.94, blue: 0.55, alpha: 1.0).cgColor)
+                ctx.fillEllipse(in: dotRect)
+            }
+            return true
+        }
+        img.isTemplate = !running
+        return img
+    }
+
     func syncMenuBarAndMenus() {
         if controller.config.showInMenuBar {
             if statusItem == nil {
@@ -2130,7 +3520,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             }
             if let button = statusItem?.button {
                 let running = controller.viteOnline || controller.bridgeOnline
-                button.title = running ? "⚡ VFX ●" : "⚡ VFX"
+                button.image = makeMenuBarIcon(running: running)
+                button.imagePosition = .imageOnly
+                button.title = ""
+                button.toolTip = running ? "DJ VFX Studio — LIVE" : "DJ VFX Studio — Standby"
             }
             statusItem?.menu = buildStatusBarMenu()
         } else {
@@ -2146,7 +3539,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         let menu = NSMenu()
         let def = controller.defaultModeObj
 
-        let statusTitle = "DJ VFX — Vite: \(controller.viteOnline ? "ONLINE" : "OFF") | Bridge: \(controller.bridgeOnline ? "ONLINE" : "OFF")"
+        let statusTitle = "DJ VFX — Vite: \(controller.viteOnline ? "ONLINE" : "OFF") | Bridge: \(controller.bridgeOnline ? "ONLINE" : "OFF") | Audio: \(controller.preferredAudioOnline ? controller.preferredAudioName : "OFF")"
         let statusHeader = NSMenuItem(title: statusTitle, action: nil, keyEquivalent: "")
         statusHeader.isEnabled = false
         menu.addItem(statusHeader)
@@ -2213,6 +3606,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
 
         menu.addItem(NSMenuItem.separator())
 
+        let lightsMenuItem = NSMenuItem(
+            title: controller.lightingEnabled ? "💡 Lighting: ON (Click to Turn OFF)" : "🌑 Lighting: OFF (Click to Turn ON)",
+            action: #selector(handleToggleLighting),
+            keyEquivalent: "l"
+        )
+        lightsMenuItem.target = self
+        lightsMenuItem.state = controller.lightingEnabled ? .on : .off
+        menu.addItem(lightsMenuItem)
+
+        let movePrimaryItem = NSMenuItem(
+            title: "🖥️ Move VFX Screens to Primary Display",
+            action: #selector(handleMoveVfxToPrimaryDisplay),
+            keyEquivalent: "p"
+        )
+        movePrimaryItem.target = self
+        menu.addItem(movePrimaryItem)
+
         let stopItem = NSMenuItem(
             title: "⏹ Stop All VFX Services (:5173 & :8080)",
             action: #selector(handleStopServices),
@@ -2256,6 +3666,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         toggleTrayItem.target = self
         toggleTrayItem.state = controller.config.showInMenuBar ? .on : .off
         appMenu.addItem(toggleTrayItem)
+        let setupPermsItem = NSMenuItem(
+            title: "🛡️ Permissions & Setup…",
+            action: #selector(handleOpenSetupTab),
+            keyEquivalent: ","
+        )
+        setupPermsItem.target = self
+        appMenu.addItem(setupPermsItem)
         appMenu.addItem(NSMenuItem.separator())
         appMenu.addItem(withTitle: "Quit DJ VFX Launcher", action: #selector(handleQuit), keyEquivalent: "q").target = self
         appMenuItem.submenu = appMenu
@@ -2297,6 +3714,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         )
         scanItem.target = self
         hwMenu.addItem(scanItem)
+        let movePrimaryHwItem = NSMenuItem(
+            title: "🖥️ Move VFX Screens to Primary Display",
+            action: #selector(handleMoveVfxToPrimaryDisplay),
+            keyEquivalent: "p"
+        )
+        movePrimaryHwItem.target = self
+        hwMenu.addItem(movePrimaryHwItem)
+        let toggleLightsHwItem = NSMenuItem(
+            title: "💡 Toggle Master Lighting ON/OFF",
+            action: #selector(handleToggleLighting),
+            keyEquivalent: "l"
+        )
+        toggleLightsHwItem.target = self
+        hwMenu.addItem(toggleLightsHwItem)
         hwMenuItem.submenu = hwMenu
         mainMenu.addItem(hwMenuItem)
 
@@ -2308,6 +3739,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             controller.ensureBridgeStarted()
         }
         controller.triggerBridgeDeckScan()
+    }
+
+    @objc func handleMoveVfxToPrimaryDisplay() {
+        controller.moveVfxBrowserScreensToPrimaryDisplay()
+    }
+
+    @objc func handleToggleLighting() {
+        controller.toggleMasterLighting()
+    }
+
+    @objc func handleOpenSetupTab() {
+        openOrFocusMainWindow()
+        controller.requestedSetupTabNonce += 1
     }
 
     @objc func handleLaunchDefault() {

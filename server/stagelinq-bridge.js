@@ -166,7 +166,7 @@ function handleAllDecksOffline() {
             deck: d,
             bpm: 0,
             play: false,
-            fader: 0,
+            fader: undefined,
             artist: '',
             title: '',
             ecosystem: 'none',
@@ -200,7 +200,7 @@ function handleDeckUnloaded(deckNum) {
     currentDeck.title = '';
     currentDeck.play = false;
     currentDeck.bpm = 0;
-    currentDeck.fader = 0;
+    currentDeck.fader = undefined;
     currentDeck.isHardware = false;
     deckStatuses.set(deckNum, currentDeck);
     lastDeckWaveforms.delete(deckNum);
@@ -231,7 +231,16 @@ function handleIncomingTrack(trackData) {
     currentDeck.artist = trackData.artist || currentDeck.artist;
     currentDeck.title = trackData.title || currentDeck.title;
     currentDeck.bpm = trackData.bpm || currentDeck.bpm;
-    currentDeck.play = true;
+    // Preserve real play state when loading/cueing a track; only update if explicitly provided
+    if (trackData.play !== undefined) {
+        currentDeck.play = Boolean(trackData.play);
+    } else if (currentDeck.play === undefined) {
+        currentDeck.play = false;
+    }
+    if (trackData.fader !== undefined && Number.isFinite(Number(trackData.fader))) {
+        const rawF = Number(trackData.fader);
+        currentDeck.fader = Math.max(0, Math.min(1, rawF > 1.5 ? rawF / 100 : rawF));
+    }
     currentDeck.ecosystem = trackData.ecosystem || 'auto';
     currentDeck.isHardware = true;
     deckStatuses.set(deckNum, currentDeck);
@@ -240,7 +249,9 @@ function handleIncomingTrack(trackData) {
     broadcast({
         type: 'track',
         isHardware: true,
-        ...trackData
+        ...trackData,
+        play: currentDeck.play,
+        fader: currentDeck.fader
     });
 
     // Query on-the-wire / database pre-analyzed 3-band waveform (Denon Engine m.db / Rekordbox)
@@ -270,32 +281,79 @@ function handleIncomingTrack(trackData) {
     }).catch(err => console.warn('[Universal Bridge] Waveform lookup notice:', err.message));
 }
 
-function handleIncomingBPM(bpm, deckNum = 1, ecosystem = 'auto') {
+let masterHardwareTempo = 0;
+
+function isDeckOnAirServer(d) {
+    if (!d) return false;
+    if (d.fader !== undefined && d.fader !== null) {
+        return Number(d.fader) > 0.05;
+    }
+    return Boolean(d.play);
+}
+
+function handleIncomingBPM(bpm, deckNum = 1, ecosystem = 'auto', opts = {}) {
     if (ecosystem === 'stagelinq' || ecosystem === 'pioneer') {
         markHardwareActivity();
     }
-    if (bpm > 40 && bpm < 300) {
+    const numBpm = Number(bpm);
+    if (Number.isFinite(numBpm) && numBpm > 40 && numBpm < 300) {
+        const nowMs = Date.now();
         const currentDeck = deckStatuses.get(deckNum) || { deck: deckNum };
-        currentDeck.bpm = bpm;
+        const isLiveBpm = Boolean(opts.isLiveBpm);
+
+        // Protect live pitched BPM from being overwritten by unpitched /Track/CurrentBPM packets
+        if (!isLiveBpm && currentDeck._lastLiveBpmMs && (nowMs - currentDeck._lastLiveBpmMs < 2500)) {
+            currentDeck.trackBpm = numBpm;
+            deckStatuses.set(deckNum, currentDeck);
+            return;
+        }
+
+        currentDeck.bpm = numBpm;
+        if (isLiveBpm) {
+            currentDeck.liveBpm = numBpm;
+            currentDeck._lastLiveBpmMs = nowMs;
+        }
         currentDeck.isHardware = true;
         deckStatuses.set(deckNum, currentDeck);
         saveBridgeState();
 
-        // Only update master console BPM if this deck is actively playing, or if no other deck is playing
-        const otherPlaying = Array.from(deckStatuses.values()).some(d => d.deck !== deckNum && d.play && (d.fader === undefined || d.fader > 0.5));
-        const thisDeckIsPlaying = currentDeck.play;
+        // Strict On-Air Deck Priority:
+        // Never allow a cued off-air deck (fader <= 0.05) to overwrite master BPM while another deck is playing on-air!
+        const allDecks = Array.from(deckStatuses.values());
+        const otherPlayingOnAir = allDecks.some(d => d.deck !== deckNum && d.play && isDeckOnAirServer(d));
+        const thisDeckOnAir = isDeckOnAirServer(currentDeck);
+        const thisDeckPlayingOnAir = Boolean(currentDeck.play && thisDeckOnAir);
 
-        if (thisDeckIsPlaying || !otherPlaying) {
-            const nowMs = Date.now();
-            const bpmDiff = Math.abs(bpm - (lastBpm || 0));
+        let shouldDriveMaster = false;
+        if (thisDeckPlayingOnAir) {
+            // If multiple decks are playing on-air, prefer the one with the highest fader (or master flag)
+            const strongerOther = allDecks.some(d =>
+                d.deck !== deckNum &&
+                d.play &&
+                isDeckOnAirServer(d) &&
+                ((d.fader ?? 0.5) > (currentDeck.fader ?? 0.5) + 0.08)
+            );
+            shouldDriveMaster = !strongerOther;
+        } else if (!otherPlayingOnAir) {
+            const otherFaderUp = allDecks.some(d => d.deck !== deckNum && d.fader !== undefined && d.fader > 0.05 && d.bpm > 40);
+            shouldDriveMaster = thisDeckOnAir || !otherFaderUp;
+        }
+
+        if (shouldDriveMaster) {
+            const bpmDiff = Math.abs(numBpm - (lastBpm || 0));
             const lastBpmSentAt = currentDeck._lastBpmBroadcastMs || 0;
-            lastBpm = bpm;
-            if (bpmDiff >= 0.02 || (nowMs - lastBpmSentAt) >= 500) {
+            lastBpm = numBpm;
+            if (bpmDiff >= 0.02 || (nowMs - lastBpmSentAt) >= 400) {
                 currentDeck._lastBpmBroadcastMs = nowMs;
                 broadcast({
                     type: 'bpm',
                     deck: deckNum,
-                    bpm,
+                    bpm: numBpm,
+                    liveBpm: currentDeck.liveBpm || numBpm,
+                    isLiveBpm,
+                    ...(masterHardwareTempo > 40 ? { masterTempo: masterHardwareTempo } : {}),
+                    ...(currentDeck.fader !== undefined ? { fader: currentDeck.fader } : {}),
+                    ...(currentDeck.play !== undefined ? { play: currentDeck.play } : {}),
                     isHardware: true,
                     ecosystem
                 });
@@ -377,6 +435,67 @@ const padDeckService = createPadDeckService({
 // Setup HTTP + WebSocket Server
 const server = http.createServer(async (req, res) => {
     const reqUrl = new URL(req.url, `http://${req.headers.host || 'localhost'}`);
+
+    // Handle Master Lighting REST API (/api/lighting/status|on|off|toggle) for Launcher, Pad Deck & Stream Deck
+    if (reqUrl.pathname.startsWith('/api/lighting')) {
+        res.setHeader('Access-Control-Allow-Origin', '*');
+        res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
+        res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
+        if (req.method === 'OPTIONS') {
+            res.writeHead(204);
+            res.end();
+            return;
+        }
+        const sub = reqUrl.pathname.replace(/^\/api\/lighting\/?/, '').toLowerCase();
+        if (sub === '' || sub === 'status') {
+            const st = hueService.getStatus();
+            res.writeHead(200, { 'Content-Type': 'application/json' });
+            res.end(JSON.stringify({ ok: true, ...st }));
+            return;
+        }
+        if (sub === 'on' || sub === 'off' || sub === 'toggle') {
+            const nextEnabled = (sub === 'on') ? true : (sub === 'off') ? false : !hueService.config.enabled;
+            hueService.updateConfig({ enabled: nextEnabled });
+            const targetGrp = hueService.config.targetGroup || '3';
+            if (nextEnabled) {
+                await hueService.turnOnLights(targetGrp).catch(() => {});
+            } else {
+                await hueService.turnOffLights(targetGrp).catch(() => {});
+            }
+            const st = hueService.getStatus();
+            broadcast({ type: 'hue_status', ...st });
+            broadcast({ type: 'set_master_lighting', enabled: nextEnabled });
+            padDeckService.updateLiveState({ lightingActive: nextEnabled, hueSync: nextEnabled, huePower: !!st.lightsOn });
+            res.writeHead(200, { 'Content-Type': 'application/json' });
+            res.end(JSON.stringify({ ok: true, enabled: nextEnabled, ...st }));
+            return;
+        }
+    }
+
+    // Intercept Pad Deck / Stream Deck master lighting actions directly on Bridge so they work even without a browser console open
+    if (
+        reqUrl.pathname === '/api/vfx/action/lighting_toggle' ||
+        reqUrl.pathname === '/api/vfx/action/lighting_on' ||
+        reqUrl.pathname === '/api/vfx/action/lighting_off'
+    ) {
+        res.setHeader('Access-Control-Allow-Origin', '*');
+        const act = reqUrl.pathname.split('/').pop();
+        const nextEnabled = (act === 'lighting_on') ? true : (act === 'lighting_off') ? false : !hueService.config.enabled;
+        hueService.updateConfig({ enabled: nextEnabled });
+        const targetGrp = hueService.config.targetGroup || '3';
+        if (nextEnabled) {
+            await hueService.turnOnLights(targetGrp).catch(() => {});
+        } else {
+            await hueService.turnOffLights(targetGrp).catch(() => {});
+        }
+        const st = hueService.getStatus();
+        broadcast({ type: 'hue_status', ...st });
+        broadcast({ type: 'set_master_lighting', enabled: nextEnabled });
+        padDeckService.updateLiveState({ lightingActive: nextEnabled, hueSync: nextEnabled, huePower: !!st.lightsOn });
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ ok: true, enabled: nextEnabled, ...st }));
+        return;
+    }
 
     // Handle 16-Pad Touch Deck (/pad) & Stream Deck / Universal VFX Control REST API (/api/vfx/*)
     if (
@@ -588,6 +707,7 @@ const server = http.createServer(async (req, res) => {
                         } catch (err) {}
                     }
                 }
+                videos.sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: 'base' }));
             }
 
             res.writeHead(200, {
@@ -601,11 +721,12 @@ const server = http.createServer(async (req, res) => {
                 videos
             }));
         } catch (err) {
-            res.writeHead(500, {
+            const permissionDenied = err && (err.code === 'EPERM' || err.code === 'EACCES');
+            res.writeHead(permissionDenied ? 403 : 500, {
                 'Content-Type': 'application/json',
                 'Access-Control-Allow-Origin': '*'
             });
-            res.end(JSON.stringify({ success: false, message: err.message }));
+            res.end(JSON.stringify({ success: false, permissionDenied, message: err.message }));
         }
         return;
     }
@@ -835,6 +956,21 @@ const server = http.createServer(async (req, res) => {
             'Access-Control-Allow-Origin': '*'
         });
         res.end(JSON.stringify(scanResult));
+        return;
+    }
+
+    // Handle Local Graceful Shutdown Request (invoked when quitting DJ VFX Launcher / Electron)
+    if (reqUrl.pathname === '/api/bridge/shutdown') {
+        const remote = req.socket?.remoteAddress || '';
+        const isLoopback = remote === '127.0.0.1' || remote === '::1' || remote === '::ffff:127.0.0.1';
+        if (!isLoopback) {
+            res.writeHead(403, { 'Content-Type': 'application/json' });
+            res.end(JSON.stringify({ ok: false, error: 'Shutdown only allowed from localhost' }));
+            return;
+        }
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ ok: true, status: 'shutting_down' }));
+        setTimeout(() => shutdownBridge('VFX Application quit'), 30);
         return;
     }
 
@@ -1084,15 +1220,22 @@ wss.on('connection', (ws, req) => {
                     }
                 }
             } else if (msg.type === 'set_hue_enabled') {
-                hueService.updateConfig({ enabled: !!msg.enabled });
-                if (msg.enabled) {
-                    await hueService.turnOnLights(hueService.config.targetGroup || '3');
-                } else {
-                    await hueService.turnOffLights(hueService.config.targetGroup || '3');
+                const nextEnabled = !!msg.enabled;
+                hueService.updateConfig({ enabled: nextEnabled });
+                if (msg.controlPhysical !== false) {
+                    if (nextEnabled) {
+                        await hueService.turnOnLights(hueService.config.targetGroup || '3');
+                    } else if (msg.turnOffPhysical) {
+                        await hueService.turnOffLights(hueService.config.targetGroup || '3');
+                    }
                 }
                 broadcast({
                     type: 'hue_status',
                     ...hueService.getStatus()
+                });
+                broadcast({
+                    type: 'set_master_lighting',
+                    enabled: nextEnabled
                 });
             } else if (msg.type === 'set_hue_room') {
                 if (msg.room) {
@@ -1498,6 +1641,13 @@ async function startStageLinq() {
             });
 
             // Immediately process track metadata and query pre-analyzed waveform across Engine OS m.db
+            // Do NOT force play=true on load — respect real PlayState / ExternalMixerVolume so cued tracks
+            // don't falsely hijack the on-air deck before the fader goes up!
+            const loadedPlayState = (status.playState !== undefined) ? Boolean(status.playState)
+                : (status.play !== undefined ? Boolean(status.play) : undefined);
+            const loadedFader = (status.externalMixerVolume !== undefined && Number.isFinite(Number(status.externalMixerVolume)))
+                ? Math.max(0, Math.min(1, Number(status.externalMixerVolume) > 1.5 ? Number(status.externalMixerVolume) / 100 : Number(status.externalMixerVolume)))
+                : undefined;
             handleIncomingTrack({
                 deck: deckNum,
                 artist,
@@ -1505,7 +1655,8 @@ async function startStageLinq() {
                 bpm: effectiveBpm,
                 key: status.key || '',
                 genre: status.genre || '',
-                play: true,
+                ...(loadedPlayState !== undefined ? { play: loadedPlayState } : {}),
+                ...(loadedFader !== undefined ? { fader: loadedFader } : {}),
                 ecosystem: 'stagelinq',
                 device: 'Denon Prime',
                 isHardware: true
@@ -1517,6 +1668,9 @@ async function startStageLinq() {
             markHardwareActivity();
             const deckNum = parseDeckNumber(status);
             const effectiveBpm = status.currentBpm || status.masterTempo || lastBpm || 126.0;
+            const npFader = (status.externalMixerVolume !== undefined && Number.isFinite(Number(status.externalMixerVolume)))
+                ? Math.max(0, Math.min(1, Number(status.externalMixerVolume) > 1.5 ? Number(status.externalMixerVolume) / 100 : Number(status.externalMixerVolume)))
+                : undefined;
             handleIncomingTrack({
                 deck: deckNum,
                 artist: status.artist || '',
@@ -1524,6 +1678,7 @@ async function startStageLinq() {
                 bpm: effectiveBpm,
                 key: status.key || '',
                 play: true,
+                ...(npFader !== undefined ? { fader: npFader } : {}),
                 master: !!status.masterStatus,
                 ecosystem: 'stagelinq',
                 device: 'Denon Prime',
@@ -1535,8 +1690,47 @@ async function startStageLinq() {
             if (!status) return;
             markHardwareActivity();
             const deckNum = parseDeckNumber(status);
+            if (status.masterTempo && status.masterTempo > 40 && status.masterTempo < 300) {
+                masterHardwareTempo = Number(status.masterTempo);
+            }
             if (status.currentBpm) {
-                handleIncomingBPM(status.currentBpm, deckNum, 'stagelinq');
+                handleIncomingBPM(status.currentBpm, deckNum, 'stagelinq', { isLiveBpm: false });
+            }
+            if (status.key || status.genre || status.trackLength || status.masterStatus !== undefined) {
+                const currentDeck = deckStatuses.get(deckNum) || { deck: deckNum };
+                if (status.key) currentDeck.key = String(status.key).trim();
+                if (status.genre) currentDeck.genre = String(status.genre).trim();
+                if (status.trackLength && Number(status.trackLength) > 0) currentDeck.duration = Number(status.trackLength);
+                if (status.masterStatus !== undefined) currentDeck.master = Boolean(status.masterStatus);
+                currentDeck.isHardware = true;
+                deckStatuses.set(deckNum, currentDeck);
+            }
+
+            // Sync ExternalMixerVolume (Engine OS true deck-mapped fader + crossfader level 0.0–1.0)
+            // Essential for SC5000/SC6000 + X1800/X1850 (where mixer CH faders are ignored) AND Prime 4/4+/Go!
+            if (status.externalMixerVolume !== undefined && status.externalMixerVolume !== null) {
+                const rawVol = Number(status.externalMixerVolume);
+                if (Number.isFinite(rawVol)) {
+                    const faderVal = Math.max(0, Math.min(1, rawVol > 1.5 ? rawVol / 100 : rawVol));
+                    const currentDeck = deckStatuses.get(deckNum) || { deck: deckNum };
+                    const prevFader = currentDeck.fader;
+                    currentDeck.fader = faderVal;
+                    currentDeck.externalMixerVolume = faderVal;
+                    currentDeck._lastExtVolMs = Date.now();
+                    currentDeck.isHardware = true;
+                    deckStatuses.set(deckNum, currentDeck);
+                    if (prevFader === undefined || Math.abs(prevFader - faderVal) > 0.004) {
+                        broadcast({
+                            type: 'deck_telemetry',
+                            deck: deckNum,
+                            fader: faderVal,
+                            externalMixerVolume: faderVal,
+                            ...(currentDeck.play !== undefined ? { play: currentDeck.play } : {}),
+                            isHardware: true,
+                            ecosystem: 'stagelinq'
+                        });
+                    }
+                }
             }
 
             // Sync play state from Denon Engine Player status
@@ -1555,6 +1749,7 @@ async function startStageLinq() {
                     type: 'deck_telemetry',
                     deck: deckNum,
                     play: isPlaying,
+                    ...(currentDeck.fader !== undefined ? { fader: currentDeck.fader } : {}),
                     isHardware: true,
                     ecosystem: 'stagelinq'
                 });
@@ -1571,6 +1766,11 @@ async function startStageLinq() {
                 if (trackSignature !== ' - ' && trackSignature !== lastDeckLoadedTracks.get(deckKey)) {
                     lastDeckLoadedTracks.set(deckKey, trackSignature);
                     const effectiveBpm = status.currentBpm || status.masterTempo || lastBpm || 126.0;
+                    const streamedPlay = (status.playState !== undefined) ? Boolean(status.playState)
+                        : (status.play !== undefined ? Boolean(status.play) : undefined);
+                    const streamedFader = (status.externalMixerVolume !== undefined && Number.isFinite(Number(status.externalMixerVolume)))
+                        ? Math.max(0, Math.min(1, Number(status.externalMixerVolume) > 1.5 ? Number(status.externalMixerVolume) / 100 : Number(status.externalMixerVolume)))
+                        : undefined;
                     console.log(`[StageLinq] 🔄 Deck ${deckNum} Track Metadata Streamed: ${trackSignature} (${effectiveBpm} BPM)`);
                     handleIncomingTrack({
                         deck: deckNum,
@@ -1578,7 +1778,8 @@ async function startStageLinq() {
                         title: status.title || '',
                         bpm: effectiveBpm,
                         key: status.key || '',
-                        play: status.playState ?? true,
+                        ...(streamedPlay !== undefined ? { play: streamedPlay } : {}),
+                        ...(streamedFader !== undefined ? { fader: streamedFader } : {}),
                         master: !!status.masterStatus,
                         ecosystem: 'stagelinq',
                         device: 'Denon Prime',
@@ -1592,7 +1793,7 @@ async function startStageLinq() {
         const deckLastBeatInt = new Map();
         const deckLastTelemetryTime = new Map();
 
-        // Listen for direct StateMap changes (Channel Faders, Crossfader, Deck Play states, Loop states)
+        // Listen for direct StateMap changes (ExternalMixerVolume, Channel Faders, Crossfader, Play states, Loop states)
         stagelinqInstance.on('message', (info, data) => {
             if (!data || !data.message) return;
             markHardwareActivity();
@@ -1600,8 +1801,85 @@ async function startStageLinq() {
             const json = data.message.json;
             if (!name || !json) return;
 
-            // Deck Track Loaded status: /Engine/Deck1/SongLoaded or /Engine/Deck2/SongLoaded
-            const songLoadedMatch = name.match(/Engine\/Deck(\d+)\/SongLoaded/i);
+            // Direct StateMap Live Pitched BPM: /Engine/Deck1..4/CurrentBPM (highest tempo priority!)
+            const liveBpmMatch = name.match(/Engine\/Deck(\d+)\/CurrentBPM$/i);
+            if (liveBpmMatch) {
+                const d = parseInt(liveBpmMatch[1], 10);
+                const val = Number(json.value ?? json.state);
+                if (Number.isFinite(val) && val > 40 && val < 300) {
+                    handleIncomingBPM(val, d, 'stagelinq', { isLiveBpm: true });
+                }
+            }
+
+            // Direct StateMap Unpitched Track Base BPM: /Engine/Deck1..4/Track/CurrentBPM (fallback only)
+            const trackBpmMatch = name.match(/Engine\/Deck(\d+)\/Track\/CurrentBPM$/i);
+            if (trackBpmMatch) {
+                const d = parseInt(trackBpmMatch[1], 10);
+                const val = Number(json.value ?? json.state);
+                if (Number.isFinite(val) && val > 40 && val < 300) {
+                    const currentDeck = deckStatuses.get(d) || { deck: d };
+                    currentDeck.trackBpm = val;
+                    currentDeck.isHardware = true;
+                    deckStatuses.set(d, currentDeck);
+                    handleIncomingBPM(val, d, 'stagelinq', { isLiveBpm: false });
+                }
+            }
+
+            // Direct StateMap Master Tempo: /Engine/Master/MasterTempo
+            if (/Engine\/Master\/MasterTempo$/i.test(name)) {
+                const val = Number(json.value ?? json.state);
+                if (Number.isFinite(val) && val > 40 && val < 300) {
+                    masterHardwareTempo = val;
+                }
+            }
+
+            // Direct StateMap Deck Master Status: /Engine/Deck1..4/MasterStatus
+            const masterStatusMatch = name.match(/Engine\/Deck(\d+)\/MasterStatus$/i);
+            if (masterStatusMatch) {
+                const d = parseInt(masterStatusMatch[1], 10);
+                const currentDeck = deckStatuses.get(d) || { deck: d };
+                currentDeck.master = Boolean(json.state ?? json.value);
+                currentDeck.isHardware = true;
+                deckStatuses.set(d, currentDeck);
+            }
+
+            // Direct StateMap Core Track Metadata: Key, Genre & TrackLength
+            const keyMatch = name.match(/Engine\/Deck(\d+)\/Track\/CurrentKey$/i);
+            if (keyMatch) {
+                const d = parseInt(keyMatch[1], 10);
+                const keyStr = String(json.string || json.value || '').trim();
+                if (keyStr) {
+                    const currentDeck = deckStatuses.get(d) || { deck: d };
+                    currentDeck.key = keyStr;
+                    currentDeck.isHardware = true;
+                    deckStatuses.set(d, currentDeck);
+                }
+            }
+            const genreMatch = name.match(/Engine\/Deck(\d+)\/Track\/Genre$/i);
+            if (genreMatch) {
+                const d = parseInt(genreMatch[1], 10);
+                const genreStr = String(json.string || json.value || '').trim();
+                if (genreStr) {
+                    const currentDeck = deckStatuses.get(d) || { deck: d };
+                    currentDeck.genre = genreStr;
+                    currentDeck.isHardware = true;
+                    deckStatuses.set(d, currentDeck);
+                }
+            }
+            const lenMatch = name.match(/Engine\/Deck(\d+)\/Track\/TrackLength$/i);
+            if (lenMatch) {
+                const d = parseInt(lenMatch[1], 10);
+                const lenVal = Number(json.value ?? json.state);
+                if (Number.isFinite(lenVal) && lenVal > 0) {
+                    const currentDeck = deckStatuses.get(d) || { deck: d };
+                    currentDeck.duration = lenVal;
+                    currentDeck.isHardware = true;
+                    deckStatuses.set(d, currentDeck);
+                }
+            }
+
+            // Deck Track Loaded status: /Engine/Deck1/Track/SongLoaded or /Engine/Deck1/SongLoaded
+            const songLoadedMatch = name.match(/Engine\/Deck(\d+)\/(?:Track\/)?SongLoaded/i);
             if (songLoadedMatch) {
                 const d = parseInt(songLoadedMatch[1], 10);
                 const isLoaded = Boolean(json.state ?? json.value);
@@ -1609,6 +1887,31 @@ async function startStageLinq() {
                     const deckKey = String(d);
                     lastDeckLoadedTracks.delete(deckKey);
                     handleDeckUnloaded(d);
+                }
+            }
+
+            // Direct StateMap ExternalMixerVolume: /Engine/Deck1..4/ExternalMixerVolume (true deck-mapped fader+xfader level 0..1)
+            const extVolMatch = name.match(/Engine\/Deck(\d+)\/ExternalMixerVolume/i);
+            if (extVolMatch) {
+                const d = parseInt(extVolMatch[1], 10);
+                const rawVol = (json.value !== undefined) ? Number(json.value) : (json.state ? 1.0 : 0.0);
+                if (Number.isFinite(rawVol)) {
+                    const faderVal = Math.max(0, Math.min(1, rawVol > 1.5 ? rawVol / 100 : rawVol));
+                    const currentDeck = deckStatuses.get(d) || { deck: d };
+                    currentDeck.fader = faderVal;
+                    currentDeck.externalMixerVolume = faderVal;
+                    currentDeck._lastExtVolMs = Date.now();
+                    currentDeck.isHardware = true;
+                    deckStatuses.set(d, currentDeck);
+                    broadcast({
+                        type: 'deck_telemetry',
+                        deck: d,
+                        fader: faderVal,
+                        externalMixerVolume: faderVal,
+                        ...(currentDeck.play !== undefined ? { play: currentDeck.play } : {}),
+                        isHardware: true,
+                        ecosystem: 'stagelinq'
+                    });
                 }
             }
 
@@ -1631,7 +1934,8 @@ async function startStageLinq() {
                             title: title,
                             artist: '',
                             bpm: currentDeck.bpm || lastBpm || 126.0,
-                            play: true,
+                            ...(currentDeck.play !== undefined ? { play: currentDeck.play } : {}),
+                            ...(currentDeck.fader !== undefined ? { fader: currentDeck.fader } : {}),
                             ecosystem: 'stagelinq',
                             device: 'Denon Prime',
                             isHardware: true
@@ -1658,7 +1962,8 @@ async function startStageLinq() {
                             title: currentDeck.title || '',
                             artist: artist,
                             bpm: currentDeck.bpm || lastBpm || 126.0,
-                            play: true,
+                            ...(currentDeck.play !== undefined ? { play: currentDeck.play } : {}),
+                            ...(currentDeck.fader !== undefined ? { fader: currentDeck.fader } : {}),
                             ecosystem: 'stagelinq',
                             device: 'Denon Prime',
                             isHardware: true
@@ -1668,22 +1973,29 @@ async function startStageLinq() {
             }
 
             // Mixer channel faders: /Mixer/CH1faderPosition, /Mixer/CH2faderPosition, etc.
+            // Used directly on standalone Prime mixers; defers to ExternalMixerVolume when active within last 4s
             const chMatch = name.match(/Mixer\/CH(\d+)faderPosition/i);
             if (chMatch) {
                 const ch = parseInt(chMatch[1], 10);
-                const faderVal = (json.value !== undefined) ? Number(json.value) : (json.state ? 1.0 : 0.0);
+                const rawF = (json.value !== undefined) ? Number(json.value) : (json.state ? 1.0 : 0.0);
+                const faderVal = Math.max(0, Math.min(1, rawF > 1.5 ? rawF / 100 : rawF));
                 const currentDeck = deckStatuses.get(ch) || { deck: ch };
-                currentDeck.fader = faderVal;
+                currentDeck.channelFader = faderVal;
                 currentDeck.isHardware = true;
-                deckStatuses.set(ch, currentDeck);
-
-                broadcast({
-                    type: 'deck_telemetry',
-                    deck: ch,
-                    fader: faderVal,
-                    isHardware: true,
-                    ecosystem: 'stagelinq'
-                });
+                const extVolFresh = currentDeck._lastExtVolMs && (Date.now() - currentDeck._lastExtVolMs < 4000);
+                if (!extVolFresh) {
+                    currentDeck.fader = faderVal;
+                    deckStatuses.set(ch, currentDeck);
+                    broadcast({
+                        type: 'deck_telemetry',
+                        deck: ch,
+                        fader: faderVal,
+                        isHardware: true,
+                        ecosystem: 'stagelinq'
+                    });
+                } else {
+                    deckStatuses.set(ch, currentDeck);
+                }
             }
 
             // Mixer Crossfader: /Mixer/CrossfaderPosition, /Mixer/crossfaderPosition, /Mixer/XFader
@@ -1774,7 +2086,7 @@ async function startStageLinq() {
             const nowMs = Date.now();
             beatData.decks.forEach((deckData, idx) => {
                 const deckNum = idx + 1;
-                if (deckData.bpm) handleIncomingBPM(deckData.bpm, deckNum, 'stagelinq');
+                if (deckData.bpm) handleIncomingBPM(deckData.bpm, deckNum, 'stagelinq', { isLiveBpm: true });
                 if (deckData.beat !== undefined) {
                     const currentBeatInt = Math.floor(deckData.beat);
                     const prevBeatInt = deckLastBeatInt.get(deckNum);
@@ -1830,9 +2142,12 @@ async function startStageLinq() {
                             progress,
                             beat: deckData.beat,
                             totalBeats: deckData.totalBeats,
-                            bpm: deckData.bpm || lastBpm,
+                            bpm: deckData.bpm || (currentStatus && currentStatus.liveBpm) || (currentStatus && currentStatus.bpm) || lastBpm,
+                            ...(deckData.bpm ? { liveBpm: deckData.bpm, isLiveBpm: true } : {}),
+                            ...(masterHardwareTempo > 40 ? { masterTempo: masterHardwareTempo } : {}),
                             play: currentStatus ? currentStatus.play : undefined,
                             fader: currentStatus ? currentStatus.fader : undefined,
+                            master: currentStatus ? currentStatus.master : undefined,
                             isHardware: true,
                             ecosystem: 'stagelinq'
                         };
