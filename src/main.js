@@ -3432,6 +3432,13 @@ async function init() {
             hudStatus.textContent = 'LIVE REACTIVE';
             hudStatus.style.borderColor = isSysAudio ? '#00d2ff' : isExt ? '#00ffcc' : '#ffaa00';
             hudStatus.style.color = isSysAudio ? '#00d2ff' : isExt ? '#00ffcc' : '#ffaa00';
+        } else if (audioProcessor && typeof audioProcessor.isAwaitingGesture === 'function' && audioProcessor.isAwaitingGesture()) {
+            const devInfo = audioProcessor.getCurrentDevice();
+            const cleanLabel = devInfo.label.length > 18 ? devInfo.label.slice(0, 16) + '...' : devInfo.label;
+            audioStatus.innerHTML = `<span style="color:#00ffcc" title="Click anywhere to activate ${devInfo.label}">● ${cleanLabel} (Click)</span>`;
+            if (audioDeviceBadge) audioDeviceBadge.textContent = isUmc404hdDevice(devInfo.label) ? 'UMC404HD' : 'READY';
+            hudStatus.textContent = 'CLICK TO ARM AUDIO';
+            updateAudioFallbackUI(false, devInfo.label, false);
         } else {
             audioStatus.innerHTML = `<span style="color:#ffaa00">● Simulated Audio</span>`;
             if (audioDeviceBadge) audioDeviceBadge.textContent = 'SIM';
@@ -12663,6 +12670,23 @@ async function init() {
             currentRenderFrameMs = Number(frameDelta.toFixed(1));
             frameCount = 0;
             lastFpsTime = now;
+
+            // Report live visualizer FPS & active scene to Bridge (:8080) every 1s for Native Launcher HUD
+            if (!isControllerMode && stagelinqClient && typeof stagelinqClient.sendSync === 'function' && (!window._lastVfxTelemetrySentMs || now - window._lastVfxTelemetrySentMs >= 1000)) {
+                window._lastVfxTelemetrySentMs = now;
+                const curFxIdx = (vfx && typeof vfx.getCurrentFX === 'function') ? vfx.getCurrentFX() : 0;
+                const memMb = (performance && performance.memory && performance.memory.usedJSHeapSize)
+                    ? Math.round(performance.memory.usedJSHeapSize / (1024 * 1024))
+                    : 0;
+                stagelinqClient.sendSync({
+                    type: 'vfx_telemetry',
+                    fps: currentRenderFps,
+                    frameMs: currentRenderFrameMs,
+                    sceneIndex: curFxIdx,
+                    sceneName: FX_NAMES[curFxIdx] || `Scene ${curFxIdx + 1}`,
+                    memMb
+                });
+            }
         }
         let data = null;
 

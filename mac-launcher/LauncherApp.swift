@@ -203,6 +203,11 @@ final class VFXLauncherController: ObservableObject {
     @Published var liveTrackDeck: Int = 1
     @Published var liveTrackKey: String = ""
     @Published var liveTrackPlaying: Bool = false
+    @Published var liveFps: Int = 0
+    @Published var liveFrameMs: Double = 0
+    @Published var liveSceneName: String = ""
+    @Published var liveMemMb: Int = 0
+    @Published var liveFpsFresh: Bool = false
     @Published var isRunningPreGigCheck: Bool = false
     @Published var showPreGigPanel: Bool = false
     @Published var preGigResults: [PreGigCheckItem] = []
@@ -510,6 +515,11 @@ final class VFXLauncherController: ObservableObject {
             var trDeck = 1
             var trKey = ""
             var trPlaying = false
+            var vFps = 0
+            var vFrameMs: Double = 0
+            var vScene = ""
+            var vMemMb = 0
+            var vFpsFresh = false
 
             if bOnline {
                 if let url = URL(string: "http://127.0.0.1:8080/api/lighting/status") {
@@ -534,6 +544,11 @@ final class VFXLauncherController: ObservableObject {
                         trDeck = (obj["deck"] as? Int) ?? 1
                         trKey = (obj["key"] as? String) ?? ""
                         trPlaying = (obj["play"] as? Bool) ?? false
+                        vFps = (obj["fps"] as? Int) ?? Int((obj["fps"] as? Double) ?? 0)
+                        vFrameMs = (obj["frameMs"] as? Double) ?? 0
+                        vScene = (obj["sceneName"] as? String) ?? ""
+                        vMemMb = (obj["memMb"] as? Int) ?? 0
+                        vFpsFresh = (obj["fpsFresh"] as? Bool) ?? false
                     }
                 }
             }
@@ -546,6 +561,11 @@ final class VFXLauncherController: ObservableObject {
             let finalDeck = trDeck
             let finalKey = trKey
             let finalPlaying = trPlaying
+            let finalFps = vFps
+            let finalFrameMs = vFrameMs
+            let finalScene = vScene
+            let finalMemMb = vMemMb
+            let finalFpsFresh = vFpsFresh
             await MainActor.run {
                 let changed = (self.viteOnline != vOnline)
                     || (self.bridgeOnline != bOnline)
@@ -566,6 +586,11 @@ final class VFXLauncherController: ObservableObject {
                 self.liveTrackDeck = finalDeck
                 self.liveTrackKey = finalKey
                 self.liveTrackPlaying = finalPlaying
+                self.liveFps = finalFps
+                self.liveFrameMs = finalFrameMs
+                self.liveSceneName = finalScene
+                self.liveMemMb = finalMemMb
+                self.liveFpsFresh = finalFpsFresh
                 if changed {
                     self.onMenuBarPreferenceChanged?()
                 }
@@ -3715,11 +3740,29 @@ struct LauncherRootView: View {
         VStack(spacing: 8) {
             // 4-Tile Live Hardware & Services Status Deck at the Top
             HStack(spacing: 10) {
+                let fpsColor: Color = controller.liveFpsFresh
+                    ? (controller.liveFps >= 55 ? Color(hex: "#22C55E") : (controller.liveFps >= 40 ? Color(hex: "#F59E0B") : Color(hex: "#EF4444")))
+                    : Color(hex: "#22C55E")
+                let visualsValue: String = controller.viteOnline
+                    ? (controller.liveFpsFresh && controller.liveFps > 0 ? "\(controller.liveFps) FPS" : "ONLINE")
+                    : "STOPPED"
+                let visualsSub: String = controller.viteOnline
+                    ? (controller.liveFpsFresh && controller.liveFps > 0
+                        ? "\(String(format: "%.1fms", controller.liveFrameMs))\(controller.liveMemMb > 0 ? " • \(controller.liveMemMb)MB" : " • WebGL")"
+                        : "3D WebGL Ready")
+                    : "Click Chrome or Safari"
+
                 statusDeckTile(
                     title: "VISUALS (:5173)",
-                    value: controller.viteOnline ? "ONLINE" : "STOPPED",
-                    subtitle: controller.viteOnline ? "3D WebGL Ready" : "Click Chrome or Safari",
-                    isOnline: controller.viteOnline
+                    value: visualsValue,
+                    subtitle: visualsSub,
+                    isOnline: controller.viteOnline,
+                    onlineColor: fpsColor
+                )
+                .help(
+                    controller.liveFpsFresh && !controller.liveSceneName.isEmpty
+                        ? "Live Renderer: \(controller.liveFps) FPS (\(String(format: "%.1fms", controller.liveFrameMs))) • \(controller.liveSceneName)\(controller.liveMemMb > 0 ? " • JS Heap \(controller.liveMemMb) MB" : "")"
+                        : "Vite 3D WebGL Visualizer Server (:5173)"
                 )
 
                 statusDeckTile(
@@ -3811,6 +3854,24 @@ struct LauncherRootView: View {
                         .padding(.vertical, 3)
                         .background(Color(hex: "#A855F7").opacity(0.22))
                         .clipShape(RoundedRectangle(cornerRadius: 5))
+                }
+
+                if controller.liveFpsFresh && controller.liveFps > 0 {
+                    let pillColor: Color = controller.liveFps >= 55
+                        ? Color(hex: "#4ADE80")
+                        : (controller.liveFps >= 40 ? Color(hex: "#FBBF24") : Color(hex: "#F87171"))
+                    Text("\(controller.liveFps) FPS")
+                        .font(.system(size: 11, weight: .black, design: .monospaced))
+                        .foregroundColor(pillColor)
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 3)
+                        .background(pillColor.opacity(0.14))
+                        .clipShape(RoundedRectangle(cornerRadius: 6))
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 6)
+                                .stroke(pillColor.opacity(0.42), lineWidth: 1)
+                        )
+                        .help("Live WebGL Frame Rate (\(String(format: "%.1fms", controller.liveFrameMs)) frame\(controller.liveMemMb > 0 ? ", \(controller.liveMemMb) MB JS heap" : ""))")
                 }
 
                 Text(hasBpm ? String(format: "%.1f BPM", controller.liveTrackBpm) : "---.- BPM")

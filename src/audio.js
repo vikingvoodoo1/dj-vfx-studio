@@ -16,6 +16,53 @@ export async function setupAudio(onDeviceListChange) {
     let currentDeviceLabel = 'Default Audio Input';
 
     let isConnected = false;
+    let awaitingGesture = false;
+    let pendingResumeDeviceId = null;
+    let suspendedSinceMs = 0;
+
+    function teardownActiveStream() {
+        if (currentStream) {
+            try {
+                currentStream.getTracks().forEach(track => {
+                    track.onended = null;
+                    track.onmute = null;
+                    track.onunmute = null;
+                    track.stop();
+                });
+            } catch (e) {}
+            currentStream = null;
+        }
+        if (currentSource) {
+            try { currentSource.disconnect(); } catch (e) {}
+            currentSource = null;
+        }
+        if (currentSplitter) {
+            try { currentSplitter.disconnect(); } catch (e) {}
+            currentSplitter = null;
+        }
+        if (currentMerger) {
+            try { currentMerger.disconnect(); } catch (e) {}
+            currentMerger = null;
+        }
+        if (analyserL) {
+            try { analyserL.disconnect(); } catch (e) {}
+        }
+        if (analyserR) {
+            try { analyserR.disconnect(); } catch (e) {}
+        }
+    }
+
+    async function tryResumeAudioContext(timeoutMs = 150) {
+        if (!audioCtx) return false;
+        if (audioCtx.state === 'running') return true;
+        try {
+            await Promise.race([
+                audioCtx.resume().catch(() => {}),
+                new Promise(resolve => setTimeout(resolve, timeoutMs))
+            ]);
+        } catch (e) {}
+        return audioCtx.state === 'running';
+    }
 
     // Calibrated baseline parameters for smooth, impactful response
     let gainMultiplier = 1.0;
@@ -59,28 +106,78 @@ export async function setupAudio(onDeviceListChange) {
                 // Ignore if background oscillator restricted
             }
 
-            // Unconditional auto-resume listeners on focus, blur, visibility change, statechange & click
+            // Unconditional auto-resume listeners on focus, pageshow, visibility, pointerdown, keydown & click
             const autoResume = () => {
-                if (audioCtx && (audioCtx.state === 'suspended' || audioCtx.state === 'interrupted')) {
-                    audioCtx.resume().catch(() => {});
+                if (!audioCtx) return;
+                if (audioCtx.state === 'suspended' || audioCtx.state === 'interrupted') {
+                    audioCtx.resume().then(() => {
+                        if (audioCtx && audioCtx.state === 'running') {
+                            suspendedSinceMs = 0;
+                            if (awaitingGesture && pendingResumeDeviceId && !isConnecting) {
+                                const target = pendingResumeDeviceId;
+                                awaitingGesture = false;
+                                connectDevice(target);
+                            }
+                        }
+                    }).catch(() => {});
+                } else if (audioCtx.state === 'running') {
+                    suspendedSinceMs = 0;
+                    if (awaitingGesture && pendingResumeDeviceId && !isConnecting) {
+                        const target = pendingResumeDeviceId;
+                        awaitingGesture = false;
+                        connectDevice(target);
+                    }
                 }
             };
 
             audioCtx.onstatechange = () => {
-                if (audioCtx.state === 'suspended' || audioCtx.state === 'interrupted') {
+                if (!audioCtx) return;
+                if (audioCtx.state === 'running') {
+                    suspendedSinceMs = 0;
+                    if (awaitingGesture && pendingResumeDeviceId && !isConnecting) {
+                        const target = pendingResumeDeviceId;
+                        awaitingGesture = false;
+                        connectDevice(target);
+                    }
+                } else if (audioCtx.state === 'suspended' || audioCtx.state === 'interrupted') {
+                    if (!suspendedSinceMs) suspendedSinceMs = performance.now();
                     audioCtx.resume().catch(() => {});
                 }
             };
 
             window.addEventListener('focus', autoResume);
-            window.addEventListener('blur', autoResume);
             window.addEventListener('pageshow', autoResume);
             document.addEventListener('visibilitychange', autoResume);
-            window.addEventListener('mouseenter', autoResume);
-            window.addEventListener('click', autoResume);
+            window.addEventListener('pointerdown', autoResume, { passive: true });
+            window.addEventListener('keydown', autoResume, { passive: true });
+            window.addEventListener('click', autoResume, { passive: true });
 
-            // Active keep-alive watchdog timer
-            setInterval(autoResume, 1500);
+            // Active keep-alive + Chromium AudioFIFO leak guard watchdog (every 1.5s):
+            // NEVER leave a live MediaStream attached to a suspended AudioContext (prevents 6-9GB AudioFIFO leak!)
+            setInterval(() => {
+                if (!audioCtx) return;
+                if (audioCtx.state === 'running') {
+                    suspendedSinceMs = 0;
+                    if (awaitingGesture && pendingResumeDeviceId && !isConnecting) {
+                        const target = pendingResumeDeviceId;
+                        awaitingGesture = false;
+                        connectDevice(target);
+                    }
+                    return;
+                }
+                audioCtx.resume().catch(() => {});
+                if (currentStream) {
+                    const now = performance.now();
+                    if (!suspendedSinceMs) suspendedSinceMs = now;
+                    if (now - suspendedSinceMs >= 2500) {
+                        console.warn('[Audio Engine] 🛡️ AudioContext stayed suspended >2.5s — pausing live MediaStream to prevent Chromium AudioFIFO RAM leak until resumed.');
+                        pendingResumeDeviceId = currentDeviceId || 'default';
+                        awaitingGesture = true;
+                        isConnected = false;
+                        teardownActiveStream();
+                    }
+                }
+            }, 1500);
         }
     }
 
@@ -107,35 +204,7 @@ export async function setupAudio(onDeviceListChange) {
         initAudioContext();
 
         // Disconnect existing stream if any
-        if (currentStream) {
-            try {
-                currentStream.getTracks().forEach(track => {
-                    track.onended = null;
-                    track.onmute = null;
-                    track.stop();
-                });
-            } catch (e) {}
-            currentStream = null;
-        }
-        if (currentSource) {
-            try { currentSource.disconnect(); } catch (e) {}
-            currentSource = null;
-        }
-        if (currentSplitter) {
-            try { currentSplitter.disconnect(); } catch (e) {}
-            currentSplitter = null;
-        }
-        if (currentMerger) {
-            try { currentMerger.disconnect(); } catch (e) {}
-            currentMerger = null;
-        }
-
-        if (analyserL) {
-            try { analyserL.disconnect(); } catch (e) {}
-        }
-        if (analyserR) {
-            try { analyserR.disconnect(); } catch (e) {}
-        }
+        teardownActiveStream();
 
         if (deviceId === 'deck-live') {
             isConnecting = false;
@@ -211,12 +280,41 @@ export async function setupAudio(onDeviceListChange) {
         }
 
         try {
-            currentStream = stream;
-
             const audioTrack = stream.getAudioTracks()[0];
             const trackSettings = (audioTrack && typeof audioTrack.getSettings === 'function') ? audioTrack.getSettings() : null;
             currentDeviceId = (trackSettings && trackSettings.deviceId) ? trackSettings.deviceId : deviceId;
             currentDeviceLabel = audioTrack?.label || (deviceId === 'default' ? 'Default Audio Input' : 'Deck Audio Line-In');
+
+            // CRITICAL CHROMIUM MEMORY GUARD:
+            // Attempt a fast non-blocking AudioContext resume BEFORE creating MediaStreamAudioSourceNode.
+            // If Chrome Autoplay Policy keeps AudioContext suspended (no user click yet), immediately stop
+            // the stream tracks so Chromium's AudioFIFO NEVER buffers gigabytes of undrained PCM in RAM,
+            // and auto-attach seamlessly on the very first click/keypress!
+            const isCtxRunning = await tryResumeAudioContext(150);
+            if (!isCtxRunning) {
+                try {
+                    stream.getTracks().forEach(t => {
+                        t.onended = null;
+                        t.onmute = null;
+                        t.stop();
+                    });
+                } catch (e) {}
+                currentStream = null;
+                pendingResumeDeviceId = currentDeviceId;
+                awaitingGesture = true;
+                isConnected = false;
+                console.log(`[Audio Engine] ⏸️ AudioContext suspended by browser autoplay policy — deferring live "${currentDeviceLabel}" capture until first click (0 MB AudioFIFO leak).`);
+                if (onDeviceListChange) {
+                    const devs = await getAudioDevices();
+                    onDeviceListChange(devs, currentDeviceId);
+                }
+                return { success: true, awaitingGesture: true, label: currentDeviceLabel };
+            }
+
+            awaitingGesture = false;
+            pendingResumeDeviceId = null;
+            suspendedSinceMs = 0;
+            currentStream = stream;
 
             if (audioTrack) {
                 audioTrack.onended = () => {
@@ -273,10 +371,6 @@ export async function setupAudio(onDeviceListChange) {
             if (analyserR) {
                 try { analyserR.disconnect(currentDrainNode); } catch (e) {}
                 analyserR.connect(currentDrainNode);
-            }
-
-            if (audioCtx.state === 'suspended' || audioCtx.state === 'interrupted') {
-                await audioCtx.resume();
             }
 
             isConnected = true;
@@ -491,14 +585,18 @@ export async function setupAudio(onDeviceListChange) {
 
     return {
         isConnected: () => isConnected,
+        isAwaitingGesture: () => awaitingGesture,
         getAudioContext: () => audioCtx,
         getCurrentDevice: () => ({ id: currentDeviceId, label: currentDeviceLabel }),
         getDevices: getAudioDevices,
         switchDevice: connectDevice,
         captureSystemAudio: connectDisplayAudio,
         resume: async () => {
-            if (audioCtx && audioCtx.state === 'suspended') {
-                await audioCtx.resume();
+            const running = await tryResumeAudioContext(150);
+            if (running && awaitingGesture && pendingResumeDeviceId && !isConnecting) {
+                const target = pendingResumeDeviceId;
+                awaitingGesture = false;
+                await connectDevice(target);
             }
         },
 

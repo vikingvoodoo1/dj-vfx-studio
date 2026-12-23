@@ -432,6 +432,15 @@ const padDeckService = createPadDeckService({
     })
 });
 
+let lastVfxTelemetry = {
+    fps: 0,
+    frameMs: 0,
+    sceneIndex: -1,
+    sceneName: '',
+    memMb: 0,
+    updatedAt: 0
+};
+
 // Setup HTTP + WebSocket Server
 const server = http.createServer(async (req, res) => {
     const reqUrl = new URL(req.url, `http://${req.headers.host || 'localhost'}`);
@@ -463,6 +472,7 @@ const server = http.createServer(async (req, res) => {
 
         const primaryBpm = (primary && (primary.liveBpm || primary.bpm)) || masterHardwareTempo || lastBpm || 0;
         const firstDevice = connectedDevices.size > 0 ? Array.from(connectedDevices.values())[0] : '';
+        const fpsFresh = lastVfxTelemetry.updatedAt > 0 && (Date.now() - lastVfxTelemetry.updatedAt < 5000);
         res.writeHead(200, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({
             ok: true,
@@ -475,7 +485,12 @@ const server = http.createServer(async (req, res) => {
             bpm: (primaryBpm > 40 && primaryBpm < 300) ? Number(primaryBpm) : 0,
             key: (primary && primary.key) ? primary.key : '',
             play: Boolean(primary && primary.play),
-            fader: (primary && primary.fader !== undefined) ? primary.fader : null
+            fader: (primary && primary.fader !== undefined) ? primary.fader : null,
+            fps: fpsFresh ? lastVfxTelemetry.fps : 0,
+            frameMs: fpsFresh ? lastVfxTelemetry.frameMs : 0,
+            sceneName: fpsFresh ? lastVfxTelemetry.sceneName : '',
+            memMb: fpsFresh ? lastVfxTelemetry.memMb : 0,
+            fpsFresh
         }));
         return;
     }
@@ -1215,6 +1230,17 @@ wss.on('connection', (ws, req) => {
     ws.on('message', async (raw) => {
         try {
             const msg = JSON.parse(raw);
+            if (msg.type === 'vfx_telemetry') {
+                lastVfxTelemetry = {
+                    fps: Number(msg.fps) || 0,
+                    frameMs: Number(msg.frameMs) || 0,
+                    sceneIndex: Number.isFinite(Number(msg.sceneIndex)) ? Number(msg.sceneIndex) : -1,
+                    sceneName: typeof msg.sceneName === 'string' ? msg.sceneName : '',
+                    memMb: Number(msg.memMb) || 0,
+                    updatedAt: Date.now()
+                };
+                return;
+            }
             if (padDeckService.handleWsMessage(ws, msg)) {
                 return;
             }
