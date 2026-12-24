@@ -458,6 +458,12 @@ export function renderDJDeckHUD(ctx, width, height, d1, d2, bpm, beatPhase, tran
 
     const theme = (options && options.theme === 'christmas') ? 'christmas' : 'hellfire';
     const isXmas = theme === 'christmas';
+    const renderSection = (options && options.section) ? options.section : 'all';
+    const drawTopSection = (renderSection === 'all' || renderSection === 'top');
+    const drawWaveSection = (renderSection === 'all' || renderSection === 'wave');
+    const hardwareConnectedOpt = (options && options.hardwareConnected !== undefined) ? Boolean(options.hardwareConnected) : null;
+    const waitingForMusicOpt = Boolean(options && options.waitingForMusic);
+    const calmFactorOpt = (options && typeof options.calmFactor === 'number') ? Math.max(0, Math.min(1, options.calmFactor)) : 0.0;
     // Live transition & dissolution smoke intensity fed from shared DeckWaveCore (fixes dead animDeckSmoke!)
     const liveTransSmoke = (options && typeof options.transitionSmoke === 'number') ? options.transitionSmoke : 0.0;
     const liveD1Smoke = (options && typeof options.deck1Smoke === 'number') ? options.deck1Smoke : 0.0;
@@ -465,9 +471,18 @@ export function renderDJDeckHUD(ctx, width, height, d1, d2, bpm, beatPhase, tran
     animDeck1Smoke = Math.max(liveD1Smoke, liveTransSmoke * 0.92);
     animDeck2Smoke = Math.max(liveD2Smoke, liveTransSmoke * 0.92);
 
-    ctx.clearRect(0, 0, width, height);
+    if (renderSection === 'all') {
+        ctx.clearRect(0, 0, width, height);
+    }
     ctx.shadowColor = 'transparent';
     ctx.shadowBlur = 0;
+
+    function formatMMSS(secVal) {
+        const s = Math.max(0, Math.floor(Number(secVal) || 0));
+        const m = Math.floor(s / 60);
+        const r = s % 60;
+        return `${m}:${r.toString().padStart(2, '0')}`;
+    }
 
     const padX = 70;
     const rightX = width - padX;
@@ -602,20 +617,23 @@ export function renderDJDeckHUD(ctx, width, height, d1, d2, bpm, beatPhase, tran
         ctx.fill();
         ctx.stroke();
 
-        // 6. Deck Tag Pill above needle (e.g. "D1" or "D2")
+        // 6. Deck Tag Pill above needle (e.g. "D1 1:42"), clamped cleanly away from edge time badges
         const tagText = label || `D${deckNum}`;
-        ctx.font = 'bold 9px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
-        const tagW = ctx.measureText(tagText).width + 8;
+        ctx.font = '700 11px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
+        const tagW = ctx.measureText(tagText).width + 12;
+        const minTagCenter = padX + 122 + tagW * 0.5;
+        const maxTagCenter = rightX - 168 - tagW * 0.5;
+        const tagCenterX = Math.max(minTagCenter, Math.min(maxTagCenter, needleX));
         ctx.beginPath();
-        ctx.roundRect(needleX - tagW / 2, topY - 14, tagW, 13, 3);
-        ctx.fillStyle = deckColor === '#ff4d2e' ? 'rgba(255, 77, 46, 0.35)' : 'rgba(255, 170, 20, 0.35)';
+        ctx.roundRect(tagCenterX - tagW / 2, topY - 15, tagW, 15, 4);
+        ctx.fillStyle = deckColor === '#ff4d2e' ? 'rgba(120, 24, 12, 0.88)' : (isXmas ? 'rgba(10, 28, 22, 0.90)' : 'rgba(42, 22, 6, 0.88)');
         ctx.fill();
         ctx.strokeStyle = deckColor;
-        ctx.lineWidth = 1.0;
+        ctx.lineWidth = 1.1;
         ctx.stroke();
         ctx.fillStyle = '#ffffff';
         ctx.textAlign = 'center';
-        ctx.fillText(tagText, needleX, topY - 4);
+        ctx.fillText(tagText, tagCenterX, topY - 4);
 
         // Bottom diamond anchor
         ctx.beginPath();
@@ -672,20 +690,18 @@ export function renderDJDeckHUD(ctx, width, height, d1, d2, bpm, beatPhase, tran
         const hasTrack = Boolean(deckObj && deckObj.title && deckObj.title.trim() !== '' && deckObj.title !== 'No Track Loaded' && deckObj.title !== '—' && !deckObj.unloaded && !deckObj.offline);
         const hasRealSamples = Boolean(hasTrack && (Array.isArray(deckObj.samples) || ArrayBuffer.isView(deckObj.samples)) && deckObj.samples.length >= 6);
 
-        if (!hasRealSamples) {
-            // Track is not loaded or has not been mapped out yet: render sleek standby guide rail without synthetic wave bars
+        if (!hasTrack) {
+            // No track loaded: render sleek standby guide rail
             const deckLabel = (profileType === 2) ? 'DECK 2' : 'DECK 1';
             const midRailY = topY + h * 0.52;
 
             ctx.save();
-            // Subtle brushed track groove slot
-            ctx.fillStyle = 'rgba(10, 6, 4, 0.35)';
+            ctx.fillStyle = 'rgba(10, 6, 4, 0.42)';
             ctx.beginPath();
             ctx.roundRect(x + 2, topY + 4, w - 4, h - 8, 4);
             ctx.fill();
 
-            // Dashed standby alignment guide
-            ctx.strokeStyle = (profileType === 2) ? 'rgba(255, 77, 46, 0.22)' : 'rgba(255, 170, 0, 0.22)';
+            ctx.strokeStyle = (profileType === 2) ? 'rgba(255, 77, 46, 0.28)' : 'rgba(255, 170, 0, 0.28)';
             ctx.lineWidth = 1.0;
             ctx.setLineDash([6, 8]);
             ctx.beginPath();
@@ -694,20 +710,23 @@ export function renderDJDeckHUD(ctx, width, height, d1, d2, bpm, beatPhase, tran
             ctx.stroke();
             ctx.setLineDash([]);
 
-            // Standby indicator readout
-            ctx.font = 'bold 11px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
+            ctx.font = '700 12px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
             ctx.textAlign = 'center';
-            ctx.fillStyle = (profileType === 2) ? 'rgba(255, 120, 80, 0.38)' : 'rgba(255, 190, 80, 0.38)';
-            const standbyText = (deckObj && deckObj.offline)
+            ctx.fillStyle = (profileType === 2) ? 'rgba(255, 145, 105, 0.55)' : 'rgba(255, 210, 110, 0.55)';
+            const isDeckOnline = hardwareConnectedOpt !== null ? hardwareConnectedOpt : Boolean(deckObj && !deckObj.offline);
+            const standbyText = (!isDeckOnline)
                 ? `[ ${deckLabel} OFFLINE — AWAITING HARDWARE LINK ]`
-                : `[ ${deckLabel} ARMED — WAITING FOR TRACK ON ENGINE OS ]`;
-            ctx.fillText(standbyText, x + w / 2, midRailY - 6);
+                : `[ ${deckLabel} CONNECTED — WAITING FOR MUSIC ]`;
+            ctx.fillText(standbyText, x + w / 2, midRailY - 5);
             ctx.restore();
             return;
         }
 
-        // Cache waveform bars onto an offscreen canvas: renders 2,160 fillRect calls ONCE per track+theme instead of every frame
-        const cacheKey = `${theme}_${profileType}_${deckObj.title || ''}_${deckObj.samples.length}_${Math.round(w)}_${Math.round(h)}`;
+        // Cache waveform bars onto an offscreen canvas: renders ONCE per track+theme instead of every frame.
+        // Uses authentic Engine OS / Rekordbox samples when present, or a deterministic musical track-seeded
+        // full-track overview structure when streaming/pending so the top overview bar is NEVER blank.
+        const sampleSig = hasRealSamples ? `hw_${deckObj.samples.length}` : `synth_${Math.round(deckObj.duration || 300)}`;
+        const cacheKey = `${theme}_${profileType}_${deckObj.title || ''}_${deckObj.artist || ''}_${sampleSig}_${Math.round(w)}_${Math.round(h)}`;
         let cachedCanvas = _railWaveformCache.get(cacheKey);
 
         if (!cachedCanvas && typeof document !== 'undefined') {
@@ -718,45 +737,74 @@ export function renderDJDeckHUD(ctx, width, height, d1, d2, bpm, beatPhase, tran
 
             const numBars = Math.floor(w / 2.5);
             const barW = w / numBars;
-            const waveBaseY = h - 5;
-            const maxBarH = h - 10;
-            const totalTriplets = Math.floor(deckObj.samples.length / 3);
+            const waveBaseY = h - 7;
+            const maxBarH = h - 14;
+            const totalTriplets = hasRealSamples ? Math.floor(deckObj.samples.length / 3) : 0;
+
+            // Deterministic hash seed from track title + artist for fallback overview waveform
+            let seedHash = profileType * 1337 + 97;
+            if (!hasRealSamples) {
+                const seedStr = `${deckObj.title || ''}|${deckObj.artist || ''}|${deckObj.duration || 300}`;
+                for (let k = 0; k < seedStr.length; k++) {
+                    seedHash = ((seedHash << 5) - seedHash + seedStr.charCodeAt(k)) | 0;
+                }
+                seedHash = (Math.abs(seedHash) % 10000) / 1000.0 + 1.13;
+            }
 
             for (let i = 0; i < numBars; i++) {
                 const u = i / numBars;
                 const bx = i * barW;
 
-                const sIdx = Math.floor(u * totalTriplets) * 3;
-                const r = (deckObj.samples[sIdx] || 0) / 255.0;     // Bass
-                const g = (deckObj.samples[sIdx + 1] || 0) / 255.0; // Mid
-                const b = (deckObj.samples[sIdx + 2] || 0) / 255.0; // High
-                const profile = Math.max(0.06, Math.min(1.0, r * 0.52 + g * 0.34 + b * 0.14));
+                let r, g, b;
+                if (hasRealSamples) {
+                    const sIdx = Math.floor(u * totalTriplets) * 3;
+                    r = (deckObj.samples[sIdx] || 0) / 255.0;     // Bass
+                    g = (deckObj.samples[sIdx + 1] || 0) / 255.0; // Mid
+                    b = (deckObj.samples[sIdx + 2] || 0) / 255.0; // High
+                } else {
+                    // Authentic DJ track phrasing envelope: intro -> build -> drop 1 -> breakdown -> drop 2 -> outro
+                    let phraseEnv = 0.78;
+                    if (u < 0.11) phraseEnv = 0.24 + (u / 0.11) * 0.42;
+                    else if (u < 0.18) phraseEnv = 0.66 + ((u - 0.11) / 0.07) * 0.28;
+                    else if (u < 0.46) phraseEnv = 0.88 + 0.10 * Math.sin(u * 42.0 + seedHash);
+                    else if (u < 0.58) phraseEnv = 0.34 + 0.14 * Math.sin((u - 0.46) * 26.0 + seedHash * 1.7);
+                    else if (u < 0.64) phraseEnv = 0.48 + ((u - 0.58) / 0.06) * 0.48;
+                    else if (u < 0.88) phraseEnv = 0.90 + 0.10 * Math.cos(u * 38.0 + seedHash * 2.3);
+                    else phraseEnv = Math.max(0.16, 0.86 * (1.0 - (u - 0.88) / 0.12));
+
+                    const beatMod = 0.78 + 0.22 * Math.abs(Math.sin(u * 320.0 + seedHash * 7.1));
+                    const jitter1 = 0.5 + 0.5 * Math.sin(i * 1.73 + seedHash * 11.3);
+                    const jitter2 = 0.5 + 0.5 * Math.cos(i * 3.17 + seedHash * 5.9);
+                    const jitter3 = 0.5 + 0.5 * Math.sin(i * 5.41 + seedHash * 3.7);
+                    r = Math.min(1.0, phraseEnv * beatMod * (0.68 + 0.32 * jitter1));
+                    g = Math.min(1.0, phraseEnv * (0.50 + 0.46 * jitter2));
+                    b = Math.min(1.0, phraseEnv * (0.28 + 0.58 * jitter3));
+                }
+
+                const profile = Math.max(0.08, Math.min(1.0, r * 0.52 + g * 0.34 + b * 0.14));
                 const sum = r + g + b + 0.03;
-                const subRatio = Math.max(0.12, Math.min(0.85, (r + 0.01) / sum));
+                const subRatio = Math.max(0.14, Math.min(0.84, (r + 0.01) / sum));
                 const midRatio = Math.max(subRatio + 0.10, Math.min(0.95, (r + g + 0.01) / sum));
 
                 const totalH = profile * maxBarH;
                 const bH = totalH * subRatio;
                 const mH = totalH * midRatio;
 
-                // Base layer
                 if (bH > 1.0) {
                     cCtx.fillStyle = colorScheme.bass;
                     cCtx.fillRect(bx, waveBaseY - bH, barW - 0.5, bH);
                 }
-                // Mid layer
                 if (mH > bH) {
                     cCtx.fillStyle = colorScheme.mid;
                     cCtx.fillRect(bx, waveBaseY - mH, barW - 0.5, mH - bH);
                 }
-                // High peak layer
                 if (totalH > mH) {
                     cCtx.fillStyle = colorScheme.high;
                     cCtx.fillRect(bx, waveBaseY - totalH, barW - 0.5, totalH - mH);
                 }
             }
 
-            // Amber/yellow warm glow wash over waveform
+            // Warm/festive top shimmer wash over overview waveform
             const washGrad = cCtx.createLinearGradient(0, 0, 0, h);
             washGrad.addColorStop(0.0, colorScheme.washTop);
             washGrad.addColorStop(0.5, colorScheme.washMid);
@@ -791,20 +839,38 @@ export function renderDJDeckHUD(ctx, width, height, d1, d2, bpm, beatPhase, tran
 
     const isDualBlend = d1Visible && d2Visible;
 
+    function normalizeDeckDurationSec(deckObj, bpmNum, fallbackSec) {
+        const raw = deckObj ? Number(deckObj.duration) : 0;
+        const tBeats = deckObj ? Number(deckObj.totalBeats) : 0;
+        const estFromBeats = (tBeats > 0 && bpmNum > 40 && bpmNum < 300) ? (tBeats / bpmNum) * 60.0 : 0;
+        if (!Number.isFinite(raw) || raw <= 0) return estFromBeats > 0 ? estFromBeats : fallbackSec;
+        // Denon StageLinQ /Engine/DeckN/Track/TrackLength arrives in PCM samples (e.g. 20,327,849 @ 44.1kHz = 7:41)
+        if (raw > 250000) {
+            const sr = deckObj && Number(deckObj.sampleRate);
+            if (sr >= 22050 && sr <= 192000) return raw / sr;
+            const sec44 = raw / 44100.0;
+            const sec48 = raw / 48000.0;
+            if (estFromBeats > 20) return Math.abs(sec48 - estFromBeats) < Math.abs(sec44 - estFromBeats) ? sec48 : sec44;
+            return sec44;
+        }
+        if (raw > 7200) return raw / 1000.0;
+        return raw;
+    }
+
     const d1Bpm = (d1 && d1.bpm && !d1.offline) ? Number(d1.bpm).toFixed(1) : (hasD1Track ? Number(bpm).toFixed(1) : '--.-');
     const d1Title = hasD1Track ? d1.title.toUpperCase() : (d1 && d1.offline ? 'STANDBY — OFFLINE' : 'ARMED - READY');
     const d1Artist = hasD1Track ? (d1.artist || 'LIVE').toUpperCase() : (d1 && d1.offline ? 'DECK 1 OFFLINE • CONNECT HARDWARE' : 'DECK 1 STANDBY • LOAD TRACK ON ENGINE OS');
     const d1Key = hasD1Track ? (d1.key || '9A') : 'STANDBY';
-    const totalSec1 = (d1 && d1.duration) ? d1.duration : 364;
-    const el1 = prog1 * totalSec1;
+    const totalSec1 = normalizeDeckDurationSec(d1, Number(d1Bpm) || Number(bpm) || 126, 364);
+    const el1 = Math.max(0, Math.min(totalSec1, prog1 * totalSec1));
     const rem1 = Math.max(0, totalSec1 - el1);
 
     const d2Bpm = (d2 && d2.bpm && !d2.offline) ? Number(d2.bpm).toFixed(1) : (hasD2Track ? Number(bpm).toFixed(1) : '--.-');
     const d2Title = hasD2Track ? d2.title.toUpperCase() : (d2 && d2.offline ? 'STANDBY — OFFLINE' : 'ARMED - READY');
     const d2Artist = hasD2Track ? (d2.artist || 'LIVE').toUpperCase() : (d2 && d2.offline ? 'DECK 2 OFFLINE • CONNECT HARDWARE' : 'DECK 2 STANDBY • LOAD TRACK ON ENGINE OS');
     const d2Key = hasD2Track ? (d2.key || '8A') : 'STANDBY';
-    const totalSec2 = (d2 && d2.duration) ? d2.duration : 360;
-    const el2 = prog2 * totalSec2;
+    const totalSec2 = normalizeDeckDurationSec(d2, Number(d2Bpm) || Number(bpm) || 126, 360);
+    const el2 = Math.max(0, Math.min(totalSec2, prog2 * totalSec2));
     const rem2 = Math.max(0, totalSec2 - el2);
 
     const totalBeats1 = (d1 && d1.totalBeats) || ((totalSec1 / 60.0) * (Number(d1Bpm) || 126.0));
@@ -838,15 +904,35 @@ export function renderDJDeckHUD(ctx, width, height, d1, d2, bpm, beatPhase, tran
     // =========================================================================
     // 1. DUAL / SINGLE DECK HEADER & TRACK METADATA
     // =========================================================================
+    const nowMsHUD = performance.now();
+    const overviewW = width - (padX * 2);
+
+    if (drawTopSection) {
     const headerW = width - (padX * 2);
-    // Soothing ambient wash (Warm charcoal for Hellfire, Frosted Midnight Evergreen for Christmas)
-    const headerGrad = ctx.createLinearGradient(padX, 24, padX, 122);
-    headerGrad.addColorStop(0.0, isXmas ? 'rgba(6, 22, 18, 0.56)' : 'rgba(14, 10, 6, 0.48)');
-    headerGrad.addColorStop(1.0, isXmas ? 'rgba(6, 22, 18, 0.0)' : 'rgba(14, 10, 6, 0.0)');
-    ctx.fillStyle = headerGrad;
-    ctx.beginPath();
-    ctx.roundRect(padX, 24, headerW, 98, 12);
-    ctx.fill();
+    // On Christmas Wave, shift headers cleanly below the pine garland with frosted dark glass for razor-sharp contrast
+    const hdrOff = isXmas ? 56 : 0;
+    const hdrTop = isXmas ? (24 + hdrOff) : 20;
+    const hdrH = isXmas ? 84 : 94;
+
+    if (d1Visible || d2Visible) {
+        ctx.save();
+        ctx.fillStyle = isXmas ? 'rgba(4, 16, 12, 0.80)' : 'rgba(14, 9, 5, 0.74)';
+        ctx.beginPath();
+        ctx.roundRect(padX, hdrTop, headerW, hdrH, 12);
+        ctx.fill();
+        ctx.strokeStyle = isXmas ? 'rgba(255, 215, 110, 0.30)' : 'rgba(255, 175, 75, 0.24)';
+        ctx.lineWidth = 1.2;
+        ctx.stroke();
+        ctx.restore();
+    } else {
+        const headerGrad = ctx.createLinearGradient(padX, hdrTop, padX, hdrTop + hdrH);
+        headerGrad.addColorStop(0.0, isXmas ? 'rgba(6, 22, 18, 0.62)' : 'rgba(14, 10, 6, 0.56)');
+        headerGrad.addColorStop(1.0, isXmas ? 'rgba(6, 22, 18, 0.0)' : 'rgba(14, 10, 6, 0.0)');
+        ctx.fillStyle = headerGrad;
+        ctx.beginPath();
+        ctx.roundRect(padX, hdrTop, headerW, hdrH, 12);
+        ctx.fill();
+    }
 
     function drawArtwork(artX, artY, artSize, deckObj, defaultVinylColor = '#ff7700') {
         const hasTrack = Boolean(deckObj && deckObj.title && deckObj.title.trim() !== '' && deckObj.title !== 'No Track Loaded' && deckObj.title !== '—' && !deckObj.unloaded && !deckObj.offline);
@@ -875,356 +961,362 @@ export function renderDJDeckHUD(ctx, width, height, d1, d2, bpm, beatPhase, tran
             }
             drawBurningRecord(ctx, artX, artY, artSize, defaultVinylColor);
         } else {
-            // Deck has NO track loaded yet (or track was unloaded):
-            // Replace album art with requested procedural burning record on fire!
             drawBurningRecord(ctx, artX, artY, artSize, defaultVinylColor);
         }
         ctx.restore();
 
-        // Warm ambient perimeter rim (fast double-stroke, zero shadowBlur stall!)
         ctx.save();
         ctx.beginPath();
         ctx.roundRect(artX - 1.5, artY - 1.5, artSize + 3, artSize + 3, 9);
-        ctx.strokeStyle = hasTrack ? 'rgba(255, 160, 40, 0.16)' : 'rgba(255, 80, 0, 0.36)';
-        ctx.lineWidth = 3.5;
+        ctx.strokeStyle = hasTrack ? 'rgba(255, 175, 65, 0.22)' : 'rgba(255, 80, 0, 0.36)';
+        ctx.lineWidth = 3.0;
         ctx.stroke();
         ctx.beginPath();
         ctx.roundRect(artX, artY, artSize, artSize, 8);
-        ctx.strokeStyle = hasTrack ? 'rgba(255, 185, 90, 0.28)' : 'rgba(255, 110, 30, 0.72)';
+        ctx.strokeStyle = hasTrack ? 'rgba(255, 210, 110, 0.42)' : 'rgba(255, 110, 30, 0.72)';
         ctx.lineWidth = 1.2;
         ctx.stroke();
         ctx.restore();
     }
 
-    // On Christmas Wave, shift the top deck headers & overview rails below the botanical pine garland
-    // so track titles, artwork & overview rails stay crisp and 100% unobstructed. Hellfire stays untouched (hdrOff = 0).
-    const hdrOff = isXmas ? 80 : 0;
+    // 1A. DECK 1 TRACK HEADER (Native 2048px crisp typography!)
+    const artSize = isXmas ? 68 : 76;
+    const artY = hdrTop + Math.round((hdrH - artSize) * 0.5);
+    const titleY = hdrTop + (isXmas ? 27 : 31);
+    const artistY = hdrTop + (isXmas ? 48 : 53);
+    const pillTopY = hdrTop + (isXmas ? 58 : 65);
+    const pillTextY = pillTopY + 14;
 
-    if (isXmas && (d1Visible || d2Visible)) {
-        ctx.save();
-        ctx.fillStyle = 'rgba(4, 14, 10, 0.44)';
-        ctx.beginPath();
-        ctx.roundRect(padX, 26 + hdrOff, width - padX * 2, 90, 10);
-        ctx.fill();
-        ctx.strokeStyle = 'rgba(255, 215, 110, 0.20)';
-        ctx.lineWidth = 1.0;
-        ctx.stroke();
-        ctx.restore();
-    }
-
-    // 1A. DECK 1 TRACK HEADER (Always on Left - Strictly mirrors Deck 1 Track Wave directly below it!)
-    const artSize = 76;
     if (d1Visible) {
         ctx.save();
-        drawArtwork(padX + 14, 34 + hdrOff, artSize, d1, isXmas ? '#e11d48' : '#ef8130');
+        drawArtwork(padX + 14, artY, artSize, d1, isXmas ? '#e11d48' : '#ef8130');
 
         const textStartX = padX + 14 + artSize + 18;
         ctx.textAlign = 'left';
-        ctx.font = 'bold 20px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
-        ctx.fillStyle = isXmas ? '#fff7f0' : '#fff4e2';
-        const maxTitleLen1 = hasD2 ? 28 : 46;
-        ctx.fillText(d1Title.slice(0, maxTitleLen1), textStartX, 58 + hdrOff);
+        ctx.font = '700 22px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
+        ctx.fillStyle = '#ffffff';
+        const maxTitleLen1 = d2Visible ? 30 : 48;
+        ctx.fillText(d1Title.slice(0, maxTitleLen1), textStartX, titleY);
 
-        ctx.font = '14px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
-        ctx.fillStyle = isXmas ? '#ffd4d8' : '#d9c5a5';
-        ctx.fillText(d1Artist.slice(0, hasD2 ? 30 : 44), textStartX, 80 + hdrOff);
+        ctx.font = '600 15px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
+        ctx.fillStyle = isXmas ? '#ffd8dc' : '#ead4b0';
+        ctx.fillText(d1Artist.slice(0, d2Visible ? 32 : 48), textStartX, artistY);
 
-        // Badges Line for Deck 1 (auto-width key pill so Camelot+Key labels like "3A (Bbm) ♪" never overlap the Role Pill!)
-        ctx.font = 'bold 12.5px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
-        ctx.fillStyle = isXmas ? '#ffd75e' : '#ffb74d';
+        // Badges Line for Deck 1 (auto-width key pill so Camelot+Key labels never overlap the Role Pill!)
+        ctx.font = '700 13.5px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
+        ctx.fillStyle = isXmas ? '#ffe074' : '#ffc266';
         const d1BpmText = `${d1Bpm} BPM`;
-        ctx.fillText(d1BpmText, textStartX, 103 + hdrOff);
+        ctx.fillText(d1BpmText, textStartX, pillTextY);
 
-        // Key Pill
-        const d1BpmW = ctx.measureText(d1BpmText).width + 12;
+        const d1BpmW = ctx.measureText(d1BpmText).width + 14;
         const d1KeyText = `${d1Key} ♪`;
-        const d1KeyPillW = Math.max(54, Math.ceil(ctx.measureText(d1KeyText).width + 16));
+        const d1KeyPillW = Math.max(58, Math.ceil(ctx.measureText(d1KeyText).width + 18));
         const keyPillX = textStartX + d1BpmW;
         ctx.beginPath();
-        ctx.roundRect(keyPillX, 92 + hdrOff, d1KeyPillW, 18, 4);
-        ctx.fillStyle = isXmas ? 'rgba(255, 215, 94, 0.18)' : 'rgba(216, 175, 105, 0.18)';
+        ctx.roundRect(keyPillX, pillTopY, d1KeyPillW, 20, 5);
+        ctx.fillStyle = isXmas ? 'rgba(255, 215, 94, 0.22)' : 'rgba(216, 175, 105, 0.22)';
         ctx.fill();
-        ctx.fillStyle = isXmas ? '#ffe9a6' : '#f3d19e';
+        ctx.fillStyle = isXmas ? '#fff0b8' : '#fae0b8';
         ctx.textAlign = 'center';
-        ctx.fillText(d1KeyText, keyPillX + d1KeyPillW * 0.5, 104 + hdrOff);
+        ctx.fillText(d1KeyText, keyPillX + d1KeyPillW * 0.5, pillTextY);
 
-        // Deck 1 Role Pill
         const leadRoleX = keyPillX + d1KeyPillW + 8;
+        const d1RoleW = 112;
         ctx.beginPath();
-        ctx.roundRect(leadRoleX, 92 + hdrOff, 104, 18, 4);
-        ctx.fillStyle = isXmas ? 'rgba(225, 29, 72, 0.36)' : 'rgba(255, 140, 20, 0.35)';
+        ctx.roundRect(leadRoleX, pillTopY, d1RoleW, 20, 5);
+        ctx.fillStyle = isXmas ? 'rgba(225, 29, 72, 0.44)' : 'rgba(255, 140, 20, 0.40)';
         ctx.fill();
-        ctx.strokeStyle = isXmas ? 'rgba(255, 215, 94, 0.85)' : 'rgba(255, 170, 30, 0.85)';
-        ctx.lineWidth = 0.8;
+        ctx.strokeStyle = isXmas ? 'rgba(255, 215, 94, 0.90)' : 'rgba(255, 175, 40, 0.90)';
+        ctx.lineWidth = 1.0;
         ctx.stroke();
-        ctx.fillStyle = isXmas ? '#fff0c2' : '#ffe082';
+        ctx.fillStyle = '#fff6d6';
         const d1RoleTag = hasD1Track ? (isXmas ? `🎄 D1 ● ON AIR` : `🔥 D1 ● ON AIR`) : (d1 && d1.offline ? `D1 OFFLINE` : `D1 STANDBY`);
-        ctx.fillText(d1RoleTag, leadRoleX + 52, 104 + hdrOff);
+        ctx.fillText(d1RoleTag, leadRoleX + d1RoleW * 0.5, pillTextY);
         ctx.restore();
     }
 
-    // 1B. CENTER STATUS PILL (Dual Deck Blend or Active On-Air Deck)
-    const centerPillW = 210;
+    // 1B. CENTER STATUS PILL (Dual Deck Blend or Active On-Air Deck — Crisp 2048px native text!)
+    const centerPillW = 248;
+    const centerPillH = 38;
     const centerPillX = width / 2 - centerPillW / 2;
+    const centerPillY = hdrTop + Math.round((hdrH - centerPillH) * 0.5);
     ctx.beginPath();
-    ctx.roundRect(centerPillX, 56 + hdrOff, centerPillW, 32, 16);
+    ctx.roundRect(centerPillX, centerPillY, centerPillW, centerPillH, 19);
     ctx.fillStyle = isXmas
-        ? ((d2Visible && !d1Visible) ? 'rgba(10, 165, 105, 0.30)' : 'rgba(205, 28, 62, 0.28)')
-        : ((d2Visible && !d1Visible) ? 'rgba(255, 77, 46, 0.28)' : 'rgba(255, 140, 20, 0.24)');
+        ? ((d2Visible && !d1Visible) ? 'rgba(6, 120, 78, 0.65)' : 'rgba(155, 18, 44, 0.65)')
+        : ((d2Visible && !d1Visible) ? 'rgba(175, 42, 18, 0.62)' : 'rgba(145, 72, 10, 0.62)');
     ctx.fill();
     ctx.strokeStyle = isXmas
-        ? ((d2Visible && !d1Visible) ? 'rgba(72, 240, 168, 0.85)' : 'rgba(255, 215, 94, 0.88)')
-        : ((d2Visible && !d1Visible) ? 'rgba(255, 90, 50, 0.85)' : 'rgba(255, 170, 30, 0.85)');
-    ctx.lineWidth = 1.2;
+        ? ((d2Visible && !d1Visible) ? 'rgba(72, 240, 168, 0.92)' : 'rgba(255, 215, 94, 0.92)')
+        : ((d2Visible && !d1Visible) ? 'rgba(255, 100, 60, 0.92)' : 'rgba(255, 180, 45, 0.92)');
+    ctx.lineWidth = 1.4;
     ctx.stroke();
-    ctx.fillStyle = '#fffaee';
-    ctx.font = 'bold 12px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
+    ctx.fillStyle = '#ffffff';
+    ctx.font = '700 13.5px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
     ctx.textAlign = 'center';
 
+    const pillLine1Y = centerPillY + 17;
+    const pillLine2Y = centerPillY + 31;
     if (d1Visible && d2Visible) {
         if (Math.abs(d1Weight - d2Weight) < 0.25) {
-            ctx.fillText(isXmas ? '❄️ DUAL DECK BLEND' : '⮂ DUAL DECK BLEND', width / 2, 72 + hdrOff);
-            ctx.font = '10px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
-            ctx.fillStyle = isXmas ? '#ffe58f' : '#ffc266';
-            ctx.fillText(`BEAT SYNC • ${(Number(d1Bpm) === Number(d2Bpm)) ? 'LOCKED' : `${d1Bpm} / ${d2Bpm}`}`, width / 2, 84 + hdrOff);
+            ctx.fillText(isXmas ? '❄️ DUAL DECK BLEND' : '⮂ DUAL DECK BLEND', width / 2, pillLine1Y);
+            ctx.font = '600 11.5px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
+            ctx.fillStyle = isXmas ? '#ffe899' : '#ffd280';
+            ctx.fillText(`BEAT SYNC • ${(Number(d1Bpm) === Number(d2Bpm)) ? 'LOCKED' : `${d1Bpm} / ${d2Bpm}`}`, width / 2, pillLine2Y);
         } else if (d1Weight >= d2Weight) {
-            ctx.fillText('● DECK 1 ON AIR', width / 2, 72 + hdrOff);
-            ctx.font = '10px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
-            ctx.fillStyle = isXmas ? '#ffd5dc' : '#ffc266';
-            ctx.fillText(`MASTER • ${d1Bpm} BPM • ${d1Key}`, width / 2, 84 + hdrOff);
+            ctx.fillText('● DECK 1 ON AIR', width / 2, pillLine1Y);
+            ctx.font = '600 11.5px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
+            ctx.fillStyle = isXmas ? '#ffe2e6' : '#ffd280';
+            ctx.fillText(`MASTER • ${d1Bpm} BPM • ${d1Key}`, width / 2, pillLine2Y);
         } else {
-            ctx.fillText('● DECK 2 ON AIR', width / 2, 72 + hdrOff);
-            ctx.font = '10px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
-            ctx.fillStyle = isXmas ? '#a7f3d0' : '#ffad99';
-            ctx.fillText(`MASTER • ${d2Bpm} BPM • ${d2Key}`, width / 2, 84 + hdrOff);
+            ctx.fillText('● DECK 2 ON AIR', width / 2, pillLine1Y);
+            ctx.font = '600 11.5px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
+            ctx.fillStyle = isXmas ? '#bbf7d0' : '#ffc0b0';
+            ctx.fillText(`MASTER • ${d2Bpm} BPM • ${d2Key}`, width / 2, pillLine2Y);
         }
     } else if (d1Visible) {
-        ctx.fillText('● DECK 1 ON AIR', width / 2, 72 + hdrOff);
-        ctx.font = '10px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
-        ctx.fillStyle = isXmas ? '#ffe58f' : '#ffc266';
-        ctx.fillText(`MASTER • ${d1Bpm} BPM • ${d1Key}`, width / 2, 84 + hdrOff);
+        ctx.fillText('● DECK 1 ON AIR', width / 2, pillLine1Y);
+        ctx.font = '600 11.5px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
+        ctx.fillStyle = isXmas ? '#ffe899' : '#ffd280';
+        ctx.fillText(`MASTER • ${d1Bpm} BPM • ${d1Key}`, width / 2, pillLine2Y);
     } else if (d2Visible) {
-        ctx.fillText('● DECK 2 ON AIR', width / 2, 72 + hdrOff);
-        ctx.font = '10px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
-        ctx.fillStyle = isXmas ? '#a7f3d0' : '#ffad99';
-        ctx.fillText(`MASTER • ${d2Bpm} BPM • ${d2Key}`, width / 2, 84 + hdrOff);
+        ctx.fillText('● DECK 2 ON AIR', width / 2, pillLine1Y);
+        ctx.font = '600 11.5px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
+        ctx.fillStyle = isXmas ? '#bbf7d0' : '#ffc0b0';
+        ctx.fillText(`MASTER • ${d2Bpm} BPM • ${d2Key}`, width / 2, pillLine2Y);
     } else {
         const isAnyOffline = Boolean((d1 && d1.offline) || (d2 && d2.offline));
-        ctx.fillText(isAnyOffline ? 'HARDWARE DECKS OFFLINE' : 'ARMED — READY', width / 2, 72 + hdrOff);
-        ctx.font = '10px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
-        ctx.fillStyle = isXmas ? '#ffe58f' : '#ffb042';
-        ctx.fillText(isAnyOffline ? 'CONNECT HARDWARE • ENGINE OS / PRO DJ LINK' : 'STANDBY • LOAD TRACK & RAISE FADER', width / 2, 84 + hdrOff);
+        ctx.fillText(isAnyOffline ? 'HARDWARE DECKS OFFLINE' : 'ARMED — READY', width / 2, pillLine1Y);
+        ctx.font = '600 11px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
+        ctx.fillStyle = isXmas ? '#ffe899' : '#ffc266';
+        ctx.fillText(isAnyOffline ? 'CONNECT ENGINE OS / PRO DJ LINK' : 'LOAD TRACK & RAISE FADER', width / 2, pillLine2Y);
     }
 
-    // 1C. DECK 2 TRACK HEADER (Always on Right - Strictly mirrors Deck 2 Track Wave underneath Deck 1!)
+    // 1C. DECK 2 TRACK HEADER (Native 2048px crisp typography!)
     if (d2Visible) {
         ctx.save();
         const d2ArtX = rightX - artSize - 14;
-        drawArtwork(d2ArtX, 34 + hdrOff, artSize, d2, isXmas ? '#00d980' : '#ff4d2e');
+        drawArtwork(d2ArtX, artY, artSize, d2, isXmas ? '#00d980' : '#ff4d2e');
 
         const d2TextEndX = d2ArtX - 18;
         ctx.textAlign = 'right';
-        ctx.font = 'bold 20px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
-        ctx.fillStyle = isXmas ? '#eefcf7' : '#ffeedd';
-        ctx.fillText(d2Title.slice(0, 28), d2TextEndX, 58 + hdrOff);
+        ctx.font = '700 22px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
+        ctx.fillStyle = '#ffffff';
+        ctx.fillText(d2Title.slice(0, d1Visible ? 30 : 48), d2TextEndX, titleY);
 
-        ctx.font = '14px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
-        ctx.fillStyle = isXmas ? '#b4f0da' : '#d9bda5';
-        ctx.fillText(d2Artist.slice(0, 30), d2TextEndX, 80 + hdrOff);
+        ctx.font = '600 15px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
+        ctx.fillStyle = isXmas ? '#c6f6e4' : '#ead0b8';
+        ctx.fillText(d2Artist.slice(0, d1Visible ? 32 : 48), d2TextEndX, artistY);
 
-        // Deck 2 Badges (auto-width key pill so Camelot+Key labels like "3A (Bbm) ♪" never overlap the Role Pill!)
-        ctx.font = 'bold 12.5px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
-        ctx.fillStyle = isXmas ? '#4ade80' : '#ff7a59';
+        ctx.font = '700 13.5px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
+        ctx.fillStyle = isXmas ? '#5ef29d' : '#ff8a6b';
         const d2BpmText = `${d2Bpm} BPM`;
-        ctx.fillText(d2BpmText, d2TextEndX, 103 + hdrOff);
+        ctx.fillText(d2BpmText, d2TextEndX, pillTextY);
 
-        const d2BpmW = ctx.measureText(d2BpmText).width + 12;
+        const d2BpmW = ctx.measureText(d2BpmText).width + 14;
         const d2KeyText = `${d2Key} ♪`;
-        const d2KeyPillW = Math.max(54, Math.ceil(ctx.measureText(d2KeyText).width + 16));
+        const d2KeyPillW = Math.max(58, Math.ceil(ctx.measureText(d2KeyText).width + 18));
         const d2KeyPillX = d2TextEndX - d2BpmW - d2KeyPillW;
         ctx.beginPath();
-        ctx.roundRect(d2KeyPillX, 92 + hdrOff, d2KeyPillW, 18, 4);
-        ctx.fillStyle = isXmas ? 'rgba(16, 185, 129, 0.24)' : 'rgba(255, 77, 46, 0.22)';
+        ctx.roundRect(d2KeyPillX, pillTopY, d2KeyPillW, 20, 5);
+        ctx.fillStyle = isXmas ? 'rgba(16, 185, 129, 0.28)' : 'rgba(255, 77, 46, 0.26)';
         ctx.fill();
-        ctx.fillStyle = isXmas ? '#a7f3d0' : '#ffad99';
+        ctx.fillStyle = isXmas ? '#bbf7d0' : '#ffc2b2';
         ctx.textAlign = 'center';
-        ctx.fillText(d2KeyText, d2KeyPillX + d2KeyPillW * 0.5, 104 + hdrOff);
+        ctx.fillText(d2KeyText, d2KeyPillX + d2KeyPillW * 0.5, pillTextY);
 
-        const d2RoleX = d2KeyPillX - 110;
+        const d2RoleW = 112;
+        const d2RoleX = d2KeyPillX - d2RoleW - 8;
         ctx.beginPath();
-        ctx.roundRect(d2RoleX, 92 + hdrOff, 102, 18, 4);
-        ctx.fillStyle = isXmas ? 'rgba(16, 185, 129, 0.34)' : 'rgba(255, 77, 46, 0.35)';
+        ctx.roundRect(d2RoleX, pillTopY, d2RoleW, 20, 5);
+        ctx.fillStyle = isXmas ? 'rgba(16, 185, 129, 0.42)' : 'rgba(255, 77, 46, 0.42)';
         ctx.fill();
-        ctx.strokeStyle = isXmas ? 'rgba(110, 240, 255, 0.85)' : 'rgba(255, 100, 60, 0.85)';
-        ctx.lineWidth = 0.8;
+        ctx.strokeStyle = isXmas ? 'rgba(110, 240, 255, 0.90)' : 'rgba(255, 110, 70, 0.90)';
+        ctx.lineWidth = 1.0;
         ctx.stroke();
-        ctx.fillStyle = isXmas ? '#d1fae5' : '#ffbca8';
+        ctx.fillStyle = isXmas ? '#dcfce7' : '#ffd0c0';
         const d2RoleTag = hasD2Track ? (isXmas ? '❄️ D2 ● ON AIR' : '🔥 D2 ● ON AIR') : (d2 && d2.offline ? 'D2 OFFLINE' : 'D2 STANDBY');
-        ctx.fillText(d2RoleTag, d2RoleX + 51, 104 + hdrOff);
+        ctx.fillText(d2RoleTag, d2RoleX + d2RoleW * 0.5, pillTextY);
         ctx.restore();
     }
 
     // =========================================================================
-    // 2. VINTAGE EDISON / FESTIVE FILAMENT TRACK POSITION BARS & OVERVIEW WAVEFORMS
+    // 2. FULL-TRACK OVERVIEW WAVEFORM BARS (Position, Elapsed, Remaining & Total Length)
     // =========================================================================
-    const nowMsHUD = performance.now();
     const bulbStyle1 = getVintageBulbStyle(getVintageBulbFlicker(nowMsHUD * 0.001, 0.0));
     const bulbStyle2 = getVintageBulbStyle(getVintageBulbFlicker(nowMsHUD * 0.001, 1.4));
-
-    const overviewW = width - (padX * 2);
 
     const themeDeck1 = isXmas ? {
         bass: '#c8102e',
         mid: '#ff3355',
         high: '#ffe699',
-        washTop: 'rgba(255, 215, 90, 0.26)',
+        washTop: 'rgba(255, 215, 90, 0.28)',
         washMid: 'rgba(225, 29, 72, 0.16)',
         needleCore: '#fff9e6',
         needlePhosphor: '#ffd75e',
-        tagColor: '#ffd75e'
+        tagColor: '#ffd75e',
+        border: 'rgba(255, 215, 100, 0.42)',
+        playedTint: 'rgba(255, 195, 75, 0.15)'
     } : {
         bass: '#d95800',
         mid: '#ffaa14',
         high: '#fff6d4',
-        washTop: 'rgba(255, 215, 75, 0.28)',
+        washTop: 'rgba(255, 215, 75, 0.30)',
         washMid: 'rgba(255, 155, 30, 0.14)',
         needleCore: '#ffeedd',
         needlePhosphor: '#ffaa18',
-        tagColor: '#ffaa18'
+        tagColor: '#ffaa18',
+        border: 'rgba(255, 180, 60, 0.42)',
+        playedTint: 'rgba(255, 170, 35, 0.15)'
     };
 
     const themeDeck2 = isXmas ? {
         bass: '#047857',
         mid: '#10e88a',
         high: '#d8fbff',
-        washTop: 'rgba(110, 240, 255, 0.26)',
+        washTop: 'rgba(110, 240, 255, 0.28)',
         washMid: 'rgba(16, 185, 129, 0.16)',
         needleCore: '#f0fffa',
         needlePhosphor: '#38f2ff',
-        tagColor: '#4ade80'
+        tagColor: '#4ade80',
+        border: 'rgba(90, 240, 200, 0.42)',
+        playedTint: 'rgba(56, 242, 255, 0.14)'
     } : {
         bass: '#d63010',
         mid: '#ff6a20',
         high: '#ffe2a0',
-        washTop: 'rgba(255, 120, 60, 0.28)',
+        washTop: 'rgba(255, 120, 60, 0.30)',
         washMid: 'rgba(255, 70, 20, 0.14)',
         needleCore: '#fff0ee',
         needlePhosphor: '#ff4d2e',
-        tagColor: '#ff4d2e'
+        tagColor: '#ff4d2e',
+        border: 'rgba(255, 105, 65, 0.42)',
+        playedTint: 'rgba(255, 90, 45, 0.15)'
     };
 
-    // -------------------------------------------------------------------------
-    // 2. FIXED TRACK POSITION BARS (Deck 1 Top Rail, Deck 2 Bottom Rail Underneath)
-    // Deck 1 is strictly on top rail (Y=126) directly below Deck 1 track info
-    // Deck 2 is strictly underneath Track 1's wave (Y=182) directly below Deck 2 info
-    // Fader down to 0 removes that track completely from the scene!
-    // -------------------------------------------------------------------------
-    const barH = isXmas ? 46 : 50;
-    const d1BarY = isXmas ? 202 : 126;
-    const d2BarY = isXmas ? 254 : 182;
+    const barH = isXmas ? 54 : 58;
+    const d1BarY = isXmas ? 172 : 122;
+    const d2BarY = isXmas ? 232 : 186;
+    const activeD2BarY = d1Visible ? d2BarY : d1BarY;
 
-    const prog1X = padX + prog1 * overviewW;
-    const prog2X = padX + prog2 * overviewW;
+    const prog1X = padX + Math.max(0, Math.min(1, prog1)) * overviewW;
+    const prog2X = padX + Math.max(0, Math.min(1, prog2)) * overviewW;
 
-    // Track 1 Waveform Rail (Directly below Deck 1 info on the left)
-    if (d1Visible) {
+    function drawOverviewBarChrome(barY, barHeight, progress, progX, deckNum, deckObj, hasTrackFlag, elapsedSec, remSec, totalSec, bulbStyle, themeDeck, smokeLevel) {
         ctx.save();
-        ctx.fillStyle = isXmas ? 'rgba(24, 6, 12, 0.50)' : 'rgba(18, 12, 6, 0.45)';
+        // High-contrast dark glass track container + luminous border
+        ctx.fillStyle = isXmas
+            ? (deckNum === 1 ? 'rgba(22, 6, 12, 0.72)' : 'rgba(6, 24, 18, 0.72)')
+            : (deckNum === 1 ? 'rgba(18, 11, 5, 0.72)' : 'rgba(24, 9, 5, 0.72)');
         ctx.beginPath();
-        ctx.roundRect(padX, d1BarY, overviewW, barH, 6);
+        ctx.roundRect(padX, barY, overviewW, barHeight, 7);
         ctx.fill();
+        ctx.strokeStyle = themeDeck.border;
+        ctx.lineWidth = 1.25;
+        ctx.stroke();
 
-        drawMiniWaveform(padX, d1BarY, overviewW, barH, d1, 1, themeDeck1);
+        // Subtle played-region progress tint so full track position reads immediately at a glance
+        if (hasTrackFlag && progX > padX + 2) {
+            ctx.save();
+            ctx.beginPath();
+            ctx.roundRect(padX, barY, overviewW, barHeight, 7);
+            ctx.clip();
+            ctx.fillStyle = themeDeck.playedTint;
+            ctx.fillRect(padX, barY, progX - padX, barHeight);
+            ctx.restore();
+        }
 
-        if (hasD1Track) {
-            const rail1Y = d1BarY + barH - 6;
-            drawEdisonFilamentRail(padX, rail1Y, overviewW, prog1, bulbStyle1, themeDeck1.needlePhosphor);
+        // Quarter-track ruler ticks (25%, 50%, 75%)
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.22)';
+        for (let q = 1; q <= 3; q++) {
+            const qx = padX + overviewW * (q * 0.25);
+            ctx.fillRect(qx - 0.5, barY + 1, 1.2, 6);
+        }
 
-            const activeLoops1 = (d1 && Array.isArray(d1.loops)) ? d1.loops : [];
-            activeLoops1.forEach(loop => {
+        // Full-track 3-band overview waveform (authentic hardware or deterministic musical fallback)
+        drawMiniWaveform(padX, barY, overviewW, barHeight, deckObj, deckNum, themeDeck);
+
+        if (hasTrackFlag) {
+            const railY = barY + barHeight - 6;
+            drawEdisonFilamentRail(padX, railY, overviewW, Math.max(0, Math.min(1, progress)), bulbStyle, themeDeck.needlePhosphor);
+
+            const activeLoopsArr = (deckObj && Array.isArray(deckObj.loops)) ? deckObj.loops : [];
+            activeLoopsArr.forEach(loop => {
                 const lx1 = padX + loop.startProgress * overviewW;
                 const lx2 = padX + (loop.endProgress || (loop.startProgress + 0.01)) * overviewW;
-                ctx.fillStyle = hexToRgba(loop.color || themeDeck1.needlePhosphor, 0.35);
-                ctx.fillRect(lx1, d1BarY + 14, Math.max(3, lx2 - lx1), barH - 20);
+                ctx.fillStyle = hexToRgba(loop.color || themeDeck.needlePhosphor, 0.35);
+                ctx.fillRect(lx1, barY + 12, Math.max(3, lx2 - lx1), barHeight - 18);
             });
 
-            const activeCues1 = (d1 && Array.isArray(d1.cues)) ? d1.cues : [];
-            activeCues1.forEach(cue => {
+            const activeCuesArr = (deckObj && Array.isArray(deckObj.cues)) ? deckObj.cues : [];
+            activeCuesArr.forEach(cue => {
                 const cx = padX + cue.progress * overviewW;
-                ctx.fillStyle = cue.color || themeDeck1.needlePhosphor;
-                ctx.fillRect(cx - 1, d1BarY + 8, 2, barH - 14);
+                ctx.fillStyle = cue.color || themeDeck.needlePhosphor;
+                ctx.fillRect(cx - 1, barY + 8, 2, barHeight - 14);
                 ctx.beginPath();
-                ctx.moveTo(cx, d1BarY + 8);
-                ctx.lineTo(cx - 4, d1BarY + 2);
-                ctx.lineTo(cx + 4, d1BarY + 2);
+                ctx.moveTo(cx, barY + 8);
+                ctx.lineTo(cx - 4, barY + 2);
+                ctx.lineTo(cx + 4, barY + 2);
                 ctx.closePath();
                 ctx.fill();
             });
 
-            const el1Min = Math.floor(el1 / 60);
-            const el1Sec = Math.floor(el1 % 60);
-            const d1Tag = `D1 (ON AIR)  ${el1Min}:${el1Sec.toString().padStart(2, "0")}`;
-            drawEdisonFilamentNeedle(prog1X, d1BarY + 12, barH - 18, bulbStyle1, 1, themeDeck1.needlePhosphor, d1Tag);
+            // Crisp Left Elapsed Time Badge (e.g. "D1 • 1:42")
+            const leftText = `D${deckNum} • ${formatMMSS(elapsedSec)}`;
+            ctx.font = '700 12.5px "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace';
+            const leftBadgeW = Math.ceil(ctx.measureText(leftText).width + 16);
+            ctx.fillStyle = 'rgba(6, 10, 14, 0.84)';
+            ctx.beginPath();
+            ctx.roundRect(padX + 8, barY + 6, leftBadgeW, 20, 4);
+            ctx.fill();
+            ctx.strokeStyle = themeDeck.border;
+            ctx.lineWidth = 0.9;
+            ctx.stroke();
+            ctx.fillStyle = '#ffffff';
+            ctx.textAlign = 'left';
+            ctx.fillText(leftText, padX + 16, barY + 20);
+
+            // Crisp Right Remaining / Full Track Length Badge (e.g. "-4:22 / 6:04")
+            const rightText = `-${formatMMSS(remSec)} / ${formatMMSS(totalSec)}`;
+            const rightBadgeW = Math.ceil(ctx.measureText(rightText).width + 16);
+            const rightBadgeX = rightX - rightBadgeW - 8;
+            ctx.fillStyle = 'rgba(6, 10, 14, 0.84)';
+            ctx.beginPath();
+            ctx.roundRect(rightBadgeX, barY + 6, rightBadgeW, 20, 4);
+            ctx.fill();
+            ctx.strokeStyle = themeDeck.border;
+            ctx.lineWidth = 0.9;
+            ctx.stroke();
+            ctx.fillStyle = themeDeck.tagColor;
+            ctx.textAlign = 'right';
+            ctx.fillText(rightText, rightX - 16, barY + 20);
+
+            // Vintage Edison Playhead Needle across the full-track overview bar
+            const tagLabel = `D${deckNum}  ${formatMMSS(elapsedSec)}`;
+            drawEdisonFilamentNeedle(progX, barY + 11, barHeight - 17, bulbStyle, deckNum, themeDeck.needlePhosphor, tagLabel);
         }
         ctx.restore();
 
-        if (animDeck1Smoke > 0.01) {
-            drawRailSmoke(ctx, padX, d1BarY, overviewW, barH, animDeck1Smoke, nowMsHUD * 0.001, theme);
+        if (smokeLevel > 0.01) {
+            drawRailSmoke(ctx, padX, barY, overviewW, barHeight, smokeLevel, nowMsHUD * 0.001, theme);
         }
     }
 
-    // Track 2 Waveform Rail (Directly underneath Track 1's wave)
+    // Deck 1 Full-Track Overview Waveform Bar
+    if (d1Visible) {
+        drawOverviewBarChrome(d1BarY, barH, prog1, prog1X, 1, d1, hasD1Track, el1, rem1, totalSec1, bulbStyle1, themeDeck1, animDeck1Smoke);
+    }
+
+    // Deck 2 Full-Track Overview Waveform Bar (sits cleanly at top rail when solo, or beneath Deck 1 during blend!)
     if (d2Visible) {
-        ctx.save();
-        ctx.fillStyle = isXmas ? 'rgba(6, 24, 18, 0.50)' : 'rgba(22, 10, 6, 0.45)';
-        ctx.beginPath();
-        ctx.roundRect(padX, d2BarY, overviewW, barH, 6);
-        ctx.fill();
-
-        drawMiniWaveform(padX, d2BarY, overviewW, barH, d2, 2, themeDeck2);
-
-        if (hasD2Track) {
-            const rail2Y = d2BarY + barH - 6;
-            drawEdisonFilamentRail(padX, rail2Y, overviewW, prog2, bulbStyle2, themeDeck2.needlePhosphor);
-
-            const activeLoops2 = (d2 && Array.isArray(d2.loops)) ? d2.loops : [];
-            activeLoops2.forEach(loop => {
-                const lx1 = padX + loop.startProgress * overviewW;
-                const lx2 = padX + (loop.endProgress || (loop.startProgress + 0.01)) * overviewW;
-                ctx.fillStyle = hexToRgba(loop.color || themeDeck2.needlePhosphor, 0.35);
-                ctx.fillRect(lx1, d2BarY + 14, Math.max(3, lx2 - lx1), barH - 20);
-            });
-
-            const activeCues2 = (d2 && Array.isArray(d2.cues)) ? d2.cues : [];
-            activeCues2.forEach(cue => {
-                const cx = padX + cue.progress * overviewW;
-                ctx.fillStyle = cue.color || themeDeck2.needlePhosphor;
-                ctx.fillRect(cx - 1, d2BarY + 8, 2, barH - 14);
-                ctx.beginPath();
-                ctx.moveTo(cx, d2BarY + 8);
-                ctx.lineTo(cx - 4, d2BarY + 2);
-                ctx.lineTo(cx + 4, d2BarY + 2);
-                ctx.closePath();
-                ctx.fill();
-            });
-
-            const el2Min = Math.floor(el2 / 60);
-            const el2Sec = Math.floor(el2 % 60);
-            const d2Tag = `D2 (ON AIR)  ${el2Min}:${el2Sec.toString().padStart(2, "0")}`;
-            drawEdisonFilamentNeedle(prog2X, d2BarY + 12, barH - 18, bulbStyle2, 2, themeDeck2.needlePhosphor, d2Tag);
-        }
-        ctx.restore();
-
-        if (animDeck2Smoke > 0.01) {
-            drawRailSmoke(ctx, padX, d2BarY, overviewW, barH, animDeck2Smoke, nowMsHUD * 0.001, theme);
-        }
+        drawOverviewBarChrome(activeD2BarY, barH, prog2, prog2X, 2, d2, hasD2Track, el2, rem2, totalSec2, bulbStyle2, themeDeck2, animDeck2Smoke);
     }
 
     // Active Transition Alignment Guide & Beat Sync Bridge (rendered when both decks are visible)
     if (d1Visible && d2Visible) {
         ctx.save();
         ctx.lineWidth = 1.5;
-        const alignGrad = ctx.createLinearGradient(prog1X, d1BarY, prog2X, d2BarY);
+        const alignGrad = ctx.createLinearGradient(prog1X, d1BarY, prog2X, activeD2BarY);
         alignGrad.addColorStop(0, isXmas ? 'rgba(255, 50, 80, 0.85)' : 'rgba(255, 170, 24, 0.75)');
         alignGrad.addColorStop(0.5, isXmas ? 'rgba(255, 232, 130, 0.98)' : 'rgba(255, 240, 160, 0.95)');
         alignGrad.addColorStop(1, isXmas ? 'rgba(16, 232, 138, 0.85)' : 'rgba(255, 77, 46, 0.75)');
@@ -1232,13 +1324,12 @@ export function renderDJDeckHUD(ctx, width, height, d1, d2, bpm, beatPhase, tran
         ctx.setLineDash([4, 3]);
         ctx.beginPath();
         ctx.moveTo(prog1X, d1BarY + barH / 2);
-        ctx.lineTo(prog2X, d2BarY + barH / 2);
+        ctx.lineTo(prog2X, activeD2BarY + barH / 2);
         ctx.stroke();
         ctx.setLineDash([]);
 
-        // Alignment Sync Indicator Bead at the midpoint (fast double-circle halo, zero shadowBlur!)
         const midX = (prog1X + prog2X) / 2;
-        const midY = (d1BarY + d2BarY) / 2 + barH / 2;
+        const midY = (d1BarY + activeD2BarY) / 2 + barH / 2;
         ctx.beginPath();
         ctx.arc(midX, midY, 8.5, 0, Math.PI * 2);
         ctx.fillStyle = isXmas ? 'rgba(56, 242, 255, 0.32)' : 'rgba(255, 170, 24, 0.32)';
@@ -1249,61 +1340,94 @@ export function renderDJDeckHUD(ctx, width, height, d1, d2, bpm, beatPhase, tran
         ctx.fill();
         ctx.restore();
     }
+    } // end drawTopSection
+
+    if (!drawWaveSection) return;
 
     // =========================================================================
     // 3. MOVING WAVEFORM GRID OVERLAY (Locked to Active On-Air Deck)
     // =========================================================================
-    // If neither deck is loaded or neither is visible in scene, draw offline overlay (if offline) and return
-    if ((!hasD1Track && !hasD2Track) || (!d1Visible && !d2Visible)) {
-        const bothDecksOffline = Boolean((!d1 || d1.offline) && (!d2 || d2.offline) && !hasD1Track && !hasD2Track);
-        if (bothDecksOffline) {
-            ctx.save();
-            const boxW = 920;
-            const boxH = 175;
-            const boxX = (width - boxW) * 0.5;
-            const boxY = (height - boxH) * 0.5 + 30;
-            const pulse = 0.78 + 0.22 * Math.sin(nowMsHUD * 0.004);
+    const isHardwareOnline = hardwareConnectedOpt !== null
+        ? hardwareConnectedOpt
+        : Boolean((d1 && !d1.offline) || (d2 && !d2.offline) || hasD1Track || hasD2Track);
 
-            // Fast outer halo rect (zero CPU Skia shadowBlur stall!)
+    function drawCenterStatusBanner(mode, alpha = 1.0) {
+        const isWaiting = (mode === 'waiting');
+        ctx.save();
+        ctx.globalAlpha = Math.max(0.0, Math.min(1.0, alpha));
+        const boxW = isWaiting ? 760 : 920;
+        const boxH = isWaiting ? 156 : 175;
+        const boxX = (width - boxW) * 0.5;
+        const boxY = (height - boxH) * 0.5 + 30;
+        const pulseSpeed = isWaiting ? 0.0022 : 0.004;
+        const pulse = 0.78 + 0.22 * Math.sin(nowMsHUD * pulseSpeed);
+
+        // Fast outer halo rect (zero CPU Skia shadowBlur stall!)
+        if (isWaiting) {
+            ctx.fillStyle = isXmas ? `rgba(56, 210, 255, ${0.11 * pulse})` : `rgba(255, 140, 36, ${0.12 * pulse})`;
+        } else {
             ctx.fillStyle = isXmas ? `rgba(20, 210, 140, ${0.14 * pulse})` : `rgba(255, 72, 0, ${0.16 * pulse})`;
-            ctx.beginPath();
-            ctx.roundRect(boxX - 10, boxY - 10, boxW + 20, boxH + 20, 22);
-            ctx.fill();
+        }
+        ctx.beginPath();
+        ctx.roundRect(boxX - 10, boxY - 10, boxW + 20, boxH + 20, 22);
+        ctx.fill();
 
-            const bgGrad = ctx.createLinearGradient(boxX, boxY, boxX, boxY + boxH);
-            if (isXmas) {
-                bgGrad.addColorStop(0, 'rgba(6, 22, 16, 0.94)');
-                bgGrad.addColorStop(0.5, 'rgba(18, 36, 24, 0.96)');
-                bgGrad.addColorStop(1, 'rgba(24, 8, 12, 0.94)');
-            } else {
-                bgGrad.addColorStop(0, 'rgba(22, 8, 4, 0.94)');
-                bgGrad.addColorStop(0.5, 'rgba(38, 12, 5, 0.96)');
-                bgGrad.addColorStop(1, 'rgba(18, 6, 3, 0.94)');
-            }
-            ctx.fillStyle = bgGrad;
-            ctx.beginPath();
-            ctx.roundRect(boxX, boxY, boxW, boxH, 16);
-            ctx.fill();
+        const bgGrad = ctx.createLinearGradient(boxX, boxY, boxX, boxY + boxH);
+        if (isXmas) {
+            bgGrad.addColorStop(0, isWaiting ? 'rgba(8, 22, 28, 0.88)' : 'rgba(6, 22, 16, 0.94)');
+            bgGrad.addColorStop(0.5, isWaiting ? 'rgba(12, 32, 36, 0.92)' : 'rgba(18, 36, 24, 0.96)');
+            bgGrad.addColorStop(1, isWaiting ? 'rgba(10, 20, 26, 0.88)' : 'rgba(24, 8, 12, 0.94)');
+        } else {
+            bgGrad.addColorStop(0, isWaiting ? 'rgba(20, 11, 7, 0.88)' : 'rgba(22, 8, 4, 0.94)');
+            bgGrad.addColorStop(0.5, isWaiting ? 'rgba(32, 15, 8, 0.92)' : 'rgba(38, 12, 5, 0.96)');
+            bgGrad.addColorStop(1, isWaiting ? 'rgba(16, 8, 5, 0.88)' : 'rgba(18, 6, 3, 0.94)');
+        }
+        ctx.fillStyle = bgGrad;
+        ctx.beginPath();
+        ctx.roundRect(boxX, boxY, boxW, boxH, 16);
+        ctx.fill();
 
-            ctx.lineWidth = 2.5;
+        ctx.lineWidth = isWaiting ? 2.0 : 2.5;
+        if (isWaiting) {
+            ctx.strokeStyle = isXmas ? `rgba(140, 232, 255, ${0.46 + 0.24 * pulse})` : `rgba(255, 168, 72, ${0.46 + 0.24 * pulse})`;
+        } else {
             ctx.strokeStyle = isXmas ? `rgba(255, 215, 94, ${0.65 + 0.30 * pulse})` : `rgba(255, 115, 25, ${0.6 + 0.35 * pulse})`;
-            ctx.stroke();
+        }
+        ctx.stroke();
 
-            ctx.textAlign = 'center';
-            ctx.textBaseline = 'middle';
-            ctx.font = '900 32px "Orbitron", "Inter", system-ui, sans-serif';
-            ctx.fillStyle = '#ffffff';
-            ctx.fillText(isXmas ? '🎄 TURN ON DECKS TO ACTIVATE THIS SCENE' : '🔥 TURN ON DECKS TO ACTIVATE THIS SCENE', width * 0.5, boxY + 68);
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.font = isWaiting ? '900 30px "Orbitron", "Inter", system-ui, sans-serif' : '900 32px "Orbitron", "Inter", system-ui, sans-serif';
+        ctx.fillStyle = '#ffffff';
+        const titleText = isWaiting
+            ? (isXmas ? '❄️  WAITING FOR MUSIC' : '🔥  WAITING FOR MUSIC')
+            : (isXmas ? '🎄 TURN ON DECKS TO ACTIVATE THIS SCENE' : '🔥 TURN ON DECKS TO ACTIVATE THIS SCENE');
+        ctx.fillText(titleText, width * 0.5, boxY + (isWaiting ? 58 : 68));
 
-            ctx.font = '700 15px "JetBrains Mono", monospace';
-            ctx.fillStyle = isXmas ? '#a7f3d0' : '#ffaa44';
-            ctx.fillText('AWAITING DENON STAGELINQ / PIONEER PRO DJ LINK HARDWARE CONNECTION', width * 0.5, boxY + 122);
-            ctx.restore();
+        ctx.font = '700 15px "JetBrains Mono", monospace';
+        ctx.fillStyle = isWaiting
+            ? (isXmas ? '#bae6fd' : '#ffd28a')
+            : (isXmas ? '#a7f3d0' : '#ffaa44');
+        const subText = isWaiting
+            ? 'DECKS CONNECTED — PLAY A TRACK OR RAISE FADER TO BEGIN'
+            : 'AWAITING DENON STAGELINQ / PIONEER PRO DJ LINK HARDWARE CONNECTION';
+        ctx.fillText(subText, width * 0.5, boxY + (isWaiting ? 108 : 122));
+        ctx.restore();
+    }
+
+    // If neither deck is loaded or neither is visible in scene, draw either Offline or Waiting-for-Music banner and return
+    if ((!hasD1Track && !hasD2Track) || (!d1Visible && !d2Visible)) {
+        const bothDecksOffline = !isHardwareOnline && Boolean((!d1 || d1.offline) && (!d2 || d2.offline) && !hasD1Track && !hasD2Track);
+        if (bothDecksOffline) {
+            drawCenterStatusBanner('offline', 1.0);
+        } else if (isHardwareOnline && waitingForMusicOpt) {
+            const fadeAlpha = Math.min(1.0, Math.max(0.0, (calmFactorOpt - 0.18) / 0.65));
+            if (fadeAlpha > 0.02) drawCenterStatusBanner('waiting', fadeAlpha);
         }
         return;
     }
-    const waveTopY = isXmas ? 310 : 246;
-    const waveBottomY = isXmas ? 792 : 778;
+    const waveTopY = isXmas ? 306 : 264;
+    const waveBottomY = isXmas ? 810 : 786;
     const waveBoxH = waveBottomY - waveTopY;
     const visibleBeats = 32.0; // Fixed 8-bar moving waveform window matching Denon Prime 4 display
 
@@ -1442,10 +1566,10 @@ export function renderDJDeckHUD(ctx, width, height, d1, d2, bpm, beatPhase, tran
 
                 // Bar Number centered directly underneath each red downbeat marker (Denon Prime 4 locked)
                 const barNum = Math.floor(b / 4) + 1;
-                ctx.fillStyle = (pDeck === 2) ? '#ffccba' : '#a0aab8';
-                ctx.font = 'bold 15px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
+                ctx.fillStyle = (pDeck === 2) ? '#ffdfd4' : '#d2dce8';
+                ctx.font = '700 17px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
                 ctx.textAlign = 'center';
-                ctx.fillText(barNum, screenX, waveBottomY + 22);
+                ctx.fillText(barNum, screenX, waveBottomY + 24);
             } else {
                 ctx.fillStyle = 'rgba(160, 165, 180, 0.40)';
                 ctx.fillRect(screenX - 0.75, waveBottomY - 5, 1.5, 8);
@@ -1544,6 +1668,10 @@ export function renderDJDeckHUD(ctx, width, height, d1, d2, bpm, beatPhase, tran
     ctx.stroke();
     ctx.restore();
 
-    // 6. Center-Screen Offline Overlay is rendered in the early-return block above when both decks are offline.
+    // 6. Center-Screen Waiting-for-Music overlay when decks are connected and on-air track is paused/silent
+    if (isHardwareOnline && waitingForMusicOpt) {
+        const fadeAlpha = Math.min(1.0, Math.max(0.0, (calmFactorOpt - 0.18) / 0.65));
+        if (fadeAlpha > 0.02) drawCenterStatusBanner('waiting', fadeAlpha);
+    }
 }
 

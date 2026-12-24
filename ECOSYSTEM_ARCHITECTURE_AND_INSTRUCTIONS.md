@@ -249,3 +249,14 @@ node scripts/git-checkin.mjs "feat: <description>"
 | **`:8080`** | HTTP / SSE / WS | **StageLinQ Universal Hardware Bridge** | Connects live Denon Prime hardware, Pioneer Link, Philips Hue, OBS, and REST API. |
 | **`:8001`** | HTTP / JSON | **Deck Waveforms & Traktor Metadata** | Provides waveform slice pre-rendering and Traktor session telemetry. |
 | **`:3333`** | HTTP | **JkMcLaren DJ Website Dev Server** | Standalone local preview server for `jkmclaren-dj-website`. |
+
+---
+
+## 📡 Zero-Rebuild Live Tracklist Push Pipeline (`DJ VFX Studio` → `jkmclaren.com`)
+
+In addition to build-time Mixcloud/SoundCloud/Airtable scrapes via the Flight Deck, live booth tracks stream dynamically to `jkmclaren.com` without triggering any Vite rebuild:
+
+1. **Local Push & Schedule Engine (`server/website-live-push.js` + `server/track-links-service.js`)**: Mounted at `/api/website-live/*` on both `:8080` (Universal Bridge) and `:5173` (Vite dev middleware). Syncs `https://jkmclaren.com/events.json` for London-time schedule detection (`AUTO` default, plus `ON` and `OFF` overrides) and enriches tracks with cover art and verified Traxsource / Beatport (or Spotify / Apple Music fallback) links.
+2. **Cloudflare Worker + D1 Edge API (`jkmclaren-dj-website/worker/index.js`)**: Authenticated `POST /api/live/start|track|heartbeat|stop` endpoints (Bearer `LIVE_PUSH_SECRET`) persist live sets into Cloudflare D1 (`live_sets`, `live_tracks`) and automatically archive sets on Stop, scheduled show end (+15m grace), or 20m silence.
+3. **Website Frontend (`jkmclaren-dj-website/src/ui/live-tracklist-window.js`)**: Polls public edge-cached `GET /api/live/now` and `GET /api/live/sets`, rendering the live booth tracklist window while on-air, moving finished sets into **Flight Log • Set Tracklists**, and attaching clickable tracklist hot-link icons onto matching **Latest DJ Sets** cards.
+4. **Guides**: See [LIVE_WEBSITE_TRACKLIST_PUSH_GUIDE.md](LIVE_WEBSITE_TRACKLIST_PUSH_GUIDE.md) and `../jkmclaren-dj-website/LIVE-TRACKLIST-GUIDE.md`.

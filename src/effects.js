@@ -110,6 +110,7 @@ import { createNyeMirrorballLasersScene } from './vfx/nye-mirrorball-lasers.js';
 import { createNyeKineticYearMorphScene } from './vfx/nye-kinetic-year-morph.js';
 import { createDiscoLaserMirrorballScene } from './vfx/disco-laser-mirrorball.js';
 import { createDeckWaveCore, createDeckWaveScene } from './vfx/deck-wave-engine.js';
+import { createILoveYouAnthemScene } from './vfx/i-love-you-anthem.js';
 import { createLogoSantaHatRig, isChristmasSceneIndex } from './vfx/christmas-santa-hat.js';
 import { createNewYearOverlaysRig } from './vfx/newyear-overlays-rig.js';
 import { createGuestLogoRig } from './vfx/guest-logo-rig.js';
@@ -131,16 +132,23 @@ export function createVFXScene(container) {
     const camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.1, 1000);
     camera.position.set(0, 0, 16);
 
-    // Aspect-adaptive horizontal FOV guard: prevents 3D scenes (Ski Village, London Big Ben,
-    // Cyber-Reindeer, Haunted Manor, etc.) from zooming in / cropping left & right subjects when
-    // Chrome goes full-screen on 16:9 TVs (aspect=1.78) or 16:10 displays vs wide windowed Chrome (~2.0).
+    // Aspect-adaptive horizontal FOV guard across ALL scenes:
+    // - Narrower screens (16:9 TV / 16:10 laptop < 1.98): widens vertical FOV so left/right subjects aren't cropped.
+    // - Ultrawide screens (21:9 / 2560x1080 > 2.02): narrows vertical FOV slightly so fixed-width 3D backdrops
+    //   never expose black sidebars on left & right!
     const REF_WIDE_ASPECT = 1.98;
+    const REF_ULTRAWIDE_MAX_ASPECT = 2.02;
     const REF_HALF_TAN_H = Math.tan(THREE.MathUtils.degToRad(30.0)) * REF_WIDE_ASPECT;
+    const REF_ULTRAWIDE_HALF_TAN_H = Math.tan(THREE.MathUtils.degToRad(30.0)) * REF_ULTRAWIDE_MAX_ASPECT;
     let lastAdaptiveFov = 60.0;
     function getAdaptiveBaseFov(fxIndex = currentFXIndex) {
-        // Keep exact 60° on fixed 16:9 HUD wave planes (FX 3 Hellfire & FX 38 Christmas Wave)
+        // FX 3 (Hellfire Wave) & FX 38 (Christmas Wave) keep exact 60° and dynamically scale edge-to-edge in onResize(camera)
         if (fxIndex === 3 || fxIndex === 38) return 60.0;
         const asp = (camera.aspect && Number.isFinite(camera.aspect)) ? camera.aspect : (16 / 9);
+        if (asp > REF_ULTRAWIDE_MAX_ASPECT) {
+            const tightRad = 2.0 * Math.atan(REF_ULTRAWIDE_HALF_TAN_H / asp);
+            return Math.max(38.0, Math.min(60.0, THREE.MathUtils.radToDeg(tightRad)));
+        }
         if (asp >= REF_WIDE_ASPECT) return 60.0;
         const neededRad = 2.0 * Math.atan(REF_HALF_TAN_H / Math.max(1.25, asp));
         return Math.min(72.0, Math.max(60.0, THREE.MathUtils.radToDeg(neededRad)));
@@ -180,7 +188,7 @@ export function createVFXScene(container) {
         powerPreference: 'high-performance',
         alpha: true
     });
-    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.setSize(window.innerWidth, window.innerHeight, false);
     renderer.setPixelRatio(getOptimalPixelRatio());
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
     renderer.toneMappingExposure = 1.0;
@@ -5862,7 +5870,7 @@ export function createVFXScene(container) {
         lastAdaptiveFov = camera.fov;
         camera.updateProjectionMatrix();
         const pr = getOptimalPixelRatio();
-        renderer.setSize(w, h);
+        renderer.setSize(w, h, false);
         renderer.setPixelRatio(pr);
         composer.setSize(w, h);
         composer.setPixelRatio(pr);
@@ -5878,6 +5886,9 @@ export function createVFXScene(container) {
         applyStationLogoPlacement();
         if (typeof guestLogoRig !== 'undefined' && guestLogoRig) guestLogoRig.applyPlacement();
         updateVideoScreenScale();
+        if (hellfireWaveScene && typeof hellfireWaveScene.onResize === 'function') hellfireWaveScene.onResize(camera);
+        if (christmasWaveScene && typeof christmasWaveScene.onResize === 'function') christmasWaveScene.onResize(camera);
+        if (iLoveYouAnthemScene && typeof iLoveYouAnthemScene.onResize === 'function') iLoveYouAnthemScene.onResize(camera);
         if (retroVhsTextScene) retroVhsTextScene.onResize();
         if (retroXmasGlitchScene) retroXmasGlitchScene.onResize();
         if (thermalFireplaceScene) thermalFireplaceScene.onResize();
@@ -6025,6 +6036,16 @@ export function createVFXScene(container) {
         starburstTex
     });
 
+    // FX 39: ❤️ VHS I LOVE YOU ANTHEM (SCENE 40 — DREAMLOVER VHS TEXT + 3D SCULPTED HEART & GODRAYS)
+    const gILoveYouAnthem = createFXGroup();
+    const iLoveYouAnthemScene = createILoveYouAnthemScene(gILoveYouAnthem, {
+        camera,
+        VHSGlitchTextShader,
+        WawaSenseiGodrayShader,
+        FloorSpotShader,
+        DualInwardAtmosphericSmokeShader
+    });
+
     // Global Transparent Alpha Overlays Rig (Countdown Timer, Snow, Floating Gold Dust)
     // Stacks cleanly over ANY scene in the studio (renderOrder 9100..9400, below logos 9999+)
     const newYearOverlaysRig = createNewYearOverlaysRig({ scene, camera });
@@ -6077,6 +6098,17 @@ export function createVFXScene(container) {
         computeTransitionTransforms
     });
 
+    // Attach container ResizeObserver & fullscreenchange AFTER all 39 scenes & rigs exist (zero TDZ, instant ultrawide fit!)
+    document.addEventListener('fullscreenchange', () => {
+        onResize();
+        setTimeout(onResize, 250);
+    });
+    if (typeof ResizeObserver !== 'undefined' && container) {
+        const containerResizeObs = new ResizeObserver(() => onResize());
+        containerResizeObs.observe(container);
+    }
+    requestAnimationFrame(onResize);
+
     // Per-scene effect speed multipliers (1.0 = normal speed; Scene 04/FX 3 is deck-locked at 1.0)
     const sceneSpeedMultipliers = new Float32Array(64).fill(1.0);
     let virtualElapsedTime = 0.0;
@@ -6119,12 +6151,17 @@ export function createVFXScene(container) {
             }
             if (index === 3 && hellfireWaveScene && typeof hellfireWaveScene.reset === 'function') {
                 hellfireWaveScene.reset();
+                if (typeof hellfireWaveScene.onResize === 'function') hellfireWaveScene.onResize(camera);
             }
             if (index === 37 && discoLaserMirrorballScene && typeof discoLaserMirrorballScene.reset === 'function') {
                 discoLaserMirrorballScene.reset();
             }
             if (index === 38 && christmasWaveScene && typeof christmasWaveScene.reset === 'function') {
                 christmasWaveScene.reset();
+                if (typeof christmasWaveScene.onResize === 'function') christmasWaveScene.onResize(camera);
+            }
+            if (index === 39 && iLoveYouAnthemScene && typeof iLoveYouAnthemScene.reset === 'function') {
+                iLoveYouAnthemScene.reset(virtualElapsedTime);
             }
             if (logoVisible) {
                 if (logoTransition.state === 'hidden') {
@@ -6378,6 +6415,7 @@ export function createVFXScene(container) {
 
     const _vfxUrlParams = new URLSearchParams(window.location.search);
     const _isObsOrCleanStage = _vfxUrlParams.get('mode') === 'obs' || _vfxUrlParams.get('mode') === 'stage' || _vfxUrlParams.get('clean') === 'true';
+    let _lastPacedFrameMs = 0;
 
     // =========================================================================
     // MAIN RENDER LOOP (18 SCENES)
@@ -6391,6 +6429,13 @@ export function createVFXScene(container) {
             clock.getDelta();
             return;
         }
+
+        // Smooth 60 FPS frame-pacer for 120Hz ProMotion displays (never skips 60Hz vsync frames; prevents 105-120 FPS overspeed & GPU heat)
+        const _rafNowMs = performance.now();
+        if (_lastPacedFrameMs > 0 && (_rafNowMs - _lastPacedFrameMs) < 15.2) {
+            return;
+        }
+        _lastPacedFrameMs = _rafNowMs;
 
         const rawDelta = Math.min(clock.getDelta(), 0.1);
         const realElapsedTime = clock.getElapsedTime();
@@ -9587,6 +9632,20 @@ export function createVFXScene(container) {
                 bloomPass.enabled = newYearShowState.tension > 0.03 || newYearShowState.dropImpact > 0.03;
                 composer.render();
             }
+        } else if (currentFXIndex === 39) {
+            iLoveYouAnthemScene.update(delta, elapsedTime, audio, currentBPM, beatTriggerPulse);
+            if (directVideoOverlay && directVideoOverlay.style.display !== 'none') directVideoOverlay.style.display = 'none';
+            renderer.setClearColor(0x030106, 1.0);
+            renderer.toneMapping = THREE.ACESFilmicToneMapping;
+            const useNyePost = shouldUseNightclubPost || newYearShowState.tension > 0.03 || newYearShowState.dropImpact > 0.03;
+            if (!useNyePost) {
+                renderer.render(scene, camera);
+            } else {
+                nightclubPass.uniforms.uVignette.value = 1.0;
+                nightclubPass.enabled = shouldUseNightclubPost;
+                bloomPass.enabled = newYearShowState.tension > 0.03 || newYearShowState.dropImpact > 0.03;
+                composer.render();
+            }
         } else {
             if (directVideoOverlay && directVideoOverlay.style.display !== 'none') directVideoOverlay.style.display = 'none';
             renderer.setClearColor(0x000000, 1.0);
@@ -9699,6 +9758,7 @@ export function createVFXScene(container) {
         setFlyerSpinMode,
         setFlyerSpinSpeed,
         setDeckData: (data) => deckWaveCore.setDeckData(data),
+        setHardwareConnected: (connected) => deckWaveCore.setHardwareConnected(connected),
         unloadDeck: (deckNum) => deckWaveCore.unloadDeck(deckNum),
         resetAllDecks: () => deckWaveCore.resetAllDecks(),
         getDeckData: (deckNum) => deckWaveCore.getDeckData(deckNum),
@@ -9828,6 +9888,9 @@ export function createVFXScene(container) {
             }
             if (currentFXIndex === 38 && christmasWaveScene && typeof christmasWaveScene.getHueColor === 'function') {
                 return christmasWaveScene.getHueColor(time, currentBPM);
+            }
+            if (currentFXIndex === 39 && iLoveYouAnthemScene && typeof iLoveYouAnthemScene.getHueColor === 'function') {
+                return iLoveYouAnthemScene.getHueColor(time, currentBPM);
             }
             // FX 16: 🔦 Sweeping Godrays (U) -> Tracks the active flared moving-head concert fixture!
             if (currentFXIndex === 16 && typeof godrayChaseIndex === 'number' && godrayPalette) {

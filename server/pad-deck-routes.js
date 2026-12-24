@@ -54,7 +54,8 @@ const VFX_SCENE_CATALOG = [
     { id: 35, label: 'Mirrorball Lasers', icon: '🪩', color: '#38bdf8', cats: ['newyear'] },
     { id: 36, label: '2026→2027 Morph',   icon: '✨', color: '#ffe082', cats: ['newyear'] },
     { id: 37, label: 'Laser Mirrorball',  icon: '🪩', color: '#ffd75e', cats: ['disco'] },
-    { id: 38, label: 'Christmas Wave',    icon: '🎄', color: '#10e88a', cats: ['eq', 'christmas'] }
+    { id: 38, label: 'Christmas Wave',    icon: '🎄', color: '#10e88a', cats: ['eq', 'christmas'] },
+    { id: 39, label: 'VHS I Love You',    icon: '❤️', color: '#ff2266', cats: ['anthems'] }
 ];
 
 // Category slugs, labels & scene memberships strictly mirror Web Console VFX Scene Area (#fx-pane-cat-pills)

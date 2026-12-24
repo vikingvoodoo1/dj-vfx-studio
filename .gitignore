@@ -39,4 +39,5 @@ scratch/
 server/hue-config.json
 server/bridge-state.json
 server/pad-deck-config.json
+server/website-push-config.json
 server/.thumb-cache/

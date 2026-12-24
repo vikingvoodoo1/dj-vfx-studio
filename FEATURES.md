@@ -282,6 +282,15 @@ This document tracks all features, architectural components, lighting integratio
 
 ---
 
+### 16. 🌐 Zero-Rebuild Live Website Tracklist Push & Schedule Sync *(NEW)*
+- [x] **Enlarged Set Monitoring Button & Timer**: High-visibility `▶ START SET` / `⏹ LIVE` monitoring button and enlarged digital set timer positioned right next to the **Time.is** clock in both the collapsed top notch pill and the expanded Time.is banner.
+- [x] **3-Way Website Push Toggle (`AUTO` | `ON` | `OFF`)**: Defaults to **`AUTO`** (automatically tracks the live `jkmclaren.com/events.json` Airtable schedule in UK time, arming 15m before start, pushing tracks live, and archiving the set on show end or physical Stop), alongside manual **`ON`** (spontaneous sets) and **`OFF`** (local-only monitoring).
+- [x] **Next Scheduled Set Console Card**: Displays the next upcoming broadcast (station alias badge, show title, UK date/time/duration, live 1s countdown, and `🔴 ON AIR SCHEDULED` indicator) directly on the main Live Performance Deck (`#pane-perform`).
+- [x] **Verified Track Store Link Resolver (`server/track-links-service.js`)**: Enriches every pushed track with cover art, length, and verified **Traxsource** and/or **Beatport** links (with **Spotify** / **Apple Music** fallback if neither DJ store matches, and cleanly blank if no verified match exists).
+- [x] **Cloudflare Worker + D1 Zero-Rebuild Delivery (`server/website-live-push.js`)**: Authenticated Bearer-token delivery (`/api/website-live/*` → `https://jkmclaren.com/api/live/*`) powering the website's dedicated Live Tracklist Window, automatic **Flight Log • Set Tracklists** archive, and tracklist hot-link icons on **Latest DJ Sets** cards. Documented in [LIVE_WEBSITE_TRACKLIST_PUSH_GUIDE.md](LIVE_WEBSITE_TRACKLIST_PUSH_GUIDE.md).
+
+---
+
 ## 🔮 Roadmap & Upcoming Features
 
 - [ ] **Phase 2: Social Promo & Reel Maker Lab**: Interactive 9:16 vertical video canvas generator inside VFX Studio with audio scrubber, waveform overlay, and flyer motion templates.

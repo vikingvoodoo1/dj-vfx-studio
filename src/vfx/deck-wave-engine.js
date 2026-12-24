@@ -185,6 +185,7 @@ const BottomWaveEqShader = {
         uniform float uBass;
         uniform float uTransient;
         uniform float uTheme;
+        uniform float uCalm;
 
         float waveTurbulence(vec2 p, float t) {
             float w1 = sin(p.x * 2.6 + sin(p.y * 3.2 - t * 4.5)) * 0.5 + 0.5;
@@ -196,7 +197,7 @@ const BottomWaveEqShader = {
         void main() {
             float specAmp = texture2D(uSpecTex, vec2(vUv.x, 0.5)).r;
             float bassBoost = (1.0 - smoothstep(0.0, 0.40, vUv.x)) * uBass * 0.38;
-            float baseHeight = 0.15 + specAmp * 0.78 + bassBoost + uTransient * 0.15;
+            float baseHeight = mix(0.15, 0.042, uCalm) + specAmp * 0.78 + bassBoost + uTransient * 0.15;
 
             float jitter = sin(vUv.x * 54.0 + uTime * 16.0) * 0.05 * specAmp;
             jitter += cos(vUv.x * 96.0 - uTime * 24.0) * 0.03 * specAmp;
@@ -246,7 +247,7 @@ const BottomWaveEqShader = {
                          : mix(xFrost * 0.55, xMidBand, heat / 0.38);
 
             vec3 outCol = mix(hellCol, xmasCol, uTheme);
-            float alpha = mask * (0.88 + heat * 0.22);
+            float alpha = mask * (0.88 + heat * 0.22) * mix(1.0, 0.38, uCalm);
             gl_FragColor = vec4(outCol * (0.94 + heat * 0.24) * alpha, alpha);
         }
     `
@@ -298,6 +299,7 @@ const HellfireEmberShader = {
         varying float vChar;
         varying float vFade;
         uniform float uTime;
+        uniform float uCalm;
 
         void main() {
             vec2 p = gl_PointCoord - vec2(0.5);
@@ -329,12 +331,12 @@ const HellfireEmberShader = {
             float coreAlpha = smoothstep(0.48, 0.30, r);
             float alpha = clamp(coreAlpha + aura, 0.0, 1.0) * flicker * vFade;
             vec3 finalCol = col * flicker + vec3(1.0, 0.55, 0.12) * aura;
-            gl_FragColor = vec4(finalCol, alpha * 0.65);
+            gl_FragColor = vec4(finalCol, alpha * mix(0.65, 0.28, uCalm));
         }
     `
 };
 
-// Christmas GPU Vertex-Shader Swirling Snowflakes & Golden Fairy Sparks
+// Christmas GPU Vertex-Shader Exquisite White/Ice-Blue 6-Fold Dendritic Snowflakes
 const ChristmasSnowShader = {
     vertexShader: `
         attribute float aSize;
@@ -344,28 +346,34 @@ const ChristmasSnowShader = {
         uniform float uTime;
         uniform float uBass;
         uniform float uTransient;
+        uniform float uCalm;
         varying vec3 vColor;
         varying float vAlpha;
         varying float vSeed;
+        varying float vRot;
 
         void main() {
             vColor = aColor;
             vSeed = aSeed;
+            vRot = uTime * (0.38 + fract(aSeed * 3.7) * 0.55) * (fract(aSeed * 1.9) > 0.5 ? 1.0 : -1.0) + aSeed * 6.283;
 
-            float travelRate = aSpeed * (0.72 + uBass * 0.55 + uTransient * 0.30);
-            float cycle = fract(aSeed * 0.173 + uTime * travelRate * 0.062);
+            // Serene, unhurried snowfall drifting smoothly down onto the bottom snowbank
+            float travelRate = aSpeed * 0.42;
+            float cycle = fract(aSeed * 0.173 + uTime * travelRate * 0.054);
 
             vec3 pos = position;
-            pos.y = 9.8 - cycle * 19.3;
-            pos.x += sin(uTime * 1.35 + aSeed * 6.283 + cycle * 4.5) * 1.25;
-            pos.z += cos(uTime * 1.4 + aSeed * 9.1) * 0.35;
+            pos.y = 9.3 - cycle * 19.0;
+            pos.x += sin(uTime * 0.48 + aSeed * 6.283 + cycle * 3.0) * 1.15;
+            pos.z += cos(uTime * 0.42 + aSeed * 9.1) * 0.25;
 
-            float edgeEnv = smoothstep(0.0, 0.14, cycle) * (1.0 - smoothstep(0.82, 1.0, cycle));
-            float twinkle = 0.68 + 0.32 * sin(uTime * (5.0 + fract(aSeed) * 8.0) + aSeed * 19.0);
-            vAlpha = edgeEnv * twinkle * (0.78 + uBass * 0.32);
+            // Fade in cleanly below the top pine garland and gently settle into the bottom snowbank
+            float edgeEnv = smoothstep(0.0, 0.09, cycle) * (1.0 - smoothstep(0.89, 1.0, cycle));
+            float topClear = smoothstep(7.4, 4.2, pos.y);
+            float twinkle = 0.82 + 0.18 * sin(uTime * (2.0 + fract(aSeed) * 2.6) + aSeed * 19.0);
+            vAlpha = edgeEnv * mix(0.28, 1.0, topClear) * twinkle * mix(0.92, 0.66, uCalm);
 
             vec4 mvPosition = modelViewMatrix * vec4(pos, 1.0);
-            gl_PointSize = aSize * (290.0 / max(1.0, -mvPosition.z)) * (0.85 + uBass * 0.35);
+            gl_PointSize = clamp(aSize * (285.0 / max(1.0, -mvPosition.z)), 5.0, 28.0);
             gl_Position = projectionMatrix * mvPosition;
         }
     `,
@@ -373,18 +381,121 @@ const ChristmasSnowShader = {
         varying vec3 vColor;
         varying float vAlpha;
         varying float vSeed;
+        varying float vRot;
 
         void main() {
             vec2 p = gl_PointCoord - 0.5;
             float d = length(p);
             if (d > 0.5) discard;
 
-            float core = 1.0 - smoothstep(0.06, 0.48, d);
-            float angle = atan(p.y, p.x);
-            float starSpoke = pow(abs(cos(angle * 3.0 + vSeed * 3.14)), 6.0);
-            float shape = clamp(core * 0.85 + starSpoke * (1.0 - smoothstep(0.05, 0.48, d)) * 0.65, 0.0, 1.0);
-            vec3 col = mix(vColor, vec3(1.0, 0.99, 0.96), shape * 0.45);
-            gl_FragColor = vec4(col, shape * vAlpha);
+            // True 6-fold symmetric dendritic ice crystal (folded 60-deg sector — zero exp/vnoise!)
+            float rawA = atan(p.y, p.x) + vRot;
+            float sector = 1.04719755; // PI / 3 (60 degrees)
+            float fa = abs(mod(rawA + sector * 0.5, sector) - sector * 0.5);
+            vec2 q = vec2(cos(fa), sin(fa)) * d; // q.x = distance along main arm, q.y = perpendicular distance
+
+            // 1. Six crisp primary crystal spines tapering gracefully to diamond tips
+            float spineW = mix(0.026, 0.008, smoothstep(0.06, 0.47, q.x));
+            float mainArm = (1.0 - smoothstep(spineW * 0.45, spineW, q.y)) * (1.0 - smoothstep(0.42, 0.48, q.x));
+
+            // 2. Two concentric 60-degree V-chevron dendritic side branches along each arm
+            vec2 b1 = vec2(q.x - 0.19, q.y);
+            float chev1 = abs(b1.y * 0.866025 - b1.x * 0.5);
+            float chev1Len = b1.x * 0.866025 + b1.y * 0.5;
+            float branch1 = (1.0 - smoothstep(0.007, 0.019, chev1))
+                * smoothstep(-0.005, 0.015, chev1Len)
+                * (1.0 - smoothstep(0.11, 0.16, chev1Len));
+
+            vec2 b2 = vec2(q.x - 0.31, q.y);
+            float chev2 = abs(b2.y * 0.866025 - b2.x * 0.5);
+            float chev2Len = b2.x * 0.866025 + b2.y * 0.5;
+            float branch2 = (1.0 - smoothstep(0.006, 0.016, chev2))
+                * smoothstep(-0.005, 0.012, chev2Len)
+                * (1.0 - smoothstep(0.065, 0.105, chev2Len));
+
+            // 3. Delicate inner hexagonal ice plate & sparkling crystal center
+            float hexDist = q.x * 0.866025 + q.y * 0.5;
+            float hexPlate = (1.0 - smoothstep(0.075, 0.115, hexDist)) * 0.85;
+            float hexRim = smoothstep(0.065, 0.088, hexDist) * (1.0 - smoothstep(0.095, 0.125, hexDist)) * 0.65;
+            float iceHalo = (1.0 - smoothstep(0.04, 0.47, d)) * 0.20;
+
+            float crystal = clamp(max(max(mainArm, max(branch1, branch2)), max(hexPlate, hexRim)) + iceHalo, 0.0, 1.0);
+            if (crystal < 0.04) discard;
+
+            // Glacier-white luminous crystal core -> crisp translucent sapphire/ice-blue dendritic tips
+            vec3 iceBlue = mix(vec3(0.48, 0.82, 1.00), vec3(0.70, 0.91, 1.00), fract(vSeed * 4.3));
+            vec3 coreWhite = vec3(0.98, 0.995, 1.00);
+            float whiteMix = clamp(hexPlate * 0.95 + (1.0 - smoothstep(0.08, 0.38, d)) * 0.65, 0.0, 1.0);
+            vec3 col = mix(iceBlue, coreWhite, whiteMix);
+            gl_FragColor = vec4(col, crystal * vAlpha);
+        }
+    `
+};
+
+// Christmas Wave Sculpted Snowdrift Floor Shader — slowly gathers deeper snowbanks along bottom edge (1 draw call, zero exp/vnoise!)
+const ChristmasSnowFloorShader = {
+    vertexShader: `
+        varying vec2 vUv;
+        void main() {
+            vUv = uv;
+            gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+        }
+    `,
+    fragmentShader: `
+        varying vec2 vUv;
+        uniform float uTime;
+        uniform float uAccum;
+        uniform float uBass;
+
+        void main() {
+            float x = vUv.x;
+            float y = vUv.y;
+
+            // Gentle undulating winter snowdrift ridges (higher in corners, soft sweeping drifts across bottom)
+            float edgeBank = pow(abs(x - 0.5) * 2.0, 2.2) * 0.24;
+            float farH = (0.24 + edgeBank * 0.85
+                + 0.085 * sin(x * 7.8 + 0.6)
+                + 0.045 * cos(x * 16.4 - 1.2)) * uAccum;
+            float midH = (0.17 + edgeBank * 0.68
+                + 0.068 * sin(x * 10.5 - 2.1)
+                + 0.032 * cos(x * 21.0 + 0.9)) * uAccum;
+            float nearH = (0.11 + edgeBank * 0.52
+                + 0.052 * sin(x * 6.4 + 2.6)
+                + 0.025 * cos(x * 14.8 - 0.5)) * uAccum;
+
+            if (y > farH + 0.06 && y > midH + 0.05 && y > nearH + 0.05) discard;
+
+            float farMask  = 1.0 - smoothstep(farH - 0.025, farH + 0.022, y);
+            float midMask  = 1.0 - smoothstep(midH - 0.022, midH + 0.018, y);
+            float nearMask = 1.0 - smoothstep(nearH - 0.018, nearH + 0.015, y);
+
+            // Soft moonlight frost shading: deep winter blue hollows -> crisp cream-white crests
+            float farCrest  = smoothstep(farH - 0.14, farH, y);
+            float midCrest  = smoothstep(midH - 0.12, midH, y);
+            float nearCrest = smoothstep(nearH - 0.10, nearH, y);
+
+            vec3 farCol  = mix(vec3(0.16, 0.30, 0.46), vec3(0.56, 0.74, 0.90), farCrest);
+            vec3 midCol  = mix(vec3(0.28, 0.45, 0.62), vec3(0.80, 0.90, 0.98), midCrest);
+            vec3 nearCol = mix(vec3(0.52, 0.68, 0.82), vec3(0.95, 0.98, 1.00), nearCrest);
+
+            vec3 col = farCol;
+            float alpha = farMask * 0.68;
+
+            col = mix(col, midCol, midMask);
+            alpha = max(alpha, midMask * 0.86);
+
+            col = mix(col, nearCol, nearMask);
+            alpha = max(alpha, nearMask * 0.95);
+
+            // Delicate snow-crystal glints twinkling slowly along the sunlit/moonlit drift crests
+            float sparkGrid = sin(x * 195.0 + y * 64.0) * cos(x * 137.0 - y * 92.0);
+            float sparkPhase = 0.5 + 0.5 * sin(uTime * 1.4 + x * 48.0 + y * 31.0);
+            float sparkle = smoothstep(0.94, 0.995, sparkGrid) * sparkPhase * (nearCrest * nearMask + midCrest * midMask * 0.6);
+            col += vec3(0.92, 0.97, 1.0) * sparkle * (0.65 + uBass * 0.25);
+
+            // Soft horizon mist blend on upper snowbank edge
+            if (alpha < 0.01) discard;
+            gl_FragColor = vec4(col, alpha);
         }
     `
 };
@@ -397,10 +508,13 @@ const ChristmasGarlandShader = {
         void main() {
             vUv = uv;
             vec3 pos = position;
-            // Gentle organic breeze sway on lower hanging pine sprigs (top edge anchored firmly)
+            // Very slow, subtle botanical branch sway (top edge anchored firmly, hanging pine tips & bells drift gently)
             float hang = 1.0 - uv.y;
-            pos.x += sin(uTime * 1.15 + uv.x * 11.0) * hang * hang * 0.16;
-            pos.y += cos(uTime * 0.85 + uv.x * 8.0) * hang * hang * 0.05;
+            float swayMask = hang * hang;
+            float breezeX = sin(uTime * 0.34 + uv.x * 7.2) * 0.115 + sin(uTime * 0.21 - uv.x * 13.5) * 0.048;
+            float breezeY = cos(uTime * 0.26 + uv.x * 6.0) * 0.042 + sin(uTime * 0.19 + uv.x * 10.5) * 0.022;
+            pos.x += breezeX * swayMask;
+            pos.y += breezeY * swayMask;
             gl_Position = projectionMatrix * modelViewMatrix * vec4(pos, 1.0);
         }
     `,
@@ -408,23 +522,61 @@ const ChristmasGarlandShader = {
         varying vec2 vUv;
         uniform sampler2D uBaseTex;
         uniform sampler2D uGlowTex;
+        uniform vec3 uFaultyBulbs;
         uniform float uTime;
         uniform float uBass;
         uniform float uTransient;
+
+        // Playful vintage "loose-socket / bad fairy bulb" occasional sputter (quiet 90% of time, realistic 1.2s stutter every ~16-22s!)
+        float evalBadBulb(float time, float period, float phaseOff) {
+            float cyc = fract((time + phaseOff) / period);
+            float win = smoothstep(0.00, 0.008, cyc) * (1.0 - smoothstep(0.055, 0.075, cyc));
+            if (win < 0.01) return 1.0;
+            // Irregular loose-contact electrical stutter (fast drops to dark filament + quick spark recoveries)
+            float buzz = sin(time * 53.0 + phaseOff * 7.0) * 0.50
+                       + sin(time * 89.0 - phaseOff * 3.0) * 0.30
+                       + cos(time * 31.0 + phaseOff * 11.0) * 0.20;
+            float dip = smoothstep(-0.35, 0.38, buzz);
+            return mix(1.0, 0.12 + dip * 0.96, win);
+        }
 
         void main() {
             vec4 base = texture2D(uBaseTex, vUv);
             vec4 glow = texture2D(uGlowTex, vUv);
             if (base.a < 0.012 && glow.a < 0.012) discard;
 
-            // Organic incandescent multi-bulb twinkle wave across the vintage fairy light string
-            float waveA = 0.84 + 0.16 * sin(uTime * 2.8 + vUv.x * 28.0);
-            float waveB = 0.90 + 0.10 * cos(uTime * 4.3 - vUv.x * 46.0);
-            float pulse = (waveA * waveB) + uBass * 0.34 + uTransient * 0.24;
+            // Classify each fairy bulb pixel by palette color group (Blue -> Green -> Gold -> Red)
+            float cBlue  = clamp((glow.b - max(glow.r, glow.g) * 0.70) * 2.4, 0.0, 1.0);
+            float cGreen = clamp((glow.g - max(glow.r, glow.b) * 0.70) * 2.4, 0.0, 1.0);
+            float cGold  = clamp((min(glow.r, glow.g) - glow.b * 0.85) * 2.4, 0.0, 1.0);
+            float cRed   = clamp((glow.r - max(glow.g * 1.18, glow.b) * 0.85) * 2.4, 0.0, 1.0);
+            float cSum   = cBlue + cGreen + cGold + cRed + 0.001;
 
-            // Keep scalloped crystal bell petals & beaded dimples crisp and jewel-saturated (never blown white!)
-            vec3 litCol = base.rgb * (0.96 + uBass * 0.06) + glow.rgb * (0.24 * pulse);
-            float outAlpha = clamp(max(base.a, glow.a * 0.55), 0.0, 1.0);
+            // Slow, graceful color-order breathing wave (~11.4s full cycle: Blue -> Green -> Gold -> Red)
+            float tCol   = uTime * 0.55;
+            float wBlue  = 0.5 + 0.5 * sin(tCol - 0.0000);
+            float wGreen = 0.5 + 0.5 * sin(tCol - 1.5708);
+            float wGold  = 0.5 + 0.5 * sin(tCol - 3.1416);
+            float wRed   = 0.5 + 0.5 * sin(tCol - 4.7124);
+            float colorWave = (cBlue * wBlue + cGreen * wGreen + cGold * wGold + cRed * wRed) / cSum;
+            float smoothWave = colorWave * colorWave * (3.0 - 2.0 * colorWave);
+
+            // Apply occasional playful loose-filament sputter localized tightly to 3 specific bulbs along the garland!
+            float mF1 = 1.0 - smoothstep(0.012, 0.032, abs(vUv.x - uFaultyBulbs.x));
+            float mF2 = 1.0 - smoothstep(0.012, 0.032, abs(vUv.x - uFaultyBulbs.y));
+            float mF3 = 1.0 - smoothstep(0.012, 0.032, abs(vUv.x - uFaultyBulbs.z));
+            float badFactor = 1.0;
+            badFactor *= mix(1.0, evalBadBulb(uTime, 15.5, 2.1), mF1);
+            badFactor *= mix(1.0, evalBadBulb(uTime, 19.3, 9.4), mF2);
+            badFactor *= mix(1.0, evalBadBulb(uTime, 22.7, 15.8), mF3);
+
+            // Subtle breathing dim on the crystal bell shades & soft glow halos (evergreen pine needles stay lush & steady)
+            float bulbMask = smoothstep(0.06, 0.55, glow.a);
+            float shadeDim = mix(1.0, mix(0.56, 1.14, smoothWave) * mix(0.32, 1.0, badFactor), bulbMask);
+            float glowPulse = (mix(0.30, 1.18, smoothWave) + uBass * 0.16 + uTransient * 0.12) * badFactor;
+
+            vec3 litCol = base.rgb * shadeDim * (0.97 + uBass * 0.04) + glow.rgb * (0.34 * glowPulse);
+            float outAlpha = clamp(max(base.a, glow.a * mix(0.28, 0.62, smoothWave) * badFactor), 0.0, 1.0);
             gl_FragColor = vec4(litCol, outAlpha);
         }
     `
@@ -436,25 +588,49 @@ const GarlandTwinkleShader = {
         attribute vec3 aColor;
         attribute float aPhase;
         attribute float aHang;
+        attribute float aU;
+        attribute float aColorOrder;
+        uniform vec3 uFaultyBulbs;
         uniform float uTime;
         uniform float uBass;
         uniform float uTransient;
         varying vec3 vColor;
         varying float vTwinkle;
 
+        float evalBadBulbGlint(float time, float period, float phaseOff) {
+            float cyc = fract((time + phaseOff) / period);
+            float win = smoothstep(0.00, 0.008, cyc) * (1.0 - smoothstep(0.055, 0.075, cyc));
+            if (win < 0.01) return 1.0;
+            float buzz = sin(time * 53.0 + phaseOff * 7.0) * 0.50
+                       + sin(time * 89.0 - phaseOff * 3.0) * 0.30
+                       + cos(time * 31.0 + phaseOff * 11.0) * 0.20;
+            float dip = smoothstep(-0.35, 0.38, buzz);
+            return mix(1.0, 0.06 + dip * 1.05, win);
+        }
+
         void main() {
             vColor = aColor;
             vec3 pos = position;
-            // Match garland breeze sway so each glint stays locked onto its bell filament!
-            pos.x += sin(uTime * 1.15 + aPhase * 0.35) * aHang * aHang * 0.16;
-            pos.y += cos(uTime * 0.85 + aPhase * 0.25) * aHang * aHang * 0.05;
+            // Exact same subtle branch sway formula as ChristmasGarlandShader so glints stay 100% locked to their bulbs!
+            float swayMask = aHang * aHang;
+            float breezeX = sin(uTime * 0.34 + aU * 7.2) * 0.115 + sin(uTime * 0.21 - aU * 13.5) * 0.048;
+            float breezeY = cos(uTime * 0.26 + aU * 6.0) * 0.042 + sin(uTime * 0.19 + aU * 10.5) * 0.022;
+            pos.x += breezeX * swayMask;
+            pos.y += breezeY * swayMask;
 
-            float tw1 = 0.55 + 0.45 * sin(uTime * 3.4 + aPhase * 2.1);
-            float tw2 = 0.70 + 0.30 * cos(uTime * 6.2 - aPhase * 3.7);
-            vTwinkle = clamp(tw1 * tw2 + uBass * 0.45 + uTransient * 0.40, 0.25, 1.45);
+            // Synchronized color-order dimming wave (Blue -> Green -> Gold -> Red) + playful loose-bulb sputter
+            float cWave = 0.5 + 0.5 * sin(uTime * 0.55 - aColorOrder * 1.5708);
+            float smoothCol = cWave * cWave * (3.0 - 2.0 * cWave);
+            float microShimmer = 0.88 + 0.12 * sin(uTime * 2.1 + aPhase);
+            float badGlint = 1.0;
+            if (abs(aU - uFaultyBulbs.x) < 0.015) badGlint = evalBadBulbGlint(uTime, 15.5, 2.1);
+            else if (abs(aU - uFaultyBulbs.y) < 0.015) badGlint = evalBadBulbGlint(uTime, 19.3, 9.4);
+            else if (abs(aU - uFaultyBulbs.z) < 0.015) badGlint = evalBadBulbGlint(uTime, 22.7, 15.8);
+
+            vTwinkle = clamp((mix(0.24, 1.18, smoothCol) * microShimmer + uBass * 0.22 + uTransient * 0.18) * badGlint, 0.04, 1.38);
 
             vec4 mvPos = modelViewMatrix * vec4(pos, 1.0);
-            gl_PointSize = clamp((14.0 + vTwinkle * 16.0) * (18.0 / max(1.0, -mvPos.z)), 8.0, 34.0);
+            gl_PointSize = clamp((10.0 + vTwinkle * 17.0) * (18.0 / max(1.0, -mvPos.z)), 5.0, 32.0);
             gl_Position = projectionMatrix * mvPos;
         }
     `,
@@ -568,6 +744,7 @@ export function createDeckWaveCore({ loadDeckArtwork, onHandover } = {}) {
         prevD2Visible: false,
         // Track physical source deck (1..4) currently mapped into Slot 1 / Slot 2 so Deck 3/4 telemetry is never dropped
         slotSourceDeck: { 1: 1, 2: 2 },
+        hardwareConnected: false,
         // Live synthesized deck audio slices
         wireSmoothBass: 0.0,
         wireSmoothMid: 0.0,
@@ -780,12 +957,29 @@ export function createDeckWaveCore({ loadDeckArtwork, onHandover } = {}) {
         return { bass, mid, high, hit };
     }
 
+function normalizeDurationSeconds(rawVal, sampleRate = 0, totalBeats = 0, bpm = 0, fallback = 360) {
+    const n = Number(rawVal);
+    const estFromBeats = (Number(totalBeats) > 0 && Number(bpm) > 40 && Number(bpm) < 300)
+        ? (Number(totalBeats) / Number(bpm)) * 60.0
+        : 0;
+    if (!Number.isFinite(n) || n <= 0) return estFromBeats > 0 ? estFromBeats : fallback;
+    if (n > 250000) {
+        if (Number(sampleRate) >= 22050 && Number(sampleRate) <= 192000) return n / Number(sampleRate);
+        const sec44 = n / 44100.0;
+        const sec48 = n / 48000.0;
+        if (estFromBeats > 20) return Math.abs(sec48 - estFromBeats) < Math.abs(sec44 - estFromBeats) ? sec48 : sec44;
+        return sec44;
+    }
+    if (n > 7200) return n / 1000.0;
+    return n;
+}
+
     function advancePlayback(delta, currentBPM = 126) {
         const nowTime = performance.now();
         const d1Moving = !state.deck1Stationary && (state.deck1Playing || (nowTime - state.deck1LastBeatTime < 500));
         const d2Moving = !state.deck2Stationary && (state.deck2Playing || (nowTime - state.deck2LastBeatTime < 500));
 
-        const trackSec1 = state.deck1Data.duration || 364;
+        const trackSec1 = normalizeDurationSeconds(state.deck1Data.duration, state.deck1Data.sampleRate, state.deck1Data.totalBeats, state.deck1Data.bpm || currentBPM, 364);
         const pd1 = delta / trackSec1;
         const hasWire1 = (nowTime - state.lastDeck1WireTime < 1500) && (state.deck1WireProgress !== undefined && !isNaN(state.deck1WireProgress));
         if (hasWire1) {
@@ -796,7 +990,7 @@ export function createDeckWaveCore({ loadDeckArtwork, onHandover } = {}) {
             state.deck1Progress = (state.deck1Progress + pd1) % 1.0;
         }
 
-        const trackSec2 = state.deck2Data.duration || 360;
+        const trackSec2 = normalizeDurationSeconds(state.deck2Data.duration, state.deck2Data.sampleRate, state.deck2Data.totalBeats, state.deck2Data.bpm || currentBPM, 360);
         const pd2 = delta / trackSec2;
         const hasWire2 = (nowTime - state.lastDeck2WireTime < 1500) && (state.deck2WireProgress !== undefined && !isNaN(state.deck2WireProgress));
         if (hasWire2) {
@@ -859,6 +1053,11 @@ export function createDeckWaveCore({ loadDeckArtwork, onHandover } = {}) {
         state.slotSourceDeck[targetDeck] = dNum;
 
         const targetObj = (targetDeck === 2) ? state.deck2Data : state.deck1Data;
+        if (packet.isHardware) {
+            state.hardwareConnected = true;
+            state.deck1Data.offline = false;
+            state.deck2Data.offline = false;
+        }
         targetObj.samples = packet.samples;
         if (packet.title) targetObj.title = packet.title;
         if (packet.artist) targetObj.artist = packet.artist;
@@ -866,8 +1065,11 @@ export function createDeckWaveCore({ loadDeckArtwork, onHandover } = {}) {
         if (packet.genre) targetObj.genre = packet.genre;
         if (packet.key) targetObj.key = packet.key;
         if (packet.bpm) targetObj.bpm = packet.bpm;
-        if (packet.duration) targetObj.duration = Number(packet.duration);
+        if (packet.sampleRate) targetObj.sampleRate = Number(packet.sampleRate);
         if (packet.totalBeats) targetObj.totalBeats = Number(packet.totalBeats);
+        if (packet.duration) {
+            targetObj.duration = normalizeDurationSeconds(packet.duration, targetObj.sampleRate, targetObj.totalBeats, targetObj.bpm, 360);
+        }
         if (Array.isArray(packet.cues)) targetObj.cues = packet.cues;
         if (Array.isArray(packet.loops)) targetObj.loops = packet.loops;
         targetObj.unloaded = false;
@@ -900,7 +1102,21 @@ export function createDeckWaveCore({ loadDeckArtwork, onHandover } = {}) {
 
     function unloadDeck(deckNum) {
         const dNum = Number(deckNum) || 1;
-        const targetDeck = (dNum === 2 || dNum === 4 || deckNum === '2' || deckNum === 'B' || deckNum === 'D') ? 2 : 1;
+        let targetDeck = null;
+        if (dNum === 1 || deckNum === '1' || deckNum === 'A') {
+            if (state.slotSourceDeck[1] === 1) targetDeck = 1;
+        } else if (dNum === 2 || deckNum === '2' || deckNum === 'B') {
+            if (state.slotSourceDeck[2] === 2) targetDeck = 2;
+        } else if (dNum === 3 || deckNum === '3' || deckNum === 'C') {
+            // Only unload Slot 1 if Deck 3 is actually the deck currently occupying Slot 1!
+            // Prevents unused Deck 3 `SongLoaded=false` heartbeats from wiping live Deck 1!
+            if (state.slotSourceDeck[1] === 3) targetDeck = 1;
+        } else if (dNum === 4 || deckNum === '4' || deckNum === 'D') {
+            // Only unload Slot 2 if Deck 4 is actually the deck currently occupying Slot 2!
+            if (state.slotSourceDeck[2] === 4) targetDeck = 2;
+        }
+        if (!targetDeck) return;
+
         if (targetDeck === 1) {
             Object.assign(state.deck1Data, makeEmptyDeckState());
             state.deck1Progress = 0;
@@ -926,9 +1142,22 @@ export function createDeckWaveCore({ loadDeckArtwork, onHandover } = {}) {
         evaluateHandoverAndVisibility(true);
     }
 
+    function setHardwareConnected(connected) {
+        const isOnline = Boolean(connected);
+        state.hardwareConnected = isOnline;
+        if (isOnline) {
+            state.deck1Data.offline = false;
+            state.deck2Data.offline = false;
+        } else {
+            if (state.deck1Data.unloaded) state.deck1Data.offline = true;
+            if (state.deck2Data.unloaded) state.deck2Data.offline = true;
+        }
+    }
+
     function resetAllDecks() {
         Object.assign(state.deck1Data, makeEmptyDeckState());
         Object.assign(state.deck2Data, makeEmptyDeckState());
+        state.hardwareConnected = false;
         state.deck1Progress = 0;
         state.deck2Progress = 0;
         state.deck1WireProgress = undefined;
@@ -987,8 +1216,13 @@ export function createDeckWaveCore({ loadDeckArtwork, onHandover } = {}) {
         if (!targetDeck) return;
 
         // Release manual deck override when real hardware fader or play telemetry arrives
-        if (data.isHardware && (data.fader !== undefined || data.play !== undefined)) {
-            state.manualPrimaryDeck = null;
+        if (data.isHardware) {
+            state.hardwareConnected = true;
+            state.deck1Data.offline = false;
+            state.deck2Data.offline = false;
+            if (data.fader !== undefined || data.play !== undefined) {
+                state.manualPrimaryDeck = null;
+            }
         }
 
         // Explicit unload or empty standby snapshot
@@ -1062,8 +1296,11 @@ export function createDeckWaveCore({ loadDeckArtwork, onHandover } = {}) {
         if (data.genre) dObj.genre = data.genre;
         if (data.bpm) dObj.bpm = Number(data.bpm);
         if (data.key) dObj.key = data.key;
-        if (data.duration) dObj.duration = Number(data.duration);
+        if (data.sampleRate) dObj.sampleRate = Number(data.sampleRate);
         if (data.totalBeats) dObj.totalBeats = Number(data.totalBeats);
+        if (data.duration) {
+            dObj.duration = normalizeDurationSeconds(data.duration, dObj.sampleRate, dObj.totalBeats, dObj.bpm, 360);
+        }
         if (Array.isArray(data.cues)) dObj.cues = data.cues;
         if (Array.isArray(data.loops)) dObj.loops = data.loops;
 
@@ -1273,7 +1510,7 @@ export function createDeckWaveCore({ loadDeckArtwork, onHandover } = {}) {
         };
     }
 
-    function updateSpectrumAndAudioHistory(delta, elapsedTime, audio) {
+    function updateSpectrumAndAudioHistory(delta, elapsedTime, audio, calmFactor = 0.0) {
         // 1. Live audio history ring write when no pre-analyzed Denon waveform is loaded
         const hasAudio = audio && ((audio.overall || 0) > 0.005 || (audio.bass || 0) > 0.005);
         if (hasAudio && (!state.deck1HasHardwareWaveform || !state.deck2HasHardwareWaveform)) {
@@ -1321,8 +1558,10 @@ export function createDeckWaveCore({ loadDeckArtwork, onHandover } = {}) {
             if (target < 0.02) {
                 const tNorm = i / specBands;
                 const bandEnergy = tNorm < 0.30 ? bassVal : (tNorm < 0.68 ? midVal : trebleVal);
-                const idleBreath = 0.14 + 0.10 * Math.sin(elapsedTime * 2.4 + i * 0.35) * Math.cos(elapsedTime * 1.1 - i * 0.19);
-                target = Math.min(1.0, idleBreath + bandEnergy * (0.72 + 0.28 * Math.sin(elapsedTime * 5.2 + i * 0.55)));
+                const activeBreath = 0.14 + 0.10 * Math.sin(elapsedTime * 2.4 + i * 0.35) * Math.cos(elapsedTime * 1.1 - i * 0.19);
+                const quietBreath = 0.022 + 0.012 * Math.sin(elapsedTime * 0.72 + i * 0.22);
+                const idleBreath = activeBreath + (quietBreath - activeBreath) * calmFactor;
+                target = Math.min(1.0, idleBreath + bandEnergy * (1.0 - calmFactor * 0.75) * (0.72 + 0.28 * Math.sin(elapsedTime * 5.2 + i * 0.55)));
             }
             const cur = specSmoothBands[i];
             specSmoothBands[i] = cur + (target - cur) * (target > cur ? lerpUp : lerpDn);
@@ -1347,6 +1586,7 @@ export function createDeckWaveCore({ loadDeckArtwork, onHandover } = {}) {
         triggerSmokeBurst,
         setDeckData,
         setDeckWaveform,
+        setHardwareConnected,
         unloadDeck,
         resetAllDecks,
         setCrossfader,
@@ -1416,7 +1656,7 @@ export function createDeckWaveScene(rootGroup, core, {
         depthWrite: false
     });
     const djWaveMesh = new THREE.Mesh(new THREE.PlaneGeometry(36.5, 20.5), djWaveMat);
-    djWaveMesh.position.set(0, isXmas ? -0.68 : 0.0, -2.0);
+    djWaveMesh.position.set(0, isXmas ? -0.92 : -0.22, -2.0);
     djWaveMesh.renderOrder = 10;
     rootGroup.add(djWaveMesh);
 
@@ -1451,30 +1691,57 @@ export function createDeckWaveScene(rootGroup, core, {
     waveSmokeMesh.renderOrder = 8;
     rootGroup.add(waveSmokeMesh);
 
-    // 3. 2D Deck HUD Canvas Overlay — 1248x624 crisp Retina (778k px <= 800k px budget, mipmaps disabled!)
-    const HUD_W = 1248;
-    const HUD_H = 624;
-    const VIRTUAL_W = 2048;
+    // 3. Split Dual-Layer 2D Deck HUD Overlays (100% 60 FPS Metal Compliant + Razor-Sharp Native 2048px Text!)
+    //    - Top Strip (Headers + Full-Track Overview Waveform Bars): FULL 1:1 native 2048px width (<= 614k px, 0 downscaling blur!)
+    //    - Wave Strip (Moving Beat Grid, Bar Numbers, Loops/Cues, Edison Playhead, Offline Box): 1360x384 (<= 522k px), staggered +42ms!
+    let currentVirtualW = 2048;
     const VIRTUAL_H = 1024;
-    const hudCanvas = document.createElement('canvas');
-    hudCanvas.width = HUD_W;
-    hudCanvas.height = HUD_H;
-    const hudCtx = hudCanvas.getContext('2d');
-    const djHudTex = new THREE.CanvasTexture(hudCanvas);
-    djHudTex.colorSpace = THREE.SRGBColorSpace;
-    djHudTex.generateMipmaps = false;
-    djHudTex.minFilter = THREE.LinearFilter;
-    djHudTex.magFilter = THREE.LinearFilter;
+    const WORLD_W = 36.5;
+    const WORLD_H = 20.5;
+    const TOP_HUD_VIRTUAL_H = isXmas ? 300 : 256;
+    const WAVE_HUD_VIRTUAL_TOP = TOP_HUD_VIRTUAL_H;
+    const WAVE_HUD_VIRTUAL_H = isXmas ? 556 : 580;
 
-    const djHudMat = new THREE.MeshBasicMaterial({
-        map: djHudTex,
-        transparent: true,
-        depthWrite: false
-    });
-    const djHudMesh = new THREE.Mesh(new THREE.PlaneGeometry(36.5, 20.5), djHudMat);
-    djHudMesh.position.set(0, 0, -1.9);
-    djHudMesh.renderOrder = 20;
-    rootGroup.add(djHudMesh);
+    const topHudCanvas = document.createElement('canvas');
+    topHudCanvas.width = 2048;
+    topHudCanvas.height = TOP_HUD_VIRTUAL_H;
+    const topHudCtx = topHudCanvas.getContext('2d');
+    const topHudTex = new THREE.CanvasTexture(topHudCanvas);
+    topHudTex.colorSpace = THREE.SRGBColorSpace;
+    topHudTex.generateMipmaps = false;
+    topHudTex.minFilter = THREE.LinearFilter;
+    topHudTex.magFilter = THREE.LinearFilter;
+
+    const topWorldH = WORLD_H * (TOP_HUD_VIRTUAL_H / VIRTUAL_H);
+    const topHudMesh = new THREE.Mesh(
+        new THREE.PlaneGeometry(WORLD_W, topWorldH),
+        new THREE.MeshBasicMaterial({ map: topHudTex, transparent: true, depthWrite: false })
+    );
+    topHudMesh.position.set(0, (WORLD_H * 0.5) - (topWorldH * 0.5), -1.89);
+    topHudMesh.renderOrder = 22;
+    rootGroup.add(topHudMesh);
+
+    const WAVE_HUD_W = 1360;
+    const WAVE_HUD_H = isXmas ? 370 : 386;
+    const waveHudCanvas = document.createElement('canvas');
+    waveHudCanvas.width = WAVE_HUD_W;
+    waveHudCanvas.height = WAVE_HUD_H;
+    const waveHudCtx = waveHudCanvas.getContext('2d');
+    const waveHudTex = new THREE.CanvasTexture(waveHudCanvas);
+    waveHudTex.colorSpace = THREE.SRGBColorSpace;
+    waveHudTex.generateMipmaps = false;
+    waveHudTex.minFilter = THREE.LinearFilter;
+    waveHudTex.magFilter = THREE.LinearFilter;
+
+    const waveWorldH = WORLD_H * (WAVE_HUD_VIRTUAL_H / VIRTUAL_H);
+    const waveWorldCenterY = (WORLD_H * 0.5) - ((WAVE_HUD_VIRTUAL_TOP + WAVE_HUD_VIRTUAL_H * 0.5) / VIRTUAL_H) * WORLD_H;
+    const waveHudMesh = new THREE.Mesh(
+        new THREE.PlaneGeometry(WORLD_W, waveWorldH),
+        new THREE.MeshBasicMaterial({ map: waveHudTex, transparent: true, depthWrite: false })
+    );
+    waveHudMesh.position.set(0, waveWorldCenterY, -1.90);
+    waveHudMesh.renderOrder = 21;
+    rootGroup.add(waveHudMesh);
 
     // 4. Bottom 64-Band Audio Equalizer (Exact original 64x16 Hellfire FlameMesh <-> Christmas Aurora Ribbon EQ)
     const eqMat = new THREE.ShaderMaterial({
@@ -1483,7 +1750,8 @@ export function createDeckWaveScene(rootGroup, core, {
             uTime: { value: 0.0 },
             uBass: { value: 0.0 },
             uTransient: { value: 0.0 },
-            uTheme: { value: themeFloat }
+            uTheme: { value: themeFloat },
+            uCalm: { value: 0.0 }
         },
         vertexShader: BottomWaveEqShader.vertexShader,
         fragmentShader: BottomWaveEqShader.fragmentShader,
@@ -1496,10 +1764,10 @@ export function createDeckWaveScene(rootGroup, core, {
     eqMesh.renderOrder = 12;
     rootGroup.add(eqMesh);
 
-    // 5. 520 GPU Vertex-Shader Particles:
-    //    Hellfire: Exact original multi-tier irregular tumbling molten coals & sparks (HellfireEmberShader)
-    //    Christmas: 520 shimmering 6-point crystalline snowflakes & gold sparks (ChristmasSnowShader)
-    const PARTICLE_COUNT = 520;
+    // 5. GPU Vertex-Shader Particles:
+    //    Hellfire: Exact original 520 multi-tier irregular tumbling molten coals & sparks (HellfireEmberShader)
+    //    Christmas: 165 beautiful 6-pointed crystalline snowflakes drifting calmly onto the gathering floor snowbanks!
+    const PARTICLE_COUNT = isXmas ? 165 : 520;
     const pGeo = new THREE.BufferGeometry();
     const pPos = new Float32Array(PARTICLE_COUNT * 3);
     const pCol = new Float32Array(PARTICLE_COUNT * 3);
@@ -1521,7 +1789,8 @@ export function createDeckWaveScene(rootGroup, core, {
 
         pPos[i * 3] = (f1 - 0.5) * 35.5;
         pPos[i * 3 + 1] = (f2 - 0.5) * 18.0;
-        pPos[i * 3 + 2] = isXmas ? (-2.2 + f3 * 3.8) : (-2.3 + f3 * 2.5);
+        // Christmas snowflakes drift gracefully in front of the snowbank & waveform, cleanly behind crisp top HUD text!
+        pPos[i * 3 + 2] = isXmas ? (-1.93 - f3 * 1.4) : (-2.3 + f3 * 2.5);
 
         if (!isXmas) {
             // Exact original Hellfire multi-tier ember sizing & fiery color distribution
@@ -1546,12 +1815,13 @@ export function createDeckWaveScene(rootGroup, core, {
             pTumble[i] = (f3 - 0.5) * 4.5;
             pChar[i] = f4;
         } else {
-            const cPick = pal.particlePalette[i % pal.particlePalette.length];
-            pCol[i * 3] = cPick[0];
-            pCol[i * 3 + 1] = cPick[1];
-            pCol[i * 3 + 2] = cPick[2];
-            pSize[i] = 0.42 + f2 * 0.72;
-            pSpeed[i] = 0.45 + f3 * 0.75;
+            // 3-tier crystalline winter snow: icy diamond white & pale frost-blue tints (hero flakes larger & slower)
+            const isHeroFlake = (i % 5 === 0);
+            pCol[i * 3] = isHeroFlake ? 0.96 : (0.86 + f4 * 0.14);
+            pCol[i * 3 + 1] = isHeroFlake ? 0.99 : (0.94 + f4 * 0.06);
+            pCol[i * 3 + 2] = 1.0;
+            pSize[i] = isHeroFlake ? (0.85 + f2 * 0.55) : (0.34 + f2 * 0.44);
+            pSpeed[i] = isHeroFlake ? (0.36 + f3 * 0.24) : (0.28 + f3 * 0.36);
             pSeed[i] = f1 * 31.415 + f2 * 17.32;
             pTumble[i] = 0.0;
             pChar[i] = 0.0;
@@ -1572,32 +1842,37 @@ export function createDeckWaveScene(rootGroup, core, {
         uniforms: {
             uTime: { value: 0.0 },
             uBass: { value: 0.0 },
-            uTransient: { value: 0.0 }
+            uTransient: { value: 0.0 },
+            uCalm: { value: 0.0 }
         },
         vertexShader: isXmas ? ChristmasSnowShader.vertexShader : HellfireEmberShader.vertexShader,
         fragmentShader: isXmas ? ChristmasSnowShader.fragmentShader : HellfireEmberShader.fragmentShader,
         transparent: true,
-        blending: THREE.AdditiveBlending,
-        depthTest: isXmas,
+        blending: isXmas ? THREE.NormalBlending : THREE.AdditiveBlending,
+        depthTest: false,
         depthWrite: false
     });
     const particleField = new THREE.Points(pGeo, particleMat);
     particleField.frustumCulled = false;
-    particleField.renderOrder = 25;
+    particleField.renderOrder = isXmas ? 19 : 25;
     rootGroup.add(particleField);
 
-    // 6. Overhead Atmospheric Lighting Rig:
-    //    - Hellfire: EXACT original 4 Boho Woven Rattan Basket Lanterns (bell/globe/globe/bell) with ST64
-    //      teardrop amber Edison bulbs, 3D squirrel-cage tungsten filaments, radial warm glow sprites,
-    //      4 soothing 2200K candlelight PointLights, and 160 Vintage Loft Ambient Dust Motes!
-    //    - Christmas: 12 festive glass bauble fairy lights along the top ceiling garland.
+    // 6. Overhead Atmospheric Lighting Rig (+ Christmas Gathering Snowdrift Floor):
     const edisonBulbs = [];
     let garlandMat = null;
+    let garlandMesh = null;
     let garlandTwinkleMat = null;
+    let twinklePoints = null;
+    let snowFloorMat = null;
+    let snowFloorMesh = null;
+    let snowAccumLevel = 0.54;
     let edisonDustGeo = null;
     let edisonDustSpeeds = null;
     const edisonDustCount = 160;
     let isSceneActive = false;
+    const GARLAND_BASE_W = 44.0;
+    const GARLAND_BASE_H = 3.55;
+    const SNOW_FLOOR_BASE_W = 44.0;
 
     if (!isXmas) {
         // Exact original Boho Woven Rattan Basket Lanterns
@@ -1796,13 +2071,21 @@ export function createDeckWaveScene(rootGroup, core, {
         // Baked ONCE at init into 1920x360 paired textures -> ONLY 2 draw calls total, locked 60 FPS!
         const { garlandBaseTex, garlandGlowTex, bulbAnchors } = createChristmasGarlandTextures();
         const GARLAND_W = 44.0; // Edge-to-edge full coverage across 16:9 AND 2:1 ultrawide displays!
-        const GARLAND_H = 4.2;  // Cleanly frames top bezel ABOVE the shifted Deck 1/2 track titles & rails!
-        const GARLAND_Y = 8.95; // Top edge at +11.05, bottom edge at +6.85 (leaves Deck 1/2 header 100% clear!)
+        const GARLAND_H = 3.55; // Cleanly frames top bezel ABOVE the crisp 2048px Deck 1/2 headers & full-track overview bars!
+        const GARLAND_Y = 9.28; // Top edge at +11.055, bottom edge at +7.505 (leaves headers & overview rails 100% unobstructed!)
+
+        // Pick 3 real fairy-light bulb U coordinates (left, center, right) for occasional playful loose-filament sputter!
+        const faultyBulbsVec = new THREE.Vector3(
+            bulbAnchors[4] ? bulbAnchors[4].u : 0.21,
+            bulbAnchors[11] ? bulbAnchors[11].u : 0.52,
+            bulbAnchors[17] ? bulbAnchors[17].u : 0.79
+        );
 
         garlandMat = new THREE.ShaderMaterial({
             uniforms: {
                 uBaseTex: { value: garlandBaseTex },
                 uGlowTex: { value: garlandGlowTex },
+                uFaultyBulbs: { value: faultyBulbsVec },
                 uTime: { value: 0.0 },
                 uBass: { value: 0.0 },
                 uTransient: { value: 0.0 }
@@ -1812,7 +2095,7 @@ export function createDeckWaveScene(rootGroup, core, {
             transparent: true,
             depthWrite: false
         });
-        const garlandMesh = new THREE.Mesh(new THREE.PlaneGeometry(GARLAND_W, GARLAND_H, 24, 4), garlandMat);
+        garlandMesh = new THREE.Mesh(new THREE.PlaneGeometry(GARLAND_W, GARLAND_H, 24, 4), garlandMat);
         garlandMesh.position.set(0, GARLAND_Y, -1.92);
         garlandMesh.renderOrder = 19; // Frames top behind crisp HUD text (20) & ahead of waveforms/smoke (10..15)
         rootGroup.add(garlandMesh);
@@ -1823,6 +2106,8 @@ export function createDeckWaveScene(rootGroup, core, {
         const tCol = new Float32Array(bulbAnchors.length * 3);
         const tPhase = new Float32Array(bulbAnchors.length);
         const tHang = new Float32Array(bulbAnchors.length);
+        const tU = new Float32Array(bulbAnchors.length);
+        const tColorOrder = new Float32Array(bulbAnchors.length);
         for (let i = 0; i < bulbAnchors.length; i++) {
             const b = bulbAnchors[i];
             tPos[i * 3]     = (b.u - 0.5) * GARLAND_W;
@@ -1833,14 +2118,19 @@ export function createDeckWaveScene(rootGroup, core, {
             tCol[i * 3 + 2] = b.colorRgb[2];
             tPhase[i] = b.phase;
             tHang[i] = 1.0 - b.v;
+            tU[i] = b.u;
+            tColorOrder[i] = (b.colorOrder !== undefined) ? b.colorOrder : (i % 4);
         }
         tGeo.setAttribute('position', new THREE.BufferAttribute(tPos, 3));
         tGeo.setAttribute('aColor', new THREE.BufferAttribute(tCol, 3));
         tGeo.setAttribute('aPhase', new THREE.BufferAttribute(tPhase, 1));
         tGeo.setAttribute('aHang', new THREE.BufferAttribute(tHang, 1));
+        tGeo.setAttribute('aU', new THREE.BufferAttribute(tU, 1));
+        tGeo.setAttribute('aColorOrder', new THREE.BufferAttribute(tColorOrder, 1));
 
         garlandTwinkleMat = new THREE.ShaderMaterial({
             uniforms: {
+                uFaultyBulbs: { value: faultyBulbsVec },
                 uTime: { value: 0.0 },
                 uBass: { value: 0.0 },
                 uTransient: { value: 0.0 }
@@ -1851,21 +2141,113 @@ export function createDeckWaveScene(rootGroup, core, {
             blending: THREE.AdditiveBlending,
             depthWrite: false
         });
-        const twinklePoints = new THREE.Points(tGeo, garlandTwinkleMat);
+        twinklePoints = new THREE.Points(tGeo, garlandTwinkleMat);
         twinklePoints.renderOrder = 26;
         rootGroup.add(twinklePoints);
+
+        // Sculpted Snowdrift Floor Mesh — snow slowly gathers along the bottom bezel (1 draw call, locked 60 FPS!)
+        snowFloorMat = new THREE.ShaderMaterial({
+            uniforms: {
+                uTime: { value: 0.0 },
+                uAccum: { value: snowAccumLevel },
+                uBass: { value: 0.0 }
+            },
+            vertexShader: ChristmasSnowFloorShader.vertexShader,
+            fragmentShader: ChristmasSnowFloorShader.fragmentShader,
+            transparent: true,
+            depthWrite: false
+        });
+        snowFloorMesh = new THREE.Mesh(new THREE.PlaneGeometry(SNOW_FLOOR_BASE_W, 5.4), snowFloorMat);
+        snowFloorMesh.position.set(0, -7.88, -1.94);
+        snowFloorMesh.renderOrder = 18;
+        rootGroup.add(snowFloorMesh);
     }
 
-    let lastHudDrawMs = isXmas ? 33 : 0; // Staggered HUD repaint timestamp
+    let lastTopHudDrawMs = isXmas ? 21 : 0;   // Staggered Top HUD (Headers + Full-Track Overview Bars)
+    let lastWaveHudDrawMs = isXmas ? 63 : 42; // Staggered +42ms so AT MOST ONE dynamic canvas uploads per frame!
+    let idleSilenceSec = 1.5;
+    let calmFactor = 1.0;
+    let eqAnimTime = 0.0;
+    let particleAnimTime = 0.0;
     const _hueColor = new THREE.Color();
+
+    // Dynamic Aspect-Adaptive Edge-to-Edge Fit across ALL screen sizes (4:3, 16:10 MacBook, 16:9 1080p/4K TV, 21:9 & 32:9 Ultrawide!)
+    function onResize(camera) {
+        const aspect = (camera && camera.aspect && Number.isFinite(camera.aspect))
+            ? camera.aspect
+            : ((typeof window !== 'undefined' && window.innerHeight > 0) ? (window.innerWidth / window.innerHeight) : (16 / 9));
+        const fovDeg = (camera && camera.fov && Number.isFinite(camera.fov)) ? camera.fov : 60.0;
+        const camZ = (camera && camera.position && Number.isFinite(camera.position.z)) ? camera.position.z : 16.0;
+        const dist = Math.abs(camZ - (-1.9));
+        const visH = 2.0 * dist * Math.tan(THREE.MathUtils.degToRad(fovDeg * 0.5));
+        const visW = Math.max(20.0, visH * aspect);
+
+        // Exact viewport fill (both shrinks cleanly on 16:10/4:3 with zero clipping AND expands edge-to-edge on 4K/21:9/32:9!)
+        const waveScaleX = visW / WORLD_W;
+        const waveScaleY = visH / WORLD_H;
+        djWaveMesh.scale.set(waveScaleX, waveScaleY, 1.0);
+        waveSmokeMesh.scale.set(waveScaleX, waveScaleY, 1.0);
+        topHudMesh.scale.set(waveScaleX, waveScaleY, 1.0);
+        topHudMesh.position.y = (visH * 0.5) - (topWorldH * waveScaleY * 0.5);
+        waveHudMesh.scale.set(waveScaleX, waveScaleY, 1.0);
+        waveHudMesh.position.y = (visH * 0.5) - ((WAVE_HUD_VIRTUAL_TOP + WAVE_HUD_VIRTUAL_H * 0.5) / VIRTUAL_H) * visH;
+        eqMesh.scale.set((visW * 0.985) / 35.0, waveScaleY, 1.0);
+        particleField.scale.set(Math.max(1.0, (visW * 1.04) / 35.5), waveScaleY, 1.0);
+
+        if (garlandMesh) {
+            const gScaleX = Math.max(1.0, (visW * 1.03) / GARLAND_BASE_W);
+            garlandMesh.scale.set(gScaleX, waveScaleY, 1.0);
+            garlandMesh.position.y = (visH * 0.5) - (GARLAND_BASE_H * waveScaleY * 0.5) + 0.80 * waveScaleY;
+            if (twinklePoints) twinklePoints.scale.set(gScaleX, waveScaleY, 1.0);
+        }
+        if (snowFloorMesh) {
+            snowFloorMesh.scale.set(Math.max(1.0, (visW * 1.03) / SNOW_FLOOR_BASE_W), waveScaleY, 1.0);
+            snowFloorMesh.position.y = -(visH * 0.5) + (5.4 * waveScaleY * 0.5) - 0.25 * waveScaleY;
+        }
+
+        // Match HUD virtual width to the plane's exact rendered aspect ratio so text & album art stay 1:1 unstretched on ANY display!
+        const nextVirtualW = Math.round(VIRTUAL_H * Math.max(1.33, Math.min(3.6, visW / visH)));
+        if (nextVirtualW !== currentVirtualW) {
+            currentVirtualW = nextVirtualW;
+            lastTopHudDrawMs = 0;
+            lastWaveHudDrawMs = 0;
+        }
+    }
+    onResize(null);
 
     function update(delta, elapsedTime, audio = {}, currentBPM = 126, beatPulse = 0) {
         const dt = Math.min(0.05, Math.max(0.001, delta || 0.016));
         const st = core.state;
+        const nowMs = performance.now();
 
-        // 1. Update live audio spectrum & evaluate faders/handover
-        core.updateSpectrumAndAudioHistory(dt, elapsedTime, audio);
+        // 1. Evaluate faders/handover & detect calm/idle silence state (smooth hysteresis -> zero flicker!)
         const { w1, w2, hasD1, hasD2 } = core.evaluateHandoverAndVisibility(true);
+        const d1PlayingOnAir = Boolean(
+            st.deck1VisibleInScene && hasD1 && w1 > 0.03 &&
+            (st.deck1Playing || (!st.deck1Stationary && nowMs - st.deck1LastBeatTime < 1000))
+        );
+        const d2PlayingOnAir = Boolean(
+            st.deck2VisibleInScene && hasD2 && w2 > 0.03 &&
+            (st.deck2Playing || (!st.deck2Stationary && nowMs - st.deck2LastBeatTime < 1000))
+        );
+        const liveAudioActive = Boolean(
+            audio && ((audio.overall || 0) > 0.035 || (audio.smoothedBass || audio.bass || 0) > 0.055 || (audio.smoothedMid || audio.mid || 0) > 0.05)
+        );
+        const hasAnyVisibleTrack = Boolean((st.deck1VisibleInScene && hasD1) || (st.deck2VisibleInScene && hasD2));
+        const hasActiveMusic = d1PlayingOnAir || d2PlayingOnAir || liveAudioActive;
+
+        if (hasActiveMusic) {
+            idleSilenceSec = 0.0;
+        } else {
+            idleSilenceSec = Math.min(10.0, idleSilenceSec + dt);
+        }
+        const calmDelay = hasAnyVisibleTrack ? 1.2 : 0.45;
+        const targetCalm = (!hasActiveMusic && idleSilenceSec >= calmDelay) ? 1.0 : 0.0;
+        calmFactor = THREE.MathUtils.damp(calmFactor, targetCalm, targetCalm < calmFactor ? 9.0 : 2.6, dt);
+        eqAnimTime += dt * (1.0 - calmFactor * 0.72);
+        particleAnimTime += dt * (1.0 - calmFactor * 0.56);
+
+        core.updateSpectrumAndAudioHistory(dt, elapsedTime, audio, calmFactor);
 
         // 2. Smooth transition & dissolution smoke envelopes (continuous blend + event-driven handover burst!)
         const d1InPlay = st.deck1VisibleInScene && (st.deck1Active || st.deck1Playing || st.deck1HasHardwareWaveform || w1 > 0.02);
@@ -1888,10 +2270,11 @@ export function createDeckWaveScene(rootGroup, core, {
         st.smoothDeck1SmokePhase = THREE.MathUtils.damp(st.smoothDeck1SmokePhase, d1FadeSmoke, d1Damp, dt);
         st.smoothDeck2SmokePhase = THREE.MathUtils.damp(st.smoothDeck2SmokePhase, d2FadeSmoke, d2Damp, dt);
 
-        const effectiveBass = Math.max(audio ? (audio.smoothedBass || audio.bass || 0) : 0, st.wireSmoothBass * 0.85 + beatPulse * 0.40);
-        const effectiveMid = Math.max(audio ? (audio.smoothedMid || audio.mid || 0) : 0, st.wireSmoothMid * 0.80);
-        const effectiveTreble = Math.max(audio ? (audio.smoothedTreble || audio.treble || 0) : 0, st.wireSmoothTreble * 0.80);
-        const effectiveTransient = Math.max(audio ? (audio.transientImpulse || 0) : 0, beatPulse * 0.70 + st.wireSmoothHit * 0.50);
+        const energyCalmScale = 1.0 - calmFactor * 0.80;
+        const effectiveBass = Math.max(audio ? (audio.smoothedBass || audio.bass || 0) : 0, st.wireSmoothBass * 0.85 + beatPulse * 0.40) * energyCalmScale;
+        const effectiveMid = Math.max(audio ? (audio.smoothedMid || audio.mid || 0) : 0, st.wireSmoothMid * 0.80) * energyCalmScale;
+        const effectiveTreble = Math.max(audio ? (audio.smoothedTreble || audio.treble || 0) : 0, st.wireSmoothTreble * 0.80) * energyCalmScale;
+        const effectiveTransient = Math.max(audio ? (audio.transientImpulse || 0) : 0, beatPulse * 0.70 + st.wireSmoothHit * 0.50) * energyCalmScale;
 
         const primaryProg = (st.primaryDeck === 2) ? st.deck2Progress : st.deck1Progress;
         const primaryBpm = (st.primaryDeck === 2) ? (st.deck2Data.bpm || currentBPM) : (st.deck1Data.bpm || currentBPM);
@@ -1899,7 +2282,7 @@ export function createDeckWaveScene(rootGroup, core, {
         const beatPhaseVal = (elapsedTime * (primaryBpm / 60.0)) % 1.0;
 
         // 3. Update 3D Moving Waveform Uniforms
-        djWaveMat.uniforms.uTime.value = elapsedTime;
+        djWaveMat.uniforms.uTime.value = eqAnimTime;
         djWaveMat.uniforms.uHeadPos.value = primaryProg;
         djWaveMat.uniforms.uTrackProgress.value = primaryProg;
         djWaveMat.uniforms.uDeck1Progress.value = st.deck1Progress;
@@ -1942,39 +2325,44 @@ export function createDeckWaveScene(rootGroup, core, {
         waveSmokeMat.uniforms.uBass.value = effectiveBass;
         waveSmokeMat.uniforms.uTransient.value = effectiveTransient;
 
-        const hasAnyVisibleTrack = Boolean((st.deck1VisibleInScene && hasD1) || (st.deck2VisibleInScene && hasD2));
         const hasActiveSmokePlume = Boolean(st.smoothTransitionSmoke > 0.025 || st.deck1DissolveImpulse > 0.025 || st.deck2DissolveImpulse > 0.025);
         djWaveMesh.visible = Boolean(hasAnyVisibleTrack && (w1 > 0.02 || w2 > 0.02 || st.smoothTransitionSmoke > 0.02));
         waveSmokeMesh.visible = hasActiveSmokePlume;
 
-        // 5. Update Bottom 64-Band EQ & GPU Particles
-        eqMat.uniforms.uTime.value = elapsedTime;
+        // 5. Update Bottom 64-Band EQ & GPU Particles (serenely calmed when no music is playing!)
+        eqMat.uniforms.uTime.value = eqAnimTime;
         eqMat.uniforms.uBass.value = effectiveBass;
         eqMat.uniforms.uTransient.value = effectiveTransient;
+        eqMat.uniforms.uCalm.value = calmFactor;
 
-        particleMat.uniforms.uTime.value = elapsedTime;
+        particleMat.uniforms.uTime.value = particleAnimTime;
         particleMat.uniforms.uBass.value = effectiveBass;
         particleMat.uniforms.uTransient.value = effectiveTransient;
+        particleMat.uniforms.uCalm.value = calmFactor;
 
         // 6. Animate Overhead Lanterns / Christmas Bauble Fairy Lights (+ original Hellfire Dust Motes)
         if (!isXmas) {
-            const audioBreathing = ((audio.smoothedBass || audio.bass || 0) * 0.45 + (audio.overall || 0) * 0.20);
-            const audioKickFlicker = (audio.transientImpulse || 0) * 0.35;
+            const calmMotion = 1.0 - calmFactor * 0.60;
+            const audioBreathing = ((audio.smoothedBass || audio.bass || 0) * 0.45 + (audio.overall || 0) * 0.20) * energyCalmScale;
+            const audioKickFlicker = (audio.transientImpulse || 0) * 0.35 * energyCalmScale;
 
             for (let b = 0; b < edisonBulbs.length; b++) {
                 const bulb = edisonBulbs[b];
                 const omega = bulb.omega * 0.88;
-                bulb.pivot.rotation.z = Math.sin(elapsedTime * omega + bulb.seed * 3.1) * 0.034 + Math.sin(elapsedTime * 0.5 + bulb.seed) * 0.012;
-                bulb.pivot.rotation.x = Math.cos(elapsedTime * (omega * 0.82) + bulb.seed * 1.8) * 0.026 + Math.cos(elapsedTime * 0.7) * 0.008;
+                bulb.pivot.rotation.z = (Math.sin(elapsedTime * omega + bulb.seed * 3.1) * 0.034 + Math.sin(elapsedTime * 0.5 + bulb.seed) * 0.012) * calmMotion;
+                bulb.pivot.rotation.x = (Math.cos(elapsedTime * (omega * 0.82) + bulb.seed * 1.8) * 0.026 + Math.cos(elapsedTime * 0.7) * 0.008) * calmMotion;
 
                 const candleFlicker = (typeof getPiratesCandleFlicker === 'function')
                     ? getPiratesCandleFlicker(elapsedTime, bulb.seed)
                     : (0.8 + 0.2 * Math.sin(elapsedTime * 5.0 + bulb.seed));
-                const heat = Math.max(0.10, Math.min(1.45, candleFlicker * 0.72 + audioBreathing * 0.35 + audioKickFlicker));
+                const activeHeat = Math.max(0.10, Math.min(1.45, candleFlicker * 0.72 + audioBreathing * 0.35 + audioKickFlicker));
+                const calmHeat = 0.44 + 0.08 * Math.sin(elapsedTime * 1.15 + bulb.seed);
+                const heat = activeHeat + (calmHeat - activeHeat) * (calmFactor * 0.72);
 
-                const jitterX = (Math.sin(elapsedTime * 19.3 + bulb.seed * 4.7) * 0.06 + Math.sin(elapsedTime * 33.1) * 0.035);
-                const jitterY = (Math.sin(elapsedTime * 24.5 + bulb.seed * 3.2) * 0.07 + Math.abs(Math.sin(elapsedTime * 12.8)) * 0.05);
-                const jitterZ = (Math.cos(elapsedTime * 21.2 + bulb.seed * 5.1) * 0.06 + Math.cos(elapsedTime * 29.4) * 0.03);
+                const jitterScale = 1.0 - calmFactor * 0.68;
+                const jitterX = (Math.sin(elapsedTime * 19.3 + bulb.seed * 4.7) * 0.06 + Math.sin(elapsedTime * 33.1) * 0.035) * jitterScale;
+                const jitterY = (Math.sin(elapsedTime * 24.5 + bulb.seed * 3.2) * 0.07 + Math.abs(Math.sin(elapsedTime * 12.8)) * 0.05) * jitterScale;
+                const jitterZ = (Math.cos(elapsedTime * 21.2 + bulb.seed * 5.1) * 0.06 + Math.cos(elapsedTime * 29.4) * 0.03) * jitterScale;
 
                 const basePos = bulb.origLightPos;
                 bulb.light.position.set(basePos.x + jitterX, basePos.y + jitterY, basePos.z + jitterZ);
@@ -2005,9 +2393,10 @@ export function createDeckWaveScene(rootGroup, core, {
 
             if (edisonDustGeo) {
                 const dPos = edisonDustGeo.attributes.position.array;
+                const dustCalmScale = 1.0 - calmFactor * 0.58;
                 for (let i = 0; i < edisonDustCount; i++) {
-                    dPos[i * 3 + 1] += dt * edisonDustSpeeds[i] * 0.7;
-                    dPos[i * 3] += Math.sin(elapsedTime * 0.5 + i) * (dt * 0.08);
+                    dPos[i * 3 + 1] += dt * edisonDustSpeeds[i] * 0.7 * dustCalmScale;
+                    dPos[i * 3] += Math.sin(elapsedTime * 0.5 + i) * (dt * 0.08 * dustCalmScale);
                     if (dPos[i * 3 + 1] > 10.5) {
                         dPos[i * 3 + 1] = -7.5;
                         dPos[i * 3] = (Math.random() - 0.5) * 36.0;
@@ -2026,40 +2415,97 @@ export function createDeckWaveScene(rootGroup, core, {
                 garlandTwinkleMat.uniforms.uBass.value = effectiveBass;
                 garlandTwinkleMat.uniforms.uTransient.value = effectiveTransient;
             }
+            if (snowFloorMat) {
+                // Slowly accumulate snow along the bottom floor from light dusting (0.34) to full drifts (1.00) over ~100s
+                snowAccumLevel = Math.min(1.0, snowAccumLevel + dt * 0.0066);
+                snowFloorMat.uniforms.uTime.value = elapsedTime;
+                snowFloorMat.uniforms.uAccum.value = snowAccumLevel;
+                snowFloorMat.uniforms.uBass.value = effectiveBass;
+            }
         }
 
-        // 7. Throttled 2D Deck HUD Redraw (~12 FPS, >= 84ms, scaled 1024x512 -> virtual 2048x1024)
-        const nowMs = performance.now();
-        if (nowMs - lastHudDrawMs >= 84 && typeof renderDJDeckHUD === 'function') {
-            lastHudDrawMs = nowMs;
-            hudCtx.save();
-            hudCtx.setTransform(HUD_W / VIRTUAL_W, 0, 0, HUD_H / VIRTUAL_H, 0, 0);
-            renderDJDeckHUD(
-                hudCtx,
-                VIRTUAL_W,
-                VIRTUAL_H,
-                st.deck1Data,
-                st.deck2Data,
-                primaryBpm,
-                beatPhaseVal,
-                effectiveTransient,
-                st.deck1Progress,
-                st.deck2Progress,
-                w1,
-                w2,
-                st.primaryDeck,
-                audio,
-                st.deck1VisibleInScene,
-                st.deck2VisibleInScene,
-                {
-                    theme,
-                    deck1Smoke: st.deck1VisibleInScene ? Math.max(st.deck1DissolveImpulse, w1 < 0.92 && w2 > 0.04 ? (1.0 - w1) : 0.0) : 0.0,
-                    deck2Smoke: st.deck2VisibleInScene ? Math.max(st.deck2DissolveImpulse, w2 < 0.92 && w1 > 0.04 ? (1.0 - w2) : 0.0) : 0.0,
-                    transitionSmoke: st.smoothTransitionSmoke
-                }
-            );
-            hudCtx.restore();
-            djHudTex.needsUpdate = true;
+        // 7. Staggered Dual-Layer 2D Deck HUD Redraws (~12 FPS each, >= 84ms, staggered +42ms -> <= 1 upload/frame!)
+        if (typeof renderDJDeckHUD === 'function') {
+            const d1SmokeVal = st.deck1VisibleInScene ? Math.max(st.deck1DissolveImpulse, w1 < 0.92 && w2 > 0.04 ? (1.0 - w1) : 0.0) : 0.0;
+            const d2SmokeVal = st.deck2VisibleInScene ? Math.max(st.deck2DissolveImpulse, w2 < 0.92 && w1 > 0.04 ? (1.0 - w2) : 0.0) : 0.0;
+            const decksOnline = Boolean(st.hardwareConnected || hasD1 || hasD2);
+            const waitingForMusic = Boolean(decksOnline && calmFactor > 0.22);
+
+            if (nowMs - lastTopHudDrawMs >= 84) {
+                lastTopHudDrawMs = nowMs;
+                topHudCtx.save();
+                topHudCtx.setTransform(1, 0, 0, 1, 0, 0);
+                topHudCtx.clearRect(0, 0, 2048, TOP_HUD_VIRTUAL_H);
+                topHudCtx.setTransform(2048 / currentVirtualW, 0, 0, 1, 0, 0);
+                renderDJDeckHUD(
+                    topHudCtx,
+                    currentVirtualW,
+                    VIRTUAL_H,
+                    st.deck1Data,
+                    st.deck2Data,
+                    primaryBpm,
+                    beatPhaseVal,
+                    effectiveTransient,
+                    st.deck1Progress,
+                    st.deck2Progress,
+                    w1,
+                    w2,
+                    st.primaryDeck,
+                    audio,
+                    st.deck1VisibleInScene,
+                    st.deck2VisibleInScene,
+                    {
+                        theme,
+                        section: 'top',
+                        deck1Smoke: d1SmokeVal,
+                        deck2Smoke: d2SmokeVal,
+                        transitionSmoke: st.smoothTransitionSmoke,
+                        hardwareConnected: decksOnline,
+                        waitingForMusic,
+                        calmFactor
+                    }
+                );
+                topHudCtx.restore();
+                topHudTex.needsUpdate = true;
+            } else if (nowMs - lastWaveHudDrawMs >= 84) {
+                lastWaveHudDrawMs = nowMs;
+                waveHudCtx.save();
+                waveHudCtx.setTransform(1, 0, 0, 1, 0, 0);
+                waveHudCtx.clearRect(0, 0, WAVE_HUD_W, WAVE_HUD_H);
+                const sx = WAVE_HUD_W / currentVirtualW;
+                const sy = WAVE_HUD_H / WAVE_HUD_VIRTUAL_H;
+                waveHudCtx.setTransform(sx, 0, 0, sy, 0, -WAVE_HUD_VIRTUAL_TOP * sy);
+                renderDJDeckHUD(
+                    waveHudCtx,
+                    currentVirtualW,
+                    VIRTUAL_H,
+                    st.deck1Data,
+                    st.deck2Data,
+                    primaryBpm,
+                    beatPhaseVal,
+                    effectiveTransient,
+                    st.deck1Progress,
+                    st.deck2Progress,
+                    w1,
+                    w2,
+                    st.primaryDeck,
+                    audio,
+                    st.deck1VisibleInScene,
+                    st.deck2VisibleInScene,
+                    {
+                        theme,
+                        section: 'wave',
+                        deck1Smoke: d1SmokeVal,
+                        deck2Smoke: d2SmokeVal,
+                        transitionSmoke: st.smoothTransitionSmoke,
+                        hardwareConnected: decksOnline,
+                        waitingForMusic,
+                        calmFactor
+                    }
+                );
+                waveHudCtx.restore();
+                waveHudTex.needsUpdate = true;
+            }
         }
     }
 
@@ -2081,6 +2527,13 @@ export function createDeckWaveScene(rootGroup, core, {
 
     function reset() {
         setActive(true);
+        lastTopHudDrawMs = 0;
+        lastWaveHudDrawMs = 0;
+        if (isXmas) {
+            snowAccumLevel = 0.54;
+            if (snowFloorMat) snowFloorMat.uniforms.uAccum.value = snowAccumLevel;
+        }
+        onResize(null);
         // Trigger a subtle welcome mist shimmer when switching into the scene if a deck is already live
         if (core.state.deck1VisibleInScene || core.state.deck2VisibleInScene) {
             core.triggerSmokeBurst(0.55, 0);
@@ -2091,6 +2544,7 @@ export function createDeckWaveScene(rootGroup, core, {
         theme,
         clearHex: pal.clearHex,
         setActive,
+        onResize,
         update,
         reset,
         getHueColor

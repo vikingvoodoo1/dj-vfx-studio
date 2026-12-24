@@ -549,6 +549,18 @@ export const SCENE_METADATA = [
         requirements: { audio: false, deck: true, internet: false, strictDeck: false },
         summary: 'Festive Christmas edition of the shared Deck Wave engine with crimson/emerald waveforms, blizzard handover mist & Northern-Lights EQ',
         description: 'Built on the exact same shared live DJ Deck Wave engine as Hellfire Waveforms: real-time Denon StageLinQ dual-deck scrolling waveforms in holly crimson, frosted emerald & champagne gold, winter blizzard frost-mist transition plumes on every fader-up handover, a 64-band Northern-Lights aurora bottom EQ, 520 GPU snowflakes & hanging glass bauble fairy lights.'
+    },
+    {
+        id: 39,
+        name: 'VHS I Love You',
+        hotkey: 'G',
+        category: 'anthems',
+        categoryLabel: 'Track Anthems',
+        icon: '❤️',
+        reactiveTags: ['audio_fft', 'bpm_sync', 'transients'],
+        requirements: { audio: false, deck: false, internet: false, strictDeck: false },
+        summary: 'Dreamlover-style VHS CRT "I LOVE YOU" pop-out typography paired with a glossy 3D beating crimson love heart & golden-rose godrays',
+        description: 'Sister anthem visual to VHS Dreamlover: razor-sharp Impact CRT phosphor "I LOVE YOU" typography with RGB chromatic aberration, Trinitron scanlines & beat-synced 3D pop-out kicks, crowned by a sculpted volumetric glossy ruby 3D love heart beating in dual-phase systolic BPM sync under 8 sweeping golden-amber & rose-crimson arena godrays.'
     }
 ];
 
@@ -906,10 +918,21 @@ export function getDefaultProfileForScene(sceneIndex) {
             spinSpeed: 1.0
         };
     } else if (Number(sceneIndex) === 38) {
-        // Scene 39: Christmas Wave — Shared Deck Wave engine; keep DJ Logo cleanly below center waveforms
-        base.djLogo.position = 'bottom';
+        // Scene 39: Christmas Wave — Shared Deck Wave engine; default DJ Logo to bottom-right spinning
+        base.djLogo.enabled = true;
+        base.djLogo.position = 'bottom-right';
+        base.djLogo.spin = 'center';
+        base.djLogo.spinSpeed = 0.25;
         base.djLogo.offsetX = 0;
-        base.djLogo.offsetY = 10;
+        base.djLogo.offsetY = 0;
+    } else if (Number(sceneIndex) === 39) {
+        // Scene 40: VHS I Love You (Track Anthem) — default DJ Logo to top-right spinning matching other Anthems
+        base.djLogo.enabled = true;
+        base.djLogo.position = 'top-right';
+        base.djLogo.spin = 'center';
+        base.djLogo.spinSpeed = 0.25;
+        base.djLogo.offsetX = 0;
+        base.djLogo.offsetY = 0;
     }
     return base;
 }
@@ -1010,6 +1033,21 @@ export const SceneProfileManager = {
                     localStorage.setItem(STORAGE_KEY, JSON.stringify(this._profiles));
                 }
                 localStorage.setItem(migKeyAnthems, '1');
+            }
+            // One-time default migration: Scene 39 (Christmas Wave) -> DJ Logo at Bottom-Right ('bottom-right') spinning ('center', 0.25x)
+            const migKeyXmasWave = 'dj_vfx_scene39_xmas_wave_logo_br_spin_v1';
+            if (!localStorage.getItem(migKeyXmasWave)) {
+                if (this._profiles && this._profiles[38]) {
+                    if (!this._profiles[38].djLogo) this._profiles[38].djLogo = {};
+                    this._profiles[38].djLogo.enabled = true;
+                    this._profiles[38].djLogo.position = 'bottom-right';
+                    this._profiles[38].djLogo.spin = 'center';
+                    this._profiles[38].djLogo.spinSpeed = 0.25;
+                    this._profiles[38].djLogo.offsetX = 0;
+                    this._profiles[38].djLogo.offsetY = 0;
+                    localStorage.setItem(STORAGE_KEY, JSON.stringify(this._profiles));
+                }
+                localStorage.setItem(migKeyXmasWave, '1');
             }
         } catch (e) {
             console.warn('[SceneProfileManager] Failed to load profiles from localStorage:', e);

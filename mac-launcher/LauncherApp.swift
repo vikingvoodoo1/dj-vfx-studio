@@ -155,6 +155,23 @@ struct PreGigCheckItem: Identifiable {
     let warn: Bool
 }
 
+struct ConnectedDisplayInfo: Identifiable, Equatable {
+    let key: String
+    var id: String { key }
+    let index: Int
+    let name: String
+    let width: Int
+    let height: Int
+    let isPrimary: Bool
+    let isBuiltIn: Bool
+    let boundsLeft: Int
+    let boundsTop: Int
+    let boundsRight: Int
+    let boundsBottom: Int
+
+    var resolutionLabel: String { "\(width)×\(height)" }
+}
+
 struct LauncherConfig: Codable {
     var defaultMode: String = "studio"
     var showInMenuBar: Bool = true
@@ -163,6 +180,7 @@ struct LauncherConfig: Codable {
     var preferredBrowser: String = "chrome" // "chrome", "safari", "default"
     var launchFullscreen: Bool = true
     var startSceneIndex: Int = -1 // -1 = Last Used, >= 0 = explicit 0-based FX index
+    var preferredDisplayName: String = "" // "" = Auto (Primary Display), or localized display name
     var projectPath: String = "/Users/jarikuhanen/agy/dj-vfx-studio"
     var updatedAt: String? = nil
 
@@ -177,6 +195,7 @@ struct LauncherConfig: Codable {
         preferredBrowser = try c.decodeIfPresent(String.self, forKey: .preferredBrowser) ?? "chrome"
         launchFullscreen = try c.decodeIfPresent(Bool.self, forKey: .launchFullscreen) ?? true
         startSceneIndex = try c.decodeIfPresent(Int.self, forKey: .startSceneIndex) ?? -1
+        preferredDisplayName = try c.decodeIfPresent(String.self, forKey: .preferredDisplayName) ?? ""
         projectPath = try c.decodeIfPresent(String.self, forKey: .projectPath) ?? "/Users/jarikuhanen/agy/dj-vfx-studio"
         updatedAt = try c.decodeIfPresent(String.self, forKey: .updatedAt)
     }
@@ -227,11 +246,18 @@ final class VFXLauncherController: ObservableObject {
     @Published var nodeBinaryDetected: String = ""
     @Published var requestedSetupTabNonce: Int = 0
     @Published var requestedConsoleTabNonce: Int = 0
+    @Published var connectedDisplays: [ConnectedDisplayInfo] = []
+    @Published var selectedDisplayKey: String = ""
+    @Published var detectedChipName: String = "Apple Silicon"
+    @Published var detectedRamGb: Int = 16
+    @Published var isAppleSiliconMac: Bool = true
 
     private var viteProcess: Process?
     private var bridgeProcess: Process?
     private var electronProcess: Process?
     private var pollTimer: Timer?
+    private var screenObserver: NSObjectProtocol?
+    private var appActiveObserver: NSObjectProtocol?
 
     var onMenuBarPreferenceChanged: (() -> Void)?
 
@@ -242,8 +268,176 @@ final class VFXLauncherController: ObservableObject {
     init() {
         loadConfig()
         detectProjectDirectory()
+        detectHostHardwareProfile()
+        refreshConnectedDisplays(announce: false)
+        screenObserver = NotificationCenter.default.addObserver(
+            forName: NSApplication.didChangeScreenParametersNotification,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            Task { @MainActor in
+                self?.refreshConnectedDisplays(announce: true)
+            }
+        }
+        appActiveObserver = NotificationCenter.default.addObserver(
+            forName: NSApplication.didBecomeActiveNotification,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            Task { @MainActor in
+                self?.accessibilityGranted = AXIsProcessTrusted()
+            }
+        }
         refreshSystemPermissions()
         startPortPolling()
+    }
+
+    func detectHostHardwareProfile() {
+        var size = 0
+        var brand = ""
+        if sysctlbyname("machdep.cpu.brand_string", nil, &size, nil, 0) == 0, size > 0 {
+            var buf = [CChar](repeating: 0, count: size)
+            if sysctlbyname("machdep.cpu.brand_string", &buf, &size, nil, 0) == 0 {
+                brand = String(cString: buf).trimmingCharacters(in: .whitespacesAndNewlines)
+            }
+        }
+        var arm64Flag: Int32 = 0
+        var arm64Size = MemoryLayout<Int32>.size
+        let hasArm64 = (sysctlbyname("hw.optional.arm64", &arm64Flag, &arm64Size, nil, 0) == 0 && arm64Flag == 1)
+        isAppleSiliconMac = hasArm64 || brand.lowercased().contains("apple m")
+        if brand.isEmpty {
+            detectedChipName = isAppleSiliconMac ? "Apple Silicon" : "Intel Mac"
+        } else {
+            // Shorten verbose Intel CPU strings cleanly while keeping "Apple M1/M2/M3/M4 Pro/Max" verbatim
+            detectedChipName = brand
+                .replacingOccurrences(of: "(R)", with: "")
+                .replacingOccurrences(of: "(TM)", with: "")
+                .replacingOccurrences(of: "CPU ", with: "")
+                .components(separatedBy: " @ ").first?
+                .trimmingCharacters(in: .whitespacesAndNewlines) ?? brand
+        }
+        detectedRamGb = max(1, Int((Double(ProcessInfo.processInfo.physicalMemory) / 1_073_741_824.0).rounded()))
+    }
+
+    var detectedHardwareSummary: String {
+        "\(detectedChipName) • \(detectedRamGb) GB"
+    }
+
+    /// Dynamically recommends the best browser for the detected Mac hardware & live DJ rig
+    var recommendedBrowserId: String {
+        // On full live DJ rigs (multi-screen, Denon/Pioneer decks, UMC404HD USB audio) or Intel Macs,
+        // Chrome's Metal ANGLE + WebMIDI + multi-channel WebAudio + window automation is best.
+        if !isAppleSiliconMac || connectedDisplays.count > 1 || decksHardwareOnline || preferredAudioOnline {
+            return "chrome"
+        }
+        // On solo portable Apple Silicon Macs without an external rig, Safari's native WebKit GPU runs coolest & lightest.
+        return "safari"
+    }
+
+    var recommendedBrowserReason: String {
+        if recommendedBrowserId == "chrome" {
+            if connectedDisplays.count > 1 {
+                return "Multi-display rig detected (\(connectedDisplays.count) screens)"
+            }
+            if decksHardwareOnline || preferredAudioOnline {
+                return "Live DJ hardware detected on \(detectedChipName)"
+            }
+            return "Best WebGL + WebAudio engine for \(detectedChipName)"
+        }
+        return "Coolest native WebKit GPU on \(detectedChipName)"
+    }
+
+    func refreshConnectedDisplays(announce: Bool = false) {
+        let screens = NSScreen.screens
+        let primaryHeight = screens.first?.frame.height ?? 1080
+        var list: [ConnectedDisplayInfo] = []
+
+        for (idx, scr) in screens.enumerated() {
+            let f = scr.frame
+            let name = scr.localizedName.trimmingCharacters(in: .whitespacesAndNewlines)
+            let safeName = name.isEmpty ? "Display \(idx + 1)" : name
+            let lower = safeName.lowercased()
+            let builtIn = lower.contains("built-in") || lower.contains("color lcd") || lower.contains("liquid retina")
+            let left = Int(f.minX.rounded())
+            let top = Int((primaryHeight - f.maxY).rounded())
+            let right = Int(f.maxX.rounded())
+            let bottom = Int((primaryHeight - f.minY).rounded())
+            let key = "\(safeName)#\(idx + 1)"
+            list.append(ConnectedDisplayInfo(
+                key: key,
+                index: idx + 1,
+                name: safeName,
+                width: Int(f.width.rounded()),
+                height: Int(f.height.rounded()),
+                isPrimary: idx == 0,
+                isBuiltIn: builtIn,
+                boundsLeft: left,
+                boundsTop: top,
+                boundsRight: right,
+                boundsBottom: bottom
+            ))
+        }
+
+        connectedDisplays = list
+
+        // Keep current selection if still connected; otherwise prefer saved preferredDisplayName; else Primary
+        if !selectedDisplayKey.isEmpty, list.contains(where: { $0.key == selectedDisplayKey }) {
+            // keep active selection
+        } else if !config.preferredDisplayName.isEmpty,
+                  let pref = list.first(where: { $0.name.caseInsensitiveCompare(config.preferredDisplayName) == .orderedSame }) {
+            selectedDisplayKey = pref.key
+        } else if let primary = list.first {
+            selectedDisplayKey = primary.key
+        } else {
+            selectedDisplayKey = ""
+        }
+
+        if announce {
+            let summary = list.map { "\($0.name) (\($0.resolutionLabel))" }.joined(separator: ", ")
+            appendLog("[Displays] Detected \(list.count) screen(s): \(summary)")
+            if let active = activeTargetDisplay {
+                statusBanner = "🖥️ Displays updated (\(list.count)) — Target: \(active.name)"
+            }
+        }
+    }
+
+    var activeTargetDisplay: ConnectedDisplayInfo? {
+        if let selected = connectedDisplays.first(where: { $0.key == selectedDisplayKey }) {
+            return selected
+        }
+        if !config.preferredDisplayName.isEmpty,
+           let pref = connectedDisplays.first(where: { $0.name.caseInsensitiveCompare(config.preferredDisplayName) == .orderedSame }) {
+            return pref
+        }
+        return connectedDisplays.first
+    }
+
+    var preferredDisplayConnected: Bool {
+        guard !config.preferredDisplayName.isEmpty else { return true }
+        return connectedDisplays.contains(where: { $0.name.caseInsensitiveCompare(config.preferredDisplayName) == .orderedSame })
+    }
+
+    func selectLaunchDisplay(_ display: ConnectedDisplayInfo) {
+        selectedDisplayKey = display.key
+        statusBanner = "🖥️ Launch display set to \(display.name) (\(display.resolutionLabel))"
+        appendLog("[Displays] Selected target screen: \(display.name) (\(display.resolutionLabel))")
+    }
+
+    func togglePreferredDisplay(_ display: ConnectedDisplayInfo) {
+        let isAlreadyPref = !config.preferredDisplayName.isEmpty &&
+            config.preferredDisplayName.caseInsensitiveCompare(display.name) == .orderedSame
+        if isAlreadyPref {
+            config.preferredDisplayName = ""
+            saveConfig()
+            statusBanner = "⭐ Cleared preferred display — will default to Primary Screen"
+            appendLog("[Displays] Cleared preferred display preference")
+        } else {
+            config.preferredDisplayName = display.name
+            selectedDisplayKey = display.key
+            saveConfig()
+            statusBanner = "⭐ Preferred launch display saved: \(display.name) (\(display.resolutionLabel))"
+            appendLog("[Displays] Saved preferred launch screen: \(display.name) (\(display.resolutionLabel))")
+        }
     }
 
     func refreshSystemPermissions() {
@@ -1039,12 +1233,12 @@ final class VFXLauncherController: ObservableObject {
         FileManager.default.fileExists(atPath: config.projectPath + "/node_modules/.bin/vite")
     }
 
-    func launchMode(_ modeId: String) {
+    func launchMode(_ modeId: String, hideConsole: Bool = false) {
         let target = mode(for: modeId)
         activeModeId = target.id
         isLaunching = true
         statusBanner = "🚀 Launching \(target.shortTitle)..."
-        appendLog("Launching mode: \(target.shortTitle)")
+        appendLog("Launching mode: \(target.shortTitle)\(hideConsole ? " (Console Hidden)" : "")")
 
         // If running from a downloaded release without node_modules, delegate to packaged DJ VFX Studio.app
         if !hasSourceCheckout, let studioBin = findPackagedStudioApp() {
@@ -1085,7 +1279,7 @@ final class VFXLauncherController: ObservableObject {
                 if target.needsBridge {
                     self.triggerBridgeDeckScan()
                 }
-                self.openDisplayForMode(target)
+                self.openDisplayForMode(target, hideConsole: hideConsole)
                 self.isLaunching = false
                 self.onMenuBarPreferenceChanged?()
             }
@@ -1162,7 +1356,7 @@ final class VFXLauncherController: ObservableObject {
     func launchInBrowser(_ browser: String) {
         config.preferredBrowser = browser
         saveConfig()
-        launchMode(config.defaultMode)
+        launchMode(config.defaultMode, hideConsole: true)
     }
 
     func refreshPadDeckLanUrl() {
@@ -1280,12 +1474,206 @@ final class VFXLauncherController: ObservableObject {
         }
     }
 
+    /// Native in-process macOS Accessibility (AXUIElement) window mover + Full Screen controller.
+    /// Runs directly inside DJ VFX Launcher using ApplicationServices — ZERO System Events AppleScript,
+    /// ZERO -1743 Automation TCC blocks, works identically for both Google Chrome & Safari!
+    private nonisolated func moveAndFullScreenWindowNativeAX(
+        bundleId: String,
+        appName: String,
+        delaySec: Double,
+        bLeft: Int,
+        bTop: Int,
+        bRight: Int,
+        bBottom: Int,
+        enterFullScreen: Bool
+    ) -> String {
+        if delaySec > 0 {
+            Thread.sleep(forTimeInterval: delaySec)
+        }
+
+        let targetW = max(640, bRight - bLeft)
+        let targetH = max(420, bBottom - bTop)
+
+        // Helper: read AXFullScreen boolean from a window
+        func isWindowFullScreen(_ win: AXUIElement) -> Bool {
+            var val: CFTypeRef?
+            let err = AXUIElementCopyAttributeValue(win, "AXFullScreen" as CFString, &val)
+            if err == .success, let num = val as? NSNumber {
+                return num.boolValue
+            }
+            return false
+        }
+
+        // Helper: read CGPoint window origin
+        func getWindowOrigin(_ win: AXUIElement) -> CGPoint? {
+            var val: CFTypeRef?
+            if AXUIElementCopyAttributeValue(win, kAXPositionAttribute as CFString, &val) == .success,
+               let axVal = val, CFGetTypeID(axVal) == AXValueGetTypeID() {
+                var pt = CGPoint.zero
+                if AXValueGetValue(axVal as! AXValue, .cgPoint, &pt) {
+                    return pt
+                }
+            }
+            return nil
+        }
+
+        // Helper: read window title
+        func getWindowTitle(_ win: AXUIElement) -> String {
+            var val: CFTypeRef?
+            if AXUIElementCopyAttributeValue(win, kAXTitleAttribute as CFString, &val) == .success,
+               let str = val as? String {
+                return str
+            }
+            return ""
+        }
+
+        // Fallback window move via browser's own AppleScript if Accessibility is not yet trusted
+        if !AXIsProcessTrusted() {
+            let boundsOnlyScript = """
+            tell application "\(appName)"
+                activate
+                try
+                    set bounds of front window to {\(bLeft), \(bTop), \(bRight), \(bBottom)}
+                end try
+            end tell
+            """
+            _ = runAppleScriptSync(boundsOnlyScript)
+            return enterFullScreen ? "FS_NEED_AX" : "MOVED"
+        }
+
+        guard let app = NSRunningApplication.runningApplications(withBundleIdentifier: bundleId).first else {
+            return "FS_ERR:AppNotRunning"
+        }
+
+        app.activate(options: [.activateAllWindows])
+        let pid = app.processIdentifier
+        let axApp = AXUIElementCreateApplication(pid)
+
+        // Find the DJ VFX Studio window (prefer matching title, else focused window, else first standard window)
+        var targetWin: AXUIElement? = nil
+        var windowsRef: CFTypeRef?
+        if AXUIElementCopyAttributeValue(axApp, kAXWindowsAttribute as CFString, &windowsRef) == .success,
+           let wins = windowsRef as? [AXUIElement], !wins.isEmpty {
+            if let vfxWin = wins.first(where: { getWindowTitle($0).localizedCaseInsensitiveContains("DJ VFX") }) {
+                targetWin = vfxWin
+            } else {
+                targetWin = wins.first
+            }
+        }
+        if targetWin == nil {
+            var focusedRef: CFTypeRef?
+            if AXUIElementCopyAttributeValue(axApp, kAXFocusedWindowAttribute as CFString, &focusedRef) == .success,
+               let focused = focusedRef {
+                targetWin = (focused as! AXUIElement)
+            }
+        }
+        guard let win = targetWin else {
+            return "FS_ERR:NoWindow"
+        }
+
+        // Raise & focus target window
+        AXUIElementPerformAction(win, kAXRaiseAction as CFString)
+        AXUIElementSetAttributeValue(win, kAXMainAttribute as CFString, kCFBooleanTrue)
+
+        // Check if already Full Screen
+        let currentlyFS = isWindowFullScreen(win)
+        if currentlyFS {
+            if let origin = getWindowOrigin(win) {
+                let onTarget = Int(origin.x) >= (bLeft - 80) && Int(origin.x) < (bRight - 40)
+                    && Int(origin.y) >= (bTop - 80) && Int(origin.y) < (bBottom - 40)
+                if onTarget && enterFullScreen {
+                    return "FS_ALREADY"
+                }
+            }
+            // Exit Full Screen first so we can move cleanly to the chosen target display (or switch to windowed)
+            AXUIElementSetAttributeValue(win, "AXFullScreen" as CFString, kCFBooleanFalse)
+            Thread.sleep(forTimeInterval: 0.70)
+        }
+
+        // Move & size window directly onto the exact target display using native AXPosition + AXSize
+        var pos = CGPoint(x: Double(bLeft), y: Double(bTop))
+        if let posVal = AXValueCreate(.cgPoint, &pos) {
+            AXUIElementSetAttributeValue(win, kAXPositionAttribute as CFString, posVal)
+        }
+        var sz = CGSize(width: Double(targetW), height: Double(targetH))
+        if let szVal = AXValueCreate(.cgSize, &sz) {
+            AXUIElementSetAttributeValue(win, kAXSizeAttribute as CFString, szVal)
+        }
+        // Re-assert position after size in case macOS clamped across displays during resize
+        if let posVal2 = AXValueCreate(.cgPoint, &pos) {
+            AXUIElementSetAttributeValue(win, kAXPositionAttribute as CFString, posVal2)
+        }
+
+        if !enterFullScreen {
+            return "MOVED"
+        }
+
+        // Give macOS a brief beat to bind the window to the target monitor (e.g. Philips UHDTV) before Full Screen
+        Thread.sleep(forTimeInterval: 0.35)
+        app.activate(options: [.activateAllWindows])
+        AXUIElementPerformAction(win, kAXRaiseAction as CFString)
+
+        // Stage 1: Native AXFullScreenButton press (green traffic-light button — most reliable on Chrome & Safari!)
+        var fsBtnRef: CFTypeRef?
+        if AXUIElementCopyAttributeValue(win, "AXFullScreenButton" as CFString, &fsBtnRef) == .success,
+           let fsBtn = fsBtnRef {
+            AXUIElementPerformAction(fsBtn as! AXUIElement, kAXPressAction as CFString)
+            Thread.sleep(forTimeInterval: 0.45)
+            if isWindowFullScreen(win) {
+                return "FS_OK"
+            }
+        }
+
+        // Stage 2: Direct AXFullScreen = true attribute write
+        AXUIElementSetAttributeValue(win, "AXFullScreen" as CFString, kCFBooleanTrue)
+        Thread.sleep(forTimeInterval: 0.40)
+        if isWindowFullScreen(win) {
+            return "FS_OK"
+        }
+
+        // Stage 3: Native CGEvent Control+Command+F posted directly to browser PID (zero System Events!)
+        if let src = CGEventSource(stateID: .hidSystemState),
+           let keyDown = CGEvent(keyboardEventSource: src, virtualKey: 0x03, keyDown: true),
+           let keyUp = CGEvent(keyboardEventSource: src, virtualKey: 0x03, keyDown: false) {
+            keyDown.flags = [.maskControl, .maskCommand]
+            keyUp.flags = [.maskControl, .maskCommand]
+            keyDown.postToPid(pid)
+            Thread.sleep(forTimeInterval: 0.04)
+            keyUp.postToPid(pid)
+            Thread.sleep(forTimeInterval: 0.40)
+            if isWindowFullScreen(win) {
+                return "FS_OK"
+            }
+        }
+
+        return "FS_ATTEMPTED"
+    }
+
+    private func handleFullScreenScriptResult(_ result: String, browserLabel: String, targetDispLabel: String) {
+        if result == "FS_OK" || result == "FS_ALREADY" {
+            accessibilityGranted = true
+            appendLog("[Browser] ✅ \(browserLabel) Full Screen active on \(targetDispLabel)")
+            statusBanner = "⛶ \(browserLabel) Full Screen on \(targetDispLabel)"
+        } else if result == "FS_NEED_AX" {
+            accessibilityGranted = false
+            appendLog("[Browser] ⚠️ macOS Accessibility needed to auto-enter Full Screen for \(browserLabel) — open Setup tab to enable.")
+            statusBanner = "🛡️ Enable Accessibility (Setup tab) so \(browserLabel) auto-enters Full Screen"
+        } else if result == "MOVED" {
+            appendLog("[Browser] 🪟 Positioned \(browserLabel) on \(targetDispLabel)")
+        } else if result.hasPrefix("FS_ERR:") || result == "FS_ATTEMPTED" {
+            appendLog("[Browser] Full Screen notice (\(browserLabel)): \(result)")
+        }
+    }
+
     func openURLInPreferredBrowser(_ urlString: String, fullscreenOverride: Bool? = nil) {
         let useFullscreen = fullscreenOverride ?? config.launchFullscreen
         let browser = config.preferredBrowser
-        let screenFrame = NSScreen.main?.frame ?? NSRect(x: 0, y: 0, width: 1920, height: 1080)
-        let screenW = Int(screenFrame.width)
-        let screenH = Int(screenFrame.height)
+        let targetDisp = activeTargetDisplay
+        let bLeft = targetDisp?.boundsLeft ?? 0
+        let bTop = targetDisp?.boundsTop ?? 0
+        let bRight = targetDisp?.boundsRight ?? Int((NSScreen.main?.frame.width ?? 1920).rounded())
+        let bBottom = targetDisp?.boundsBottom ?? Int((NSScreen.main?.frame.height ?? 1080).rounded())
+        let targetDispLabel = targetDisp.map { "\($0.name) (\($0.resolutionLabel))" } ?? "Primary Display"
         let escapedUrl = urlString.replacingOccurrences(of: "\"", with: "\\\"")
 
         if browser == "chrome" {
@@ -1305,8 +1693,10 @@ final class VFXLauncherController: ObservableObject {
                 end normalizeUrl
 
                 set targetNorm to my normalizeUrl("\(escapedNormalized)")
+                set isStudioHiddenTarget to (targetNorm contains "hud=hidden")
                 set foundWinIdx to 0
                 set foundTabIdx to 0
+                set foundNeedsNav to false
                 set prunedCount to 0
 
                 tell application "Google Chrome"
@@ -1315,10 +1705,15 @@ final class VFXLauncherController: ObservableObject {
                         set tabTotal to (count of tabs of w)
                         repeat with tIdx from tabTotal to 1 by -1
                             set curNorm to my normalizeUrl(URL of tab tIdx of w)
-                            if curNorm is equal to targetNorm then
+                            set isExactMatch to (curNorm is equal to targetNorm)
+                            set isSameStudioTab to (isStudioHiddenTarget and ((curNorm starts with "http://localhost:5173") or (curNorm starts with "http://127.0.0.1:5173")) and (curNorm does not contain "mode=controller") and (curNorm does not contain "mode=obs"))
+                            if isExactMatch or isSameStudioTab then
                                 if foundWinIdx is 0 then
                                     set foundWinIdx to wIdx
                                     set foundTabIdx to tIdx
+                                    if not isExactMatch then
+                                        set foundNeedsNav to true
+                                    end if
                                 else
                                     try
                                         close tab tIdx of w
@@ -1331,6 +1726,9 @@ final class VFXLauncherController: ObservableObject {
 
                     if foundWinIdx > 0 then
                         set targetWin to window foundWinIdx
+                        if foundNeedsNav then
+                            set URL of tab foundTabIdx of targetWin to "\(escapedUrl)"
+                        end if
                         set active tab index of targetWin to foundTabIdx
                         set index of targetWin to 1
                         activate
@@ -1355,9 +1753,9 @@ final class VFXLauncherController: ObservableObject {
 
                         if result.hasPrefix("REUSED") {
                             self.appendLog("[Browser] Focused existing Google Chrome session (no duplicate created): \(urlString)")
-                            self.statusBanner = "🌐 Focused existing Chrome VFX session"
+                            self.statusBanner = "🌐 Focused Chrome VFX session on \(targetDispLabel)"
                         } else if result.hasPrefix("OPENED") {
-                            self.appendLog("[Browser] Opened Google Chrome\(useFullscreen ? " (Full Screen)" : ""): \(urlString)")
+                            self.appendLog("[Browser] Opened Google Chrome on \(targetDispLabel)\(useFullscreen ? " (Full Screen)" : ""): \(urlString)")
                         } else {
                             // Apple Events fallback if Chrome automation permission was not granted
                             let openProc = Process()
@@ -1368,39 +1766,33 @@ final class VFXLauncherController: ObservableObject {
                         }
                     }
 
-                    if useFullscreen {
-                        let fsScript = """
-                        delay 0.45
-                        tell application "Google Chrome"
-                            activate
-                            try
-                                set bounds of front window to {0, 0, \(screenW), \(screenH)}
-                            end try
-                        end tell
-                        delay 0.25
-                        try
-                            tell application "System Events"
-                                tell process "Google Chrome"
-                                    if value of attribute "AXFullScreen" of front window is false then
-                                        set value of attribute "AXFullScreen" of front window to true
-                                    end if
-                                end tell
-                            end tell
-                        end try
-                        """
-                        _ = self.runAppleScriptSync(fsScript)
+                    let fsRes = self.moveAndFullScreenWindowNativeAX(
+                        bundleId: "com.google.Chrome",
+                        appName: "Google Chrome",
+                        delaySec: 0.40,
+                        bLeft: bLeft,
+                        bTop: bTop,
+                        bRight: bRight,
+                        bBottom: bBottom,
+                        enterFullScreen: useFullscreen
+                    )
+                    await MainActor.run {
+                        self.handleFullScreenScriptResult(fsRes, browserLabel: "Google Chrome", targetDispLabel: targetDispLabel)
                     }
                 }
                 return
             }
 
-            // Launch Google Chrome cleanly via macOS LaunchServices (`open -a`) so Chrome runs independently
-            // instead of as a child process of DJ VFX Launcher (prevents macOS App Management TCC warnings!)
+            // Launch Google Chrome cleanly via macOS LaunchServices (`open -a`) — pass --start-fullscreen when cold-starting!
             let openProc = Process()
             openProc.executableURL = URL(fileURLWithPath: "/usr/bin/open")
-            openProc.arguments = ["-a", "Google Chrome", urlString]
+            if useFullscreen {
+                openProc.arguments = ["-a", "Google Chrome", "--args", "--start-fullscreen", urlString]
+            } else {
+                openProc.arguments = ["-a", "Google Chrome", urlString]
+            }
             try? openProc.run()
-            appendLog("[Browser] Launched Google Chrome via LaunchServices\(useFullscreen ? " (Full Screen)" : ""): \(urlString)")
+            appendLog("[Browser] Launched Google Chrome on \(targetDispLabel)\(useFullscreen ? " (Full Screen)" : ""): \(urlString)")
 
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.70) {
                 NSRunningApplication
@@ -1409,27 +1801,20 @@ final class VFXLauncherController: ObservableObject {
                     .activate(options: [.activateAllWindows])
             }
 
-            if useFullscreen {
-                let script = """
-                delay 0.90
-                tell application "Google Chrome"
-                    activate
-                    try
-                        set bounds of front window to {0, 0, \(screenW), \(screenH)}
-                    end try
-                end tell
-                delay 0.30
-                try
-                    tell application "System Events"
-                        tell process "Google Chrome"
-                            if value of attribute "AXFullScreen" of front window is false then
-                                set value of attribute "AXFullScreen" of front window to true
-                            end if
-                        end tell
-                    end tell
-                end try
-                """
-                runAppleScriptAsync(script)
+            Task.detached {
+                let fsRes = self.moveAndFullScreenWindowNativeAX(
+                    bundleId: "com.google.Chrome",
+                    appName: "Google Chrome",
+                    delaySec: 1.00,
+                    bLeft: bLeft,
+                    bTop: bTop,
+                    bRight: bRight,
+                    bBottom: bBottom,
+                    enterFullScreen: useFullscreen
+                )
+                await MainActor.run {
+                    self.handleFullScreenScriptResult(fsRes, browserLabel: "Google Chrome", targetDispLabel: targetDispLabel)
+                }
             }
             return
         } else if browser == "safari" {
@@ -1446,29 +1831,22 @@ final class VFXLauncherController: ObservableObject {
                     .activate(options: [.activateAllWindows])
             }
 
-            if useFullscreen {
-                let script = """
-                delay 0.65
-                tell application "Safari"
-                    activate
-                    try
-                        set bounds of front window to {0, 0, \(screenW), \(screenH)}
-                    end try
-                end tell
-                delay 0.30
-                try
-                    tell application "System Events"
-                        tell process "Safari"
-                            if value of attribute "AXFullScreen" of front window is false then
-                                set value of attribute "AXFullScreen" of front window to true
-                            end if
-                        end tell
-                    end tell
-                end try
-                """
-                runAppleScriptAsync(script)
+            Task.detached {
+                let fsRes = self.moveAndFullScreenWindowNativeAX(
+                    bundleId: "com.apple.Safari",
+                    appName: "Safari",
+                    delaySec: 0.70,
+                    bLeft: bLeft,
+                    bTop: bTop,
+                    bRight: bRight,
+                    bBottom: bBottom,
+                    enterFullScreen: useFullscreen
+                )
+                await MainActor.run {
+                    self.handleFullScreenScriptResult(fsRes, browserLabel: "Safari", targetDispLabel: targetDispLabel)
+                }
             }
-            appendLog("[Browser] Opened Safari\(useFullscreen ? " (Full Screen)" : ""): \(escapedUrl)")
+            appendLog("[Browser] Opened Safari on \(targetDispLabel)\(useFullscreen ? " (Full Screen)" : ""): \(escapedUrl)")
             return
         }
 
@@ -1740,13 +2118,17 @@ final class VFXLauncherController: ObservableObject {
         }
     }
 
-    private func appendStartSceneParam(to urlString: String) -> String {
-        guard config.startSceneIndex >= 0 else { return urlString }
+    private func appendQueryParam(to urlString: String, key: String, value: String) -> String {
         let sep = urlString.contains("?") ? "&" : "?"
-        return "\(urlString)\(sep)fx=\(config.startSceneIndex)"
+        return "\(urlString)\(sep)\(key)=\(value)"
     }
 
-    private func openDisplayForMode(_ target: LaunchMode) {
+    private func appendStartSceneParam(to urlString: String) -> String {
+        guard config.startSceneIndex >= 0 else { return urlString }
+        return appendQueryParam(to: urlString, key: "fx", value: "\(config.startSceneIndex)")
+    }
+
+    private func openDisplayForMode(_ target: LaunchMode, hideConsole: Bool = false) {
         if target.isElectron {
             let electronBin = config.projectPath + "/node_modules/.bin/electron"
             let proc = Process()
@@ -1780,7 +2162,10 @@ final class VFXLauncherController: ObservableObject {
             return
         }
 
-        let fullUrlString = appendStartSceneParam(to: "http://localhost:5173/\(query)")
+        var fullUrlString = appendStartSceneParam(to: "http://localhost:5173/\(query)")
+        if hideConsole && (target.id == "studio" || target.id == "vite-only") {
+            fullUrlString = appendQueryParam(to: fullUrlString, key: "hud", value: "hidden")
+        }
         if target.id == "obs" || target.id == "obs-overlay" {
             NSPasteboard.general.clearContents()
             NSPasteboard.general.setString(fullUrlString, forType: .string)
@@ -1812,10 +2197,81 @@ final class VFXLauncherController: ObservableObject {
         stopBridgeProcessTree(wait: wait)
     }
 
+    func rescanVisuals() {
+        statusBanner = viteOnline ? "🔄 Restarting Visuals server (:5173)..." : "🔄 Starting & scanning Visuals server (:5173)..."
+        if viteOnline {
+            stopViteOnly(wait: true)
+        }
+        ensureViteStarted()
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) {
+            self.checkPorts()
+            self.statusBanner = self.viteOnline ? "✅ Visuals server (:5173) online." : "⏳ Visuals server (:5173) starting..."
+        }
+    }
+
+    func restartAndRescanBridge() {
+        statusBanner = bridgeOnline ? "🔄 Restarting Decks Bridge (:8080) & rescanning decks..." : "🔄 Starting Decks Bridge (:8080) & scanning decks..."
+        appendLog("[Bridge] User requested Decks Bridge restart & hardware rescan.")
+        if bridgeOnline || Self.isPortOpen(port: 8080) {
+            stopBridgeOnly(wait: true)
+        }
+        ensureBridgeStarted()
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.3) {
+            self.checkPorts()
+            self.triggerBridgeDeckScan()
+            WebsiteLiveSyncService.shared.pollBridgeStatus()
+            self.statusBanner = self.bridgeOnline
+                ? "✅ Decks Bridge (:8080) restarted & scanning for DJ hardware."
+                : "⏳ Decks Bridge (:8080) starting..."
+        }
+    }
+
+    func rescanAudioInterface() {
+        statusBanner = "🔄 Rescanning USB CoreAudio interfaces..."
+        checkPorts()
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
+            self.statusBanner = self.preferredAudioOnline
+                ? "✅ Audio Interface ready: \(self.preferredAudioFullName)"
+                : "⚠️ Preferred audio interface (\(self.preferredAudioName)) not detected."
+        }
+    }
+
+    func rescanStudioLighting() {
+        statusBanner = "🔄 Rescanning Philips Hue & DMX studio lighting..."
+        checkPorts()
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) {
+            self.statusBanner = self.bridgeOnline
+                ? "✅ Studio Lighting synced (\(self.lightingEnabled ? "LIGHTS ON" : "LIGHTS OFF"))."
+                : "⚠️ Start Decks Bridge (:8080) to connect Philips Hue / DMX."
+        }
+    }
+
+    func rescanAllStatuses() {
+        statusBanner = "🔄 Rescanning Visuals, Decks Bridge, Audio, Lighting & Website..."
+        checkPorts()
+        if bridgeOnline {
+            triggerBridgeDeckScan()
+        }
+        WebsiteLiveSyncService.shared.rescanWebsite()
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) {
+            self.checkPorts()
+            self.statusBanner = "✅ Full hardware, bridge & website status rescan complete."
+        }
+    }
+
     func stopAllServices() {
         appendLog("Stopping all DJ VFX Studio services & closing VFX browser sessions...")
+        // Cleanly stop/archive any active live website push before tearing down the bridge
+        let stopLiveCmd = "curl -sS -m 0.8 -X POST http://127.0.0.1:8080/api/website-live/stop -H 'Content-Type: application/json' -d '{}' >/dev/null 2>&1 || true"
+        let liveTask = Process()
+        liveTask.executableURL = URL(fileURLWithPath: "/bin/sh")
+        liveTask.arguments = ["-c", stopLiveCmd]
+        try? liveTask.run()
+        liveTask.waitUntilExit()
+
         stopViteOnly(wait: false)
         stopBridgeOnly(wait: false)
+        killPort(8001, wait: false)
         if let eProc = electronProcess, eProc.isRunning {
             eProc.terminate()
         }
@@ -1823,21 +2279,30 @@ final class VFXLauncherController: ObservableObject {
         closeVfxBrowserSessions { closedTabs in
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
                 self.checkPorts()
+                WebsiteLiveSyncService.shared.pollBridgeStatus()
                 if closedTabs > 0 {
                     self.statusBanner = "⏹️ All VFX services stopped & \(closedTabs) Chrome/Safari VFX session(s) closed."
                 } else {
-                    self.statusBanner = "⏹️ All VFX services (:5173 & :8080) stopped."
+                    self.statusBanner = "⏹️ All VFX services (:5173, :8080, :8001) stopped."
                 }
             }
         }
     }
 
-    /// Synchronously stops Vite (:5173), Hardware Bridge (:8080 — including externally launched instances),
-    /// Electron, and VFX browser tabs before the macOS app process exits.
+    /// Synchronously stops active Website Live push, Vite (:5173), Hardware Bridge (:8080 — including externally launched instances),
+    /// Waveform service (:8001), Electron, and VFX browser tabs before the macOS app process exits.
     func stopAllServicesSync() {
         appendLog("[Quit] Stopping all DJ VFX Studio services before exit...")
+        let stopLiveCmd = "curl -sS -m 0.8 -X POST http://127.0.0.1:8080/api/website-live/stop -H 'Content-Type: application/json' -d '{}' >/dev/null 2>&1 || true"
+        let liveTask = Process()
+        liveTask.executableURL = URL(fileURLWithPath: "/bin/sh")
+        liveTask.arguments = ["-c", stopLiveCmd]
+        try? liveTask.run()
+        liveTask.waitUntilExit()
+
         stopViteOnly(wait: true)
         stopBridgeOnly(wait: true)
+        killPort(8001, wait: true)
         if let eProc = electronProcess, eProc.isRunning {
             eProc.terminate()
         }
@@ -2195,139 +2660,1191 @@ final class TimeIsClockService: ObservableObject {
     }
 }
 
+// MARK: - Website Live Tracklist Push & Airtable Schedule Sync Service
+@MainActor
+final class WebsiteLiveSyncService: ObservableObject {
+    static let shared = WebsiteLiveSyncService()
+
+    struct ScheduleEventItem: Decodable {
+        let id: String?
+        let station: String?
+        let title: String?
+        let date: String?
+        let dayOfWeek: String?
+        let time: String?
+        let duration: Double?
+        let recurrence: String?
+        let alias: String?
+        let link: String?
+    }
+
+    @Published var pushMode: String = "auto" // "auto" | "on" | "off"
+    @Published var endpointUrl: String = "https://jkmclaren.com"
+    @Published var secretConfigured: Bool = false
+    @Published var isPushingLive: Bool = false
+    @Published var isDemoMode: Bool = false
+    @Published var demoPulseBright: Bool = true
+    @Published var webVisible: Bool = true
+    @Published var archiveVisible: Bool = true
+    @Published var pushedTrackCount: Int = 0
+    @Published var pendingTrackTitle: String = ""
+    @Published var pendingTrackSecondsRemaining: Int = 0
+    @Published var connectionTestStatus: String = ""
+    @Published var isTestingConnection: Bool = false
+    @Published var websiteOnline: Bool = false
+    @Published var websiteD1Ready: Bool = false
+    @Published var websiteHealthSubtitle: String = "Checking jkmclaren.com..."
+    @Published var showTracklistEditor: Bool = false
+
+    struct RemoteTrackLinks: Codable {
+        var traxsource: String
+        var beatport: String
+        var spotify: String
+        var appleMusic: String
+    }
+
+    struct RemoteTrackItem: Identifiable, Codable {
+        let id: String
+        var position: Int
+        var artist: String
+        var title: String
+        var key: String
+        var bpm: Double?
+        var durationSec: Int
+        var artworkUrl: String
+        var links: RemoteTrackLinks
+    }
+
+    struct RemoteSetItem: Identifiable, Codable {
+        let id: String
+        var title: String
+        var station: String
+        var showDate: String
+        var status: String
+        var trackCount: Int
+        var tracks: [RemoteTrackItem]
+    }
+
+    @Published var remoteSets: [RemoteSetItem] = []
+    @Published var editorStatusMessage: String = ""
+    @Published var isLoadingRemoteSets: Bool = false
+
+    @Published var isShowLiveNow: Bool = false
+    @Published var isShowPreWindow: Bool = false
+    @Published var nextShowBadge: String = "WEB"
+    @Published var nextShowTitle: String = "Syncing jkmclaren.com schedule..."
+    @Published var nextShowSubtitle: String = "Airtable broadcast timetable"
+    @Published var nextShowCountdown: String = "STANDBY"
+
+    private var events: [ScheduleEventItem] = []
+    private var nextShowStartDate: Date?
+    private var liveShowEndDate: Date?
+    private var tickTimer: Timer?
+    private var refreshTimer: Timer?
+
+    private init() {
+        loadLocalConfig()
+        refreshSchedule()
+        pollBridgeStatus()
+        checkWebsiteHealth(silent: true)
+
+        tickTimer = Timer.scheduledTimer(withTimeInterval: 1.0, repeats: true) { [weak self] _ in
+            Task { @MainActor in
+                self?.updateLiveCountdowns()
+                if let s = self {
+                    if s.pendingTrackSecondsRemaining > 0 {
+                        s.pendingTrackSecondsRemaining -= 1
+                    }
+                    if s.isDemoMode {
+                        s.demoPulseBright.toggle()
+                    } else if !s.demoPulseBright {
+                        s.demoPulseBright = true
+                    }
+                }
+            }
+        }
+        refreshTimer = Timer.scheduledTimer(withTimeInterval: 5.0, repeats: true) { [weak self] _ in
+            Task { @MainActor in
+                self?.pollBridgeStatus()
+                if self?.events.isEmpty == true {
+                    self?.refreshSchedule()
+                }
+            }
+        }
+    }
+
+    private func configFilePath() -> String {
+        let proj = VFXLauncherController.shared.config.projectPath
+        return (proj as NSString).appendingPathComponent("server/website-push-config.json")
+    }
+
+    private func localEventsFallbackPath() -> String {
+        let proj = VFXLauncherController.shared.config.projectPath
+        let parent = (proj as NSString).deletingLastPathComponent
+        return (parent as NSString).appendingPathComponent("jkmclaren-dj-website/public/events.json")
+    }
+
+    func loadLocalConfig() {
+        let path = configFilePath()
+        guard let data = FileManager.default.contents(atPath: path),
+              let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
+            return
+        }
+        DispatchQueue.main.async {
+            if let m = obj["mode"] as? String, ["auto", "on", "off"].contains(m.lowercased()) {
+                self.pushMode = m.lowercased()
+            }
+            if let ep = obj["endpointUrl"] as? String, !ep.isEmpty {
+                self.endpointUrl = ep.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
+            }
+            let secret = (obj["pushSecret"] as? String) ?? ""
+            self.secretConfigured = !secret.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        }
+    }
+
+    private func saveModeLocally(_ mode: String) {
+        let path = configFilePath()
+        var obj: [String: Any] = [
+            "endpointUrl": endpointUrl,
+            "mode": mode
+        ]
+        if let data = FileManager.default.contents(atPath: path),
+           let existing = try? JSONSerialization.jsonObject(with: data) as? [String: Any] {
+            obj = existing
+            obj["mode"] = mode
+        }
+        if let out = try? JSONSerialization.data(withJSONObject: obj, options: [.prettyPrinted]) {
+            try? out.write(to: URL(fileURLWithPath: path))
+        }
+    }
+
+    func setPushMode(_ mode: String) {
+        let normalized = mode.lowercased()
+        guard ["auto", "on", "off"].contains(normalized) else { return }
+        DispatchQueue.main.async {
+            self.pushMode = normalized
+        }
+        saveModeLocally(normalized)
+
+        // Forward to local bridge if running so Web Console & Launcher stay synced
+        postLocalBridge(path: "/api/website-live/config", payload: ["mode": normalized])
+    }
+
+    func toggleSetMonitoring() {
+        let clock = TimeIsClockService.shared
+        let willStart = !clock.isSetTimerRunning
+        clock.toggleSetTimer()
+
+        if willStart {
+            if !VFXLauncherController.shared.bridgeOnline {
+                VFXLauncherController.shared.ensureBridgeStarted()
+                waitForBridgeAndPost(path: "/api/website-live/start", payload: [:])
+            } else if pushMode == "on" || (pushMode == "auto" && (isShowLiveNow || isShowPreWindow)) {
+                postLocalBridge(path: "/api/website-live/start", payload: [:])
+            }
+        } else {
+            pendingTrackTitle = ""
+            pendingTrackSecondsRemaining = 0
+            postLocalBridge(path: "/api/website-live/stop", payload: [:])
+        }
+    }
+
+    /// Waits up to 8 seconds for :8080 to finish starting before posting (prevents cold-start race).
+    private func waitForBridgeAndPost(path: String, payload: [String: Any], attemptsLeft: Int = 16, onSuccess: (@MainActor () -> Void)? = nil) {
+        if VFXLauncherController.isPortOpen(port: 8080) {
+            VFXLauncherController.shared.bridgeOnline = true
+            postLocalBridge(path: path, payload: payload)
+            if let onSuccess = onSuccess {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) { onSuccess() }
+            }
+            return
+        }
+        guard attemptsLeft > 0 else {
+            connectionTestStatus = "⚠️ Bridge :8080 slow to start — click again"
+            return
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak self] in
+            self?.waitForBridgeAndPost(path: path, payload: payload, attemptsLeft: attemptsLeft - 1, onSuccess: onSuccess)
+        }
+    }
+
+    private func postLocalBridge(path: String, payload: [String: Any]) {
+        let urls = [
+            "http://127.0.0.1:8080\(path)",
+            "http://127.0.0.1:5173\(path)"
+        ]
+        guard let body = try? JSONSerialization.data(withJSONObject: payload) else { return }
+
+        func tryIndex(_ idx: Int) {
+            guard idx < urls.count, let url = URL(string: urls[idx]) else { return }
+            var req = URLRequest(url: url, timeoutInterval: 15.0)
+            req.httpMethod = "POST"
+            req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+            req.httpBody = body
+            URLSession.shared.dataTask(with: req) { [weak self] data, resp, err in
+                if err != nil || (resp as? HTTPURLResponse)?.statusCode ?? 500 >= 400 {
+                    Task { @MainActor in tryIndex(idx + 1) }
+                    return
+                }
+                if let data = data {
+                    Task { @MainActor in self?.applyBridgeStatusJson(data) }
+                }
+            }.resume()
+        }
+        tryIndex(0)
+    }
+
+    func pollBridgeStatus() {
+        loadLocalConfig()
+        guard let url = URL(string: "http://127.0.0.1:8080/api/website-live/status") else { return }
+        var req = URLRequest(url: url, timeoutInterval: 2.0)
+        req.cachePolicy = .reloadIgnoringLocalCacheData
+        URLSession.shared.dataTask(with: req) { [weak self] data, resp, _ in
+            guard let data = data, (resp as? HTTPURLResponse)?.statusCode == 200 else { return }
+            Task { @MainActor in self?.applyBridgeStatusJson(data) }
+        }.resume()
+    }
+
+    private func applyBridgeStatusJson(_ data: Data) {
+        guard let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return }
+        let statusObj = (root["status"] as? [String: Any]) ?? root
+        DispatchQueue.main.async {
+            if let m = statusObj["mode"] as? String, ["auto", "on", "off"].contains(m) {
+                self.pushMode = m
+            }
+            if let sec = statusObj["secretConfigured"] as? Bool {
+                self.secretConfigured = sec
+            }
+            let wasPushing = self.isPushingLive
+            let wasDemo = self.isDemoMode
+            if let pushing = statusObj["isPushingLive"] as? Bool {
+                self.isPushingLive = pushing
+            }
+            if let demo = statusObj["isDemoMode"] as? Bool {
+                self.isDemoMode = demo
+            }
+            // AUTO-mode timer sync: start the Set Timer automatically when AUTO activates a scheduled show,
+            // and stop it automatically when the scheduled show finishes!
+            if self.pushMode == "auto" && !self.isDemoMode && !wasDemo {
+                if !wasPushing && self.isPushingLive && !TimeIsClockService.shared.isSetTimerRunning {
+                    TimeIsClockService.shared.resetSetTimer()
+                    TimeIsClockService.shared.toggleSetTimer()
+                } else if wasPushing && !self.isPushingLive && TimeIsClockService.shared.isSetTimerRunning {
+                    TimeIsClockService.shared.toggleSetTimer()
+                }
+            }
+            if let vis = statusObj["webVisible"] as? Bool {
+                self.webVisible = vis
+            }
+            if let archVis = statusObj["archiveVisible"] as? Bool {
+                self.archiveVisible = archVis
+            }
+            if let cnt = statusObj["pushedTrackCount"] as? Int {
+                self.pushedTrackCount = cnt
+            }
+            if let pending = statusObj["pendingTrack"] as? [String: Any],
+               let pTitle = pending["title"] as? String, !pTitle.isEmpty {
+                self.pendingTrackTitle = pTitle
+                self.pendingTrackSecondsRemaining = (pending["secondsRemaining"] as? Int) ?? 0
+            } else {
+                self.pendingTrackTitle = ""
+                self.pendingTrackSecondsRemaining = 0
+            }
+        }
+    }
+
+    private func loadLocalPushSecret() -> String {
+        let path = configFilePath()
+        guard let data = FileManager.default.contents(atPath: path),
+              let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let secret = obj["pushSecret"] as? String else { return "" }
+        return secret.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    func fetchRemoteTracklists() {
+        guard let url = URL(string: "\(endpointUrl)/api/live/sets?limit=30&includeLive=1&fresh=1&t=\(Int(Date().timeIntervalSince1970))") else { return }
+        isLoadingRemoteSets = true
+        editorStatusMessage = "Loading live & archived tracklists from jkmclaren.com..."
+        var req = URLRequest(url: url, timeoutInterval: 8.0)
+        req.cachePolicy = .reloadIgnoringLocalCacheData
+        URLSession.shared.dataTask(with: req) { [weak self] data, resp, err in
+            Task { @MainActor in
+                guard let self = self else { return }
+                self.isLoadingRemoteSets = false
+                if let err = err {
+                    self.editorStatusMessage = "❌ \(err.localizedDescription)"
+                    return
+                }
+                guard let data = data,
+                      let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+                      let rawSets = root["sets"] as? [[String: Any]] else {
+                    self.editorStatusMessage = "No tracklists found yet."
+                    self.remoteSets = []
+                    return
+                }
+                var parsed: [RemoteSetItem] = []
+                for s in rawSets {
+                    guard let id = s["id"] as? String else { continue }
+                    let rawTracks = (s["tracks"] as? [[String: Any]]) ?? []
+                    let tracks: [RemoteTrackItem] = rawTracks.compactMap { t in
+                        guard let tid = t["id"] as? String else { return nil }
+                        let l = (t["links"] as? [String: Any]) ?? [:]
+                        return RemoteTrackItem(
+                            id: tid,
+                            position: (t["position"] as? Int) ?? 1,
+                            artist: (t["artist"] as? String) ?? "",
+                            title: (t["title"] as? String) ?? "",
+                            key: (t["key"] as? String) ?? "",
+                            bpm: t["bpm"] as? Double,
+                            durationSec: (t["durationSec"] as? Int) ?? 0,
+                            artworkUrl: (t["artworkUrl"] as? String) ?? "",
+                            links: RemoteTrackLinks(
+                                traxsource: (l["traxsource"] as? String) ?? "",
+                                beatport: (l["beatport"] as? String) ?? "",
+                                spotify: (l["spotify"] as? String) ?? "",
+                                appleMusic: (l["appleMusic"] as? String) ?? ""
+                            )
+                        )
+                    }
+                    parsed.append(RemoteSetItem(
+                        id: id,
+                        title: (s["title"] as? String) ?? "Live Session",
+                        station: (s["station"] as? String) ?? "",
+                        showDate: (s["showDate"] as? String) ?? "",
+                        status: (s["status"] as? String) ?? "archived",
+                        trackCount: tracks.count,
+                        tracks: tracks
+                    ))
+                }
+                self.remoteSets = parsed
+                self.editorStatusMessage = "Loaded \(parsed.count) set(s) from jkmclaren.com"
+            }
+        }.resume()
+    }
+
+    func saveEditedTrack(_ track: RemoteTrackItem, setMeta: RemoteSetItem) {
+        let payload: [String: Any] = [
+            "trackId": track.id,
+            "setTitle": setMeta.title,
+            "station": setMeta.station,
+            "showDate": setMeta.showDate,
+            "artist": track.artist,
+            "title": track.title,
+            "key": track.key,
+            "bpm": track.bpm as Any,
+            "durationSec": track.durationSec,
+            "artworkUrl": track.artworkUrl,
+            "links": [
+                "traxsource": track.links.traxsource,
+                "beatport": track.links.beatport,
+                "spotify": track.links.spotify,
+                "appleMusic": track.links.appleMusic
+            ]
+        ]
+        editorStatusMessage = "Saving track to jkmclaren.com & Airtable..."
+        postAdminOrBridge(bridgePath: "/api/website-live/track/update", directPath: "/api/live/track/update", payload: payload) { [weak self] ok, errMsg in
+            self?.editorStatusMessage = ok ? "✅ Track saved!" : "❌ \(errMsg)"
+            if ok { self?.fetchRemoteTracklists() }
+        }
+    }
+
+    func deleteRemoteTrack(trackId: String) {
+        editorStatusMessage = "Deleting track..."
+        postAdminOrBridge(bridgePath: "/api/website-live/track/delete", directPath: "/api/live/track/delete", payload: ["trackId": trackId]) { [weak self] ok, errMsg in
+            self?.editorStatusMessage = ok ? "✅ Track deleted" : "❌ \(errMsg)"
+            if ok { self?.fetchRemoteTracklists() }
+        }
+    }
+
+    func toggleDemoMode() {
+        let nextDemo = !isDemoMode
+        isDemoMode = nextDemo
+        connectionTestStatus = nextDemo ? "🧪 Starting Demo (Deck Only)..." : "🧪 Clearing Demo..."
+
+        if nextDemo {
+            // Ensure Decks Bridge is running and wait reliably until :8080 is listening before sending Demo ON!
+            if !VFXLauncherController.isPortOpen(port: 8080) {
+                VFXLauncherController.shared.ensureBridgeStarted()
+            }
+            waitForBridgeAndPost(path: "/api/website-live/demo", payload: ["enabled": true]) { [weak self] in
+                self?.pollBridgeStatus()
+                self?.connectionTestStatus = "🧪 Demo ON (Deck tracks only)"
+            }
+        } else {
+            // Turn Demo OFF: removes live demo tracks back to standby frame (never archived!)
+            postAdminOrBridge(
+                bridgePath: "/api/website-live/demo",
+                directPath: "/api/live/clear",
+                payload: ["enabled": false, "scope": "live"]
+            ) { [weak self] ok, errMsg in
+                guard let self = self else { return }
+                self.isDemoMode = false
+                self.isPushingLive = false
+                self.pushedTrackCount = 0
+                self.pendingTrackTitle = ""
+                self.pendingTrackSecondsRemaining = 0
+                self.connectionTestStatus = ok ? "🧪 Demo OFF (Standby)" : "❌ \(errMsg)"
+            }
+        }
+    }
+
+    func toggleArchiveVisibility() {
+        let nextVis = !archiveVisible
+        archiveVisible = nextVis
+        editorStatusMessage = nextVis ? "Showing Recorded Tracklists section..." : "Hiding Recorded Tracklists section..."
+        postAdminOrBridge(
+            bridgePath: "/api/website-live/visibility",
+            directPath: "/api/live/visibility",
+            payload: ["archiveVisible": nextVis]
+        ) { [weak self] ok, errMsg in
+            guard let self = self else { return }
+            if ok {
+                self.archiveVisible = nextVis
+                self.editorStatusMessage = nextVis ? "📚 Bottom Recorded Tracklists: ON" : "🙈 Bottom Recorded Tracklists: HIDDEN"
+                self.connectionTestStatus = nextVis ? "📚 Archive ON" : "🙈 Archive Hidden"
+            } else {
+                self.archiveVisible = !nextVis
+                self.editorStatusMessage = "❌ \(errMsg)"
+            }
+        }
+    }
+
+    func clearArchivedTracklists() {
+        editorStatusMessage = "🧹 Clearing all recorded archived tracklists..."
+        postAdminOrBridge(
+            bridgePath: "/api/website-live/clear",
+            directPath: "/api/live/clear",
+            payload: ["scope": "archived"]
+        ) { [weak self] ok, errMsg in
+            guard let self = self else { return }
+            if ok {
+                self.editorStatusMessage = "✅ All recorded tracklists cleared from jkmclaren.com"
+                self.fetchRemoteTracklists()
+            } else {
+                self.editorStatusMessage = "❌ \(errMsg)"
+            }
+        }
+    }
+
+    func toggleWebVisibility() {
+        let nextVisible = !webVisible
+        webVisible = nextVisible
+        connectionTestStatus = nextVisible ? "👁️ Showing on web..." : "🙈 Hiding on web..."
+        postAdminOrBridge(
+            bridgePath: "/api/website-live/visibility",
+            directPath: "/api/live/visibility",
+            payload: ["visible": nextVisible]
+        ) { [weak self] ok, errMsg in
+            guard let self = self else { return }
+            if ok {
+                self.webVisible = nextVisible
+                self.connectionTestStatus = nextVisible ? "👁️ Tracklist ON" : "🙈 Tracklist Hidden"
+            } else {
+                self.webVisible = !nextVisible
+                self.connectionTestStatus = "❌ \(errMsg)"
+            }
+        }
+    }
+
+    func clearWebLiveTracklist() {
+        connectionTestStatus = "🧹 Clearing live tracklist..."
+        pendingTrackTitle = ""
+        pendingTrackSecondsRemaining = 0
+        postAdminOrBridge(
+            bridgePath: "/api/website-live/clear",
+            directPath: "/api/live/clear",
+            payload: ["scope": "live"]
+        ) { [weak self] ok, errMsg in
+            guard let self = self else { return }
+            if ok {
+                self.isPushingLive = false
+                self.pushedTrackCount = 0
+                if TimeIsClockService.shared.isSetTimerRunning {
+                    TimeIsClockService.shared.toggleSetTimer()
+                }
+                self.connectionTestStatus = "🧹 Cleared from web"
+            } else {
+                self.connectionTestStatus = "❌ \(errMsg)"
+            }
+        }
+    }
+
+    func deleteRemoteSet(setId: String) {
+        editorStatusMessage = "Deleting set..."
+        postAdminOrBridge(bridgePath: "/api/website-live/set/delete", directPath: "/api/live/set/delete", payload: ["setId": setId]) { [weak self] ok, errMsg in
+            self?.editorStatusMessage = ok ? "✅ Set deleted" : "❌ \(errMsg)"
+            if ok { self?.fetchRemoteTracklists() }
+        }
+    }
+
+    func syncManualEditsFromAirtable() {
+        editorStatusMessage = "Syncing manual edits from Airtable Tracklists → jkmclaren.com..."
+        guard let url = URL(string: "http://127.0.0.1:8080/api/website-live/sync-airtable") else { return }
+        var req = URLRequest(url: url, timeoutInterval: 15.0)
+        req.httpMethod = "POST"
+        req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        req.httpBody = "{}".data(using: .utf8)
+        URLSession.shared.dataTask(with: req) { [weak self] data, resp, err in
+            Task { @MainActor in
+                guard let self = self else { return }
+                if let err = err {
+                    self.editorStatusMessage = "❌ Bridge (:8080) offline: \(err.localizedDescription)"
+                    return
+                }
+                if let data = data,
+                   let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+                   (json["ok"] as? Bool) == true {
+                    let upd = (json["updated"] as? Int) ?? 0
+                    let tot = (json["totalRows"] as? Int) ?? 0
+                    self.editorStatusMessage = "✅ Synced \(upd)/\(tot) tracks from Airtable → jkmclaren.com"
+                    self.fetchRemoteTracklists()
+                } else {
+                    let msg = (data.flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] }?["error"] as? String) ?? "Sync failed"
+                    self.editorStatusMessage = "❌ \(msg)"
+                }
+            }
+        }.resume()
+    }
+
+    private func postAdminOrBridge(bridgePath: String, directPath: String, payload: [String: Any], completion: @escaping @MainActor (Bool, String) -> Void) {
+        guard let body = try? JSONSerialization.data(withJSONObject: payload) else {
+            completion(false, "Encoding error")
+            return
+        }
+        // Try local bridge first (also mirrors to Airtable!), fallback directly to jkmclaren.com with Bearer secret
+        if let bridgeUrl = URL(string: "http://127.0.0.1:8080\(bridgePath)") {
+            var req = URLRequest(url: bridgeUrl, timeoutInterval: 5.0)
+            req.httpMethod = "POST"
+            req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+            req.httpBody = body
+            URLSession.shared.dataTask(with: req) { [weak self] data, resp, err in
+                let code = (resp as? HTTPURLResponse)?.statusCode ?? 0
+                if err == nil && code >= 200 && code < 300 {
+                    Task { @MainActor in completion(true, "") }
+                    return
+                }
+                Task { @MainActor in
+                    guard let self = self else { return }
+                    let secret = self.loadLocalPushSecret()
+                    guard !secret.isEmpty, let directUrl = URL(string: "\(self.endpointUrl)\(directPath)") else {
+                        completion(false, "Bridge offline & no local pushSecret")
+                        return
+                    }
+                    var dReq = URLRequest(url: directUrl, timeoutInterval: 8.0)
+                    dReq.httpMethod = "POST"
+                    dReq.setValue("application/json", forHTTPHeaderField: "Content-Type")
+                    dReq.setValue("Bearer \(secret)", forHTTPHeaderField: "Authorization")
+                    dReq.httpBody = body
+                    URLSession.shared.dataTask(with: dReq) { _, dResp, dErr in
+                        let dCode = (dResp as? HTTPURLResponse)?.statusCode ?? 0
+                        Task { @MainActor in
+                            if dErr == nil && dCode >= 200 && dCode < 300 {
+                                completion(true, "")
+                            } else {
+                                completion(false, dErr?.localizedDescription ?? "HTTP \(dCode)")
+                            }
+                        }
+                    }.resume()
+                }
+            }.resume()
+        }
+    }
+
+    func testConnection() {
+        checkWebsiteHealth(silent: false)
+    }
+
+    func rescanWebsite() {
+        checkWebsiteHealth(silent: false)
+        refreshSchedule()
+        pollBridgeStatus()
+    }
+
+    func checkWebsiteHealth(silent: Bool = false) {
+        loadLocalConfig()
+        guard let url = URL(string: "\(endpointUrl)/api/live/health") else { return }
+        if !silent {
+            isTestingConnection = true
+            connectionTestStatus = "Testing..."
+        }
+        websiteHealthSubtitle = "Checking jkmclaren.com..."
+        var req = URLRequest(url: url, timeoutInterval: 6.0)
+        req.cachePolicy = .reloadIgnoringLocalCacheData
+        URLSession.shared.dataTask(with: req) { [weak self] data, resp, err in
+            let code = (resp as? HTTPURLResponse)?.statusCode ?? 0
+            Task { @MainActor in
+                guard let self = self else { return }
+                self.isTestingConnection = false
+                if let err = err {
+                    self.websiteOnline = false
+                    self.websiteD1Ready = false
+                    self.websiteHealthSubtitle = "Unreachable"
+                    if !silent { self.connectionTestStatus = "❌ \(err.localizedDescription)" }
+                    return
+                }
+                if code == 200, let data = data,
+                   let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+                   (json["ok"] as? Bool) == true {
+                    let d1Bound = (json["d1Bound"] as? Bool) == true
+                    let authSet = (json["authConfigured"] as? Bool) == true
+                    self.websiteOnline = true
+                    self.websiteD1Ready = d1Bound && authSet && self.secretConfigured
+                    let d1 = d1Bound ? "D1 Ready" : "D1 Pending"
+                    let auth = authSet ? "Secret Set" : "Worker Secret Missing"
+                    let localOk = self.secretConfigured ? "" : " (Local Secret Missing)"
+                    self.websiteHealthSubtitle = self.websiteD1Ready
+                        ? "jkmclaren.com • D1 Ready"
+                        : "\(d1) • \(auth)"
+                    if !silent {
+                        self.connectionTestStatus = "✅ \(d1) • \(auth)\(localOk)"
+                    }
+                } else {
+                    self.websiteOnline = false
+                    self.websiteD1Ready = false
+                    self.websiteHealthSubtitle = "HTTP \(code) • Deploy site"
+                    if !silent { self.connectionTestStatus = "⚠️ HTTP \(code) — Deploy website first" }
+                }
+            }
+        }.resume()
+    }
+
+    func refreshSchedule() {
+        let remoteUrlStr = "\(endpointUrl)/events.json?t=\(Int(Date().timeIntervalSince1970))"
+        guard let url = URL(string: remoteUrlStr) else {
+            loadLocalFallbackEvents()
+            return
+        }
+        var req = URLRequest(url: url, timeoutInterval: 5.0)
+        req.cachePolicy = .reloadIgnoringLocalCacheData
+        URLSession.shared.dataTask(with: req) { [weak self] data, resp, _ in
+            let code = (resp as? HTTPURLResponse)?.statusCode ?? 0
+            let decoded: [ScheduleEventItem]? = (code == 200 && data != nil)
+                ? (try? JSONDecoder().decode([ScheduleEventItem].self, from: data!))
+                : nil
+            Task { @MainActor in
+                if let decoded = decoded, !decoded.isEmpty {
+                    self?.events = decoded
+                    self?.evaluateSchedule()
+                } else {
+                    self?.loadLocalFallbackEvents()
+                }
+            }
+        }.resume()
+    }
+
+    private func loadLocalFallbackEvents() {
+        let path = localEventsFallbackPath()
+        guard let data = FileManager.default.contents(atPath: path),
+              let decoded = try? JSONDecoder().decode([ScheduleEventItem].self, from: data),
+              !decoded.isEmpty else { return }
+        DispatchQueue.main.async {
+            self.events = decoded
+            self.evaluateSchedule()
+        }
+    }
+
+    private func londonCalendar() -> Calendar {
+        var cal = Calendar(identifier: .gregorian)
+        cal.timeZone = TimeZone(identifier: "Europe/London") ?? .gmt
+        return cal
+    }
+
+    private func parseTimeMinutes(_ timeStr: String) -> (Int, Int) {
+        let parts = timeStr.split(separator: ":")
+        let h = parts.count > 0 ? (Int(parts[0]) ?? 0) : 0
+        let m = parts.count > 1 ? (Int(parts[1]) ?? 0) : 0
+        return (h, m)
+    }
+
+    private func isBiweeklyShowWeek(checkDate: Date, refYmd: String?, cal: Calendar) -> Bool {
+        guard let refYmd = refYmd, !refYmd.isEmpty else { return true }
+        let parts = refYmd.split(separator: "-").compactMap { Int($0) }
+        guard parts.count == 3 else { return true }
+        var refComps = DateComponents()
+        refComps.year = parts[0]; refComps.month = parts[1]; refComps.day = parts[2]; refComps.hour = 12
+        guard let refDate = cal.date(from: refComps) else { return true }
+        let d1 = cal.startOfDay(for: checkDate)
+        let d2 = cal.startOfDay(for: refDate)
+        let days = abs(cal.dateComponents([.day], from: d2, to: d1).day ?? 0)
+        return (days / 7) % 2 == 0
+    }
+
+    private func evaluateSchedule() {
+        guard !events.isEmpty else { return }
+        let cal = londonCalendar()
+        let now = Date()
+        let nowComps = cal.dateComponents([.year, .month, .day, .hour, .minute, .weekday], from: now)
+        let todayYmd = String(format: "%04d-%02d-%02d", nowComps.year ?? 2026, nowComps.month ?? 1, nowComps.day ?? 1)
+        let currentMin = (nowComps.hour ?? 0) * 60 + (nowComps.minute ?? 0)
+        let weekdayNames = ["", "Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"]
+        let todayName = weekdayNames[max(1, min(7, nowComps.weekday ?? 1))]
+
+        var foundLive: (ScheduleEventItem, Date, Bool)? = nil
+        var bestNext: (ScheduleEventItem, Date)? = nil
+
+        for ev in events {
+            guard let timeStr = ev.time, !timeStr.isEmpty else { continue }
+            let recLower = (ev.recurrence ?? "").lowercased()
+            let (hh, mm) = parseTimeMinutes(timeStr)
+            let startMin = hh * 60 + mm
+            let durHrs = ev.duration ?? 2.0
+            let durMin = Int(round(durHrs * 60.0))
+            let endMin = startMin + durMin
+
+            // 1. Check live / 15m pre-window today
+            var occursToday = false
+            if recLower == "event" || recLower == "one-off" || recLower == "special scheduled" {
+                occursToday = (ev.date == todayYmd)
+            } else if let dow = ev.dayOfWeek, dow.lowercased() == todayName.lowercased() {
+                occursToday = recLower.contains("bi-weekly") ? isBiweeklyShowWeek(checkDate: now, refYmd: ev.date, cal: cal) : true
+            }
+
+            if occursToday && currentMin >= startMin - 15 && currentMin < endMin + 15 {
+                var sc = DateComponents()
+                sc.year = nowComps.year; sc.month = nowComps.month; sc.day = nowComps.day; sc.hour = hh; sc.minute = mm
+                if let startDt = cal.date(from: sc) {
+                    let endDt = startDt.addingTimeInterval(Double(durMin) * 60.0)
+                    let isExact = currentMin >= startMin && currentMin < endMin
+                    if foundLive == nil || (isExact && foundLive?.2 == false) {
+                        foundLive = (ev, endDt, isExact)
+                    }
+                }
+            }
+
+            // 2. Next future occurrence
+            var candidateDate: Date? = nil
+            if recLower == "event" || recLower == "one-off" || recLower == "special scheduled" {
+                let p = (ev.date ?? "").split(separator: "-").compactMap { Int($0) }
+                if p.count == 3 {
+                    var c = DateComponents()
+                    c.year = p[0]; c.month = p[1]; c.day = p[2]; c.hour = hh; c.minute = mm
+                    candidateDate = cal.date(from: c)
+                }
+            } else if let dow = ev.dayOfWeek,
+                      let targetIdx = weekdayNames.firstIndex(where: { $0.lowercased() == dow.lowercased() }) {
+                var dayDiff = targetIdx - (nowComps.weekday ?? 1)
+                if dayDiff < 0 { dayDiff += 7 }
+                else if dayDiff == 0 && currentMin >= endMin { dayDiff = 7 }
+
+                if let baseDay = cal.date(byAdding: .day, value: dayDiff, to: cal.startOfDay(for: now)) {
+                    var targetDay = baseDay
+                    if recLower.contains("bi-weekly") && !isBiweeklyShowWeek(checkDate: targetDay, refYmd: ev.date, cal: cal) {
+                        targetDay = cal.date(byAdding: .day, value: 7, to: targetDay) ?? targetDay
+                    }
+                    var c = cal.dateComponents([.year, .month, .day], from: targetDay)
+                    c.hour = hh; c.minute = mm
+                    candidateDate = cal.date(from: c)
+                }
+            }
+
+            if let dt = candidateDate, dt > now {
+                if bestNext == nil || dt < bestNext!.1 {
+                    bestNext = (ev, dt)
+                }
+            }
+        }
+
+        let df = DateFormatter()
+        df.timeZone = cal.timeZone
+        df.dateFormat = "EEE d MMM"
+
+        if let (ev, endDt, isExact) = foundLive, isExact {
+            self.isShowLiveNow = true
+            self.isShowPreWindow = false
+            self.liveShowEndDate = endDt
+            self.nextShowStartDate = nil
+            self.nextShowBadge = (ev.alias?.isEmpty == false ? ev.alias! : String((ev.station ?? "LIVE").prefix(4)).uppercased())
+            self.nextShowTitle = ev.title ?? ev.station ?? "Live Broadcast"
+            let durStr = ev.duration == 1 ? "1h" : "\(Int(ev.duration ?? 2))h"
+            self.nextShowSubtitle = "\(ev.station ?? "jkmclaren") • \(ev.time ?? "") UK (\(durStr))"
+        } else if let (ev, startDt) = bestNext {
+            self.isShowLiveNow = false
+            self.isShowPreWindow = (foundLive != nil)
+            self.liveShowEndDate = nil
+            self.nextShowStartDate = startDt
+            self.nextShowBadge = (ev.alias?.isEmpty == false ? ev.alias! : String((ev.station ?? "SET").prefix(4)).uppercased())
+            self.nextShowTitle = ev.title ?? ev.station ?? "Scheduled Broadcast"
+            let durStr = ev.duration == 1 ? "1h" : "\(Int(ev.duration ?? 2))h"
+            self.nextShowSubtitle = "\(ev.station ?? "jkmclaren") • \(df.string(from: startDt)) • \(ev.time ?? "") UK (\(durStr))"
+        }
+        updateLiveCountdowns(allowReschedule: false)
+    }
+
+    private func updateLiveCountdowns(allowReschedule: Bool = true) {
+        let now = Date()
+        if isShowLiveNow, let endDt = liveShowEndDate {
+            let rem = max(0, Int(endDt.timeIntervalSince(now)))
+            let h = rem / 3600
+            let m = (rem % 3600) / 60
+            nextShowCountdown = h > 0 ? String(format: "%dh %02dm LEFT", h, m) : "\(m)m LEFT"
+            if rem == 0 && allowReschedule {
+                liveShowEndDate = nil
+                evaluateSchedule()
+            }
+        } else if let startDt = nextShowStartDate {
+            let diff = max(0, Int(startDt.timeIntervalSince(now)))
+            if diff == 0 && allowReschedule {
+                nextShowStartDate = nil
+                evaluateSchedule()
+                return
+            }
+            let d = diff / 86400
+            let h = (diff % 86400) / 3600
+            let m = (diff % 3600) / 60
+            let s = diff % 60
+            if d > 0 {
+                nextShowCountdown = String(format: "IN %dd %dh %02dm", d, h, m)
+            } else if h > 0 {
+                nextShowCountdown = String(format: "IN %dh %02dm %02ds", h, m, s)
+            } else {
+                nextShowCountdown = String(format: "IN %dm %02ds", m, s)
+            }
+        }
+    }
+}
+
 struct TimeIsBannerView: View {
     @ObservedObject var clock = TimeIsClockService.shared
+    @ObservedObject var webSync = WebsiteLiveSyncService.shared
 
     var body: some View {
-        HStack(spacing: 14) {
-            // Live Atomic Clock Readout
-            HStack(spacing: 10) {
-                Circle()
-                    .fill(clock.isAtomicSynced ? Color(hex: "#00FFCC") : Color(hex: "#F59E0B"))
-                    .frame(width: 9, height: 9)
-                    .opacity(clock.pulseOn ? 1.0 : 0.45)
-                    .shadow(color: (clock.isAtomicSynced ? Color(hex: "#00FFCC") : Color(hex: "#F59E0B")).opacity(0.85), radius: 5)
+        VStack(spacing: 8) {
+            // Row 1: Atomic Clock + Handover + Enlarged Set Monitoring & Timer + time.is
+            HStack(spacing: 12) {
+                HStack(spacing: 10) {
+                    Circle()
+                        .fill(clock.isAtomicSynced ? Color(hex: "#00FFCC") : Color(hex: "#F59E0B"))
+                        .frame(width: 9, height: 9)
+                        .opacity(clock.pulseOn ? 1.0 : 0.45)
+                        .shadow(color: (clock.isAtomicSynced ? Color(hex: "#00FFCC") : Color(hex: "#F59E0B")).opacity(0.85), radius: 5)
 
-                Text(clock.clockTimeString)
-                    .font(.system(size: 19, weight: .black, design: .monospaced))
-                    .foregroundColor(.white)
-                    .shadow(color: Color(hex: "#00FFCC").opacity(0.55), radius: 6)
+                    Text(clock.clockTimeString)
+                        .font(.system(size: 19, weight: .black, design: .monospaced))
+                        .foregroundColor(.white)
+                        .shadow(color: Color(hex: "#00FFCC").opacity(0.55), radius: 6)
 
-                VStack(alignment: .leading, spacing: 2) {
-                    HStack(spacing: 5) {
-                        Text("TIME.IS ATOMIC CLOCK:")
-                            .font(.system(size: 9.5, weight: .heavy, design: .monospaced))
+                    VStack(alignment: .leading, spacing: 2) {
+                        HStack(spacing: 5) {
+                            Text("TIME.IS ATOMIC CLOCK:")
+                                .font(.system(size: 9.5, weight: .heavy, design: .monospaced))
+                                .foregroundColor(Color(hex: "#00FFCC"))
+                            Text(clock.syncStatusText)
+                                .font(.system(size: 9.5, weight: .semibold, design: .monospaced))
+                                .foregroundColor(Color.white.opacity(0.75))
+                        }
+                        Text(clock.dateString)
+                            .font(.system(size: 9.5, weight: .medium, design: .monospaced))
+                            .foregroundColor(Color(hex: "#94A3B8"))
+                    }
+                }
+
+                Spacer(minLength: 8)
+
+                // Next Hour Handover Countdown Pill
+                HStack(spacing: 5) {
+                    Text("TO :00")
+                        .font(.system(size: 9, weight: .heavy, design: .monospaced))
+                        .foregroundColor(clock.isLastMinute ? Color(hex: "#FF4D6D") : (clock.isLastFiveMinutes ? Color(hex: "#F59E0B") : Color(hex: "#94A3B8")))
+                    Text(clock.toNextHourString)
+                        .font(.system(size: 12, weight: .bold, design: .monospaced))
+                        .foregroundColor(clock.isLastMinute ? Color(hex: "#FF4D6D") : (clock.isLastFiveMinutes ? Color(hex: "#FCD34D") : Color(hex: "#00F2FE")))
+                }
+                .padding(.horizontal, 9)
+                .padding(.vertical, 6)
+                .background(Color.black.opacity(0.45))
+                .clipShape(RoundedRectangle(cornerRadius: 7))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 7)
+                        .stroke(
+                            clock.isLastMinute ? Color(hex: "#FF4D6D").opacity(0.7) :
+                            (clock.isLastFiveMinutes ? Color(hex: "#F59E0B").opacity(0.6) : Color(hex: "#00F2FE").opacity(0.28)),
+                            lineWidth: 1
+                        )
+                )
+
+                // Enlarged DJ Set Monitoring Play/Stop Button & Bigger Set Timer
+                HStack(spacing: 8) {
+                    Button(action: { webSync.toggleSetMonitoring() }) {
+                        HStack(spacing: 6) {
+                            Text(clock.isSetTimerRunning ? "⏹" : "▶")
+                                .font(.system(size: 11.5, weight: .black))
+                            Text(clock.isSetTimerRunning ? "STOP SET" : "START SET")
+                                .font(.system(size: 11, weight: .black, design: .monospaced))
+                        }
+                        .foregroundColor(clock.isSetTimerRunning ? .white : Color(hex: "#041612"))
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 6)
+                        .background(
+                            LinearGradient(
+                                colors: clock.isSetTimerRunning
+                                    ? [Color(hex: "#FF2A5F"), Color(hex: "#FF6B00")]
+                                    : [Color(hex: "#34D399"), Color(hex: "#00FFCC")],
+                                startPoint: .leading,
+                                endPoint: .trailing
+                            )
+                        )
+                        .clipShape(RoundedRectangle(cornerRadius: 7))
+                        .shadow(
+                            color: (clock.isSetTimerRunning ? Color(hex: "#FF2A5F") : Color(hex: "#00FFCC")).opacity(0.45),
+                            radius: 6
+                        )
+                    }
+                    .buttonStyle(.plain)
+                    .help("Start or Stop Live DJ Set Monitoring & Website Tracklist Capture")
+
+                    Text(clock.setTimerString)
+                        .font(.system(size: 16, weight: .black, design: .monospaced))
+                        .foregroundColor(clock.isSetTimerRunning ? Color(hex: "#4ADE80") : .white)
+
+                    Button(action: { clock.resetSetTimer() }) {
+                        Text("⟲")
+                            .font(.system(size: 12, weight: .bold))
+                            .foregroundColor(.white.opacity(0.85))
+                            .frame(width: 24, height: 24)
+                            .background(Color.white.opacity(0.10))
+                            .clipShape(RoundedRectangle(cornerRadius: 5))
+                    }
+                    .buttonStyle(.plain)
+                    .help("Reset DJ Set Timer")
+                }
+                .padding(.horizontal, 9)
+                .padding(.vertical, 5)
+                .background(Color.black.opacity(0.52))
+                .clipShape(RoundedRectangle(cornerRadius: 8))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 8)
+                        .stroke(clock.isSetTimerRunning ? Color(hex: "#FF2A5F").opacity(0.65) : Color(hex: "#00FFCC").opacity(0.32), lineWidth: 1)
+                )
+
+                // Re-Sync & Open time.is
+                HStack(spacing: 5) {
+                    Button(action: { clock.syncAtomicTime() }) {
+                        Text("🔄")
+                            .font(.system(size: 11))
+                            .padding(.horizontal, 7)
+                            .padding(.vertical, 6)
+                            .background(Color.white.opacity(0.08))
+                            .clipShape(RoundedRectangle(cornerRadius: 6))
+                    }
+                    .buttonStyle(.plain)
+                    .help("Re-synchronize atomic clock via SNTP")
+
+                    Button(action: {
+                        if let url = URL(string: "https://time.is") {
+                            NSWorkspace.shared.open(url)
+                        }
+                    }) {
+                        Text("↗ time.is")
+                            .font(.system(size: 10, weight: .bold, design: .monospaced))
                             .foregroundColor(Color(hex: "#00FFCC"))
-                        Text(clock.syncStatusText)
-                            .font(.system(size: 9.5, weight: .semibold, design: .monospaced))
-                            .foregroundColor(Color.white.opacity(0.75))
+                            .padding(.horizontal, 8)
+                            .padding(.vertical, 6)
+                            .background(Color(hex: "#00FFCC").opacity(0.14))
+                            .clipShape(RoundedRectangle(cornerRadius: 6))
+                            .overlay(
+                                RoundedRectangle(cornerRadius: 6)
+                                    .stroke(Color(hex: "#00FFCC").opacity(0.45), lineWidth: 1)
+                            )
                     }
-                    Text(clock.dateString)
-                        .font(.system(size: 9.5, weight: .medium, design: .monospaced))
-                        .foregroundColor(Color(hex: "#94A3B8"))
+                    .buttonStyle(.plain)
+                    .help("Open https://time.is in browser")
                 }
             }
 
-            Spacer()
+            Rectangle()
+                .fill(Color.white.opacity(0.08))
+                .frame(height: 1)
 
-            // Next Hour Handover Countdown Pill
-            HStack(spacing: 5) {
-                Text("TO :00")
-                    .font(.system(size: 9, weight: .heavy, design: .monospaced))
-                    .foregroundColor(clock.isLastMinute ? Color(hex: "#FF4D6D") : (clock.isLastFiveMinutes ? Color(hex: "#F59E0B") : Color(hex: "#94A3B8")))
-                Text(clock.toNextHourString)
-                    .font(.system(size: 12, weight: .bold, design: .monospaced))
-                    .foregroundColor(clock.isLastMinute ? Color(hex: "#FF4D6D") : (clock.isLastFiveMinutes ? Color(hex: "#FCD34D") : Color(hex: "#00F2FE")))
-            }
-            .padding(.horizontal, 9)
-            .padding(.vertical, 5)
-            .background(Color.black.opacity(0.45))
-            .clipShape(RoundedRectangle(cornerRadius: 6))
-            .overlay(
-                RoundedRectangle(cornerRadius: 6)
-                    .stroke(
-                        clock.isLastMinute ? Color(hex: "#FF4D6D").opacity(0.7) :
-                        (clock.isLastFiveMinutes ? Color(hex: "#F59E0B").opacity(0.6) : Color(hex: "#00F2FE").opacity(0.28)),
-                        lineWidth: 1
+            // Row 2: Clean Website Live Controls (Mode + Slow-Flashing Demo + Status | Compact Actions)
+            HStack(spacing: 10) {
+                HStack(spacing: 6) {
+                    Text("🌐 WEB")
+                        .font(.system(size: 9.5, weight: .black, design: .monospaced))
+                        .foregroundColor(Color(hex: "#7DF2FF"))
+
+                    HStack(spacing: 2) {
+                        ForEach(["auto", "on", "off"], id: \.self) { mode in
+                            let isSelected = webSync.pushMode == mode
+                            let activeColor: Color = mode == "auto" ? Color(hex: "#00E1FF") : (mode == "on" ? Color(hex: "#34D399") : Color(hex: "#F87171"))
+                            Button(action: { webSync.setPushMode(mode) }) {
+                                Text(mode.uppercased())
+                                    .font(.system(size: 9.5, weight: .black, design: .monospaced))
+                                    .foregroundColor(isSelected ? Color(hex: "#041019") : Color.white.opacity(0.72))
+                                    .padding(.horizontal, 8)
+                                    .padding(.vertical, 4)
+                                    .background(isSelected ? activeColor : Color.clear)
+                                    .clipShape(RoundedRectangle(cornerRadius: 4))
+                            }
+                            .buttonStyle(.plain)
+                            .help(
+                                mode == "auto"
+                                    ? "AUTO (Default): Automatically pushes live tracks during scheduled Airtable shows"
+                                    : (mode == "on" ? "ON: Push all tracks live whenever START SET is running" : "OFF: Monitor set locally without pushing to website")
+                            )
+                        }
+                    }
+                    .padding(2)
+                    .background(Color.black.opacity(0.45))
+                    .clipShape(RoundedRectangle(cornerRadius: 6))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 6)
+                            .stroke(Color.white.opacity(0.12), lineWidth: 1)
                     )
-            )
-
-            // DJ Set Timer Controls
-            HStack(spacing: 6) {
-                Text("SET")
-                    .font(.system(size: 9, weight: .heavy, design: .monospaced))
-                    .foregroundColor(Color(hex: "#94A3B8"))
-                Text(clock.setTimerString)
-                    .font(.system(size: 12, weight: .bold, design: .monospaced))
-                    .foregroundColor(clock.isSetTimerRunning ? Color(hex: "#4ADE80") : .white)
-
-                Button(action: { clock.toggleSetTimer() }) {
-                    Text(clock.isSetTimerRunning ? "⏸" : "▶")
-                        .font(.system(size: 10, weight: .bold))
-                        .foregroundColor(.white)
-                        .frame(width: 20, height: 18)
-                        .background(Color.white.opacity(0.12))
-                        .clipShape(RoundedRectangle(cornerRadius: 4))
                 }
-                .buttonStyle(.plain)
-                .help("Start / Pause DJ Set Timer")
 
-                Button(action: { clock.resetSetTimer() }) {
-                    Text("⟲")
-                        .font(.system(size: 11, weight: .bold))
-                        .foregroundColor(.white)
-                        .frame(width: 20, height: 18)
-                        .background(Color.white.opacity(0.12))
-                        .clipShape(RoundedRectangle(cornerRadius: 4))
-                }
-                .buttonStyle(.plain)
-                .help("Reset DJ Set Timer")
-            }
-            .padding(.horizontal, 8)
-            .padding(.vertical, 4)
-            .background(Color.black.opacity(0.45))
-            .clipShape(RoundedRectangle(cornerRadius: 6))
-            .overlay(
-                RoundedRectangle(cornerRadius: 6)
-                    .stroke(Color.white.opacity(0.12), lineWidth: 1)
-            )
+                // Slow-Flashing DEMO Toggle Button (Deck Tracks Only)
+                Button(action: { webSync.toggleDemoMode() }) {
+                    HStack(spacing: 6) {
+                        Circle()
+                            .fill(webSync.isDemoMode ? Color(hex: "#E879F9") : Color(hex: "#A855F7").opacity(0.45))
+                            .frame(width: 7.5, height: 7.5)
+                            .opacity(webSync.isDemoMode ? (webSync.demoPulseBright ? 1.0 : 0.22) : 0.75)
+                            .shadow(
+                                color: webSync.isDemoMode ? Color(hex: "#E879F9").opacity(webSync.demoPulseBright ? 0.95 : 0.15) : Color.clear,
+                                radius: webSync.demoPulseBright ? 6 : 2
+                            )
+                            .animation(.easeInOut(duration: 0.85), value: webSync.demoPulseBright)
 
-            // Re-Sync & Open time.is
-            HStack(spacing: 6) {
-                Button(action: { clock.syncAtomicTime() }) {
-                    Text("🔄")
-                        .font(.system(size: 11))
-                        .padding(.horizontal, 7)
-                        .padding(.vertical, 5)
-                        .background(Color.white.opacity(0.08))
-                        .clipShape(RoundedRectangle(cornerRadius: 6))
-                }
-                .buttonStyle(.plain)
-                .help("Re-synchronize atomic clock via SNTP")
-
-                Button(action: {
-                    if let url = URL(string: "https://time.is") {
-                        NSWorkspace.shared.open(url)
+                        Text(webSync.isDemoMode ? "DEMO ON" : "DEMO")
+                            .font(.system(size: 9.5, weight: .black, design: .monospaced))
                     }
-                }) {
-                    Text("↗ time.is")
-                        .font(.system(size: 10.5, weight: .bold, design: .monospaced))
-                        .foregroundColor(Color(hex: "#00FFCC"))
-                        .padding(.horizontal, 9)
-                        .padding(.vertical, 5)
-                        .background(Color(hex: "#00FFCC").opacity(0.14))
+                    .foregroundColor(webSync.isDemoMode ? .white : Color(hex: "#D8B4FE"))
+                    .padding(.horizontal, 9)
+                    .padding(.vertical, 4.5)
+                    .background(
+                        webSync.isDemoMode
+                            ? Color(hex: "#9333EA").opacity(webSync.demoPulseBright ? 0.92 : 0.45)
+                            : Color(hex: "#A855F7").opacity(0.14)
+                    )
+                    .clipShape(RoundedRectangle(cornerRadius: 6))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 6)
+                            .stroke(Color(hex: "#C084FC").opacity(webSync.isDemoMode ? (webSync.demoPulseBright ? 0.98 : 0.4) : 0.42), lineWidth: 1)
+                    )
+                    .shadow(
+                        color: webSync.isDemoMode ? Color(hex: "#A855F7").opacity(webSync.demoPulseBright ? 0.55 : 0.12) : Color.clear,
+                        radius: 8
+                    )
+                    .animation(.easeInOut(duration: 0.85), value: webSync.demoPulseBright)
+                }
+                .buttonStyle(.plain)
+                .help("1-click Demo ON/OFF: streams real Denon deck tracks straight to jkmclaren.com (turning OFF clears back to standby)")
+
+                // Concise Live Status Pill
+                let statusText: String = {
+                    if !webSync.pendingTrackTitle.isEmpty && webSync.pendingTrackSecondsRemaining > 0 {
+                        return "⏳ \"\(webSync.pendingTrackTitle)\" in \(webSync.pendingTrackSecondsRemaining)s"
+                    }
+                    if webSync.isDemoMode {
+                        return webSync.pushedTrackCount > 0 ? "● DEMO LIVE (\(webSync.pushedTrackCount) deck)" : "● DEMO READY — Play deck"
+                    }
+                    if webSync.isPushingLive { return "● LIVE (\(webSync.pushedTrackCount) tracks)" }
+                    if webSync.pushMode == "off" { return "○ Local Only" }
+                    if webSync.pushMode == "on" { return "● ON Armed" }
+                    if webSync.isShowLiveNow || webSync.isShowPreWindow { return "● AUTO Armed" }
+                    return "○ AUTO Standby"
+                }()
+
+                Text(statusText)
+                    .font(.system(size: 9.5, weight: .bold, design: .monospaced))
+                    .foregroundColor(
+                        webSync.isDemoMode ? Color(hex: "#E9D5FF") :
+                        ((!webSync.pendingTrackTitle.isEmpty || webSync.isPushingLive) ? Color(hex: "#FF6B93") : Color(hex: "#94A3B8"))
+                    )
+                    .lineLimit(1)
+
+                Spacer(minLength: 8)
+
+                // Compact Right-Aligned Action Group
+                HStack(spacing: 6) {
+                    Button(action: { webSync.toggleWebVisibility() }) {
+                        HStack(spacing: 4) {
+                            Text(webSync.webVisible ? "👁️" : "🙈")
+                                .font(.system(size: 9.5))
+                            Text(webSync.webVisible ? "Show On" : "Hidden")
+                                .font(.system(size: 9.5, weight: .bold, design: .monospaced))
+                        }
+                        .foregroundColor(webSync.webVisible ? Color(hex: "#7DF2FF") : Color(hex: "#FCD34D"))
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 4)
+                        .background((webSync.webVisible ? Color(hex: "#00E1FF") : Color(hex: "#F59E0B")).opacity(0.13))
                         .clipShape(RoundedRectangle(cornerRadius: 6))
                         .overlay(
                             RoundedRectangle(cornerRadius: 6)
-                                .stroke(Color(hex: "#00FFCC").opacity(0.45), lineWidth: 1)
+                                .stroke((webSync.webVisible ? Color(hex: "#00E1FF") : Color(hex: "#F59E0B")).opacity(0.4), lineWidth: 1)
                         )
+                    }
+                    .buttonStyle(.plain)
+                    .help("Show or hide tracklist display on jkmclaren.com")
+
+                    Button(action: { webSync.clearWebLiveTracklist() }) {
+                        HStack(spacing: 4) {
+                            Text("🧹")
+                                .font(.system(size: 9.5))
+                            Text("Clear")
+                                .font(.system(size: 9.5, weight: .bold, design: .monospaced))
+                        }
+                        .foregroundColor(Color(hex: "#FF8C9A"))
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 4)
+                        .background(Color(hex: "#FF2A5F").opacity(0.13))
+                        .clipShape(RoundedRectangle(cornerRadius: 6))
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 6)
+                                .stroke(Color(hex: "#FF2A5F").opacity(0.38), lineWidth: 1)
+                        )
+                    }
+                    .buttonStyle(.plain)
+                    .help("Clear active live tracklist from jkmclaren.com")
+
+                    Button(action: {
+                        webSync.fetchRemoteTracklists()
+                        webSync.showTracklistEditor = true
+                    }) {
+                        HStack(spacing: 4) {
+                            Text("✏️")
+                                .font(.system(size: 9.5))
+                            Text("Manage")
+                                .font(.system(size: 9.5, weight: .bold, design: .monospaced))
+                        }
+                        .foregroundColor(Color(hex: "#E2E8F0"))
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 4)
+                        .background(Color.white.opacity(0.09))
+                        .clipShape(RoundedRectangle(cornerRadius: 6))
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 6)
+                                .stroke(Color.white.opacity(0.20), lineWidth: 1)
+                        )
+                    }
+                    .buttonStyle(.plain)
+                    .help("Manage & edit website tracklists, toggle Bottom Archive, or clear archived sets")
+
+                    Button(action: {
+                        if let url = URL(string: webSync.endpointUrl) {
+                            NSWorkspace.shared.open(url)
+                        }
+                    }) {
+                        Text("↗ Site")
+                            .font(.system(size: 9.5, weight: .bold, design: .monospaced))
+                            .foregroundColor(Color.white.opacity(0.82))
+                            .padding(.horizontal, 8)
+                            .padding(.vertical, 4)
+                            .background(Color.white.opacity(0.08))
+                            .clipShape(RoundedRectangle(cornerRadius: 6))
+                            .overlay(
+                                RoundedRectangle(cornerRadius: 6)
+                                    .stroke(Color.white.opacity(0.14), lineWidth: 1)
+                            )
+                    }
+                    .buttonStyle(.plain)
+                    .help("Open https://jkmclaren.com")
                 }
-                .buttonStyle(.plain)
-                .help("Open https://time.is in browser")
             }
+            .padding(.top, 1)
         }
         .padding(.horizontal, 14)
-        .padding(.vertical, 9)
+        .padding(.vertical, 10)
         .background(
             LinearGradient(
                 colors: [Color(hex: "#00FFCC").opacity(0.10), Color(hex: "#0096FF").opacity(0.10)],
@@ -2340,11 +3857,301 @@ struct TimeIsBannerView: View {
             RoundedRectangle(cornerRadius: 11)
                 .stroke(Color(hex: "#00FFCC").opacity(0.32), lineWidth: 1)
         )
+        .sheet(isPresented: $webSync.showTracklistEditor) {
+            WebsiteTracklistEditorSheet(webSync: webSync)
+        }
+    }
+}
+
+struct WebsiteTracklistEditorSheet: View {
+    @ObservedObject var webSync: WebsiteLiveSyncService
+    @Environment(\.dismiss) private var dismiss
+
+    @State private var selectedSetId: String = ""
+    @State private var editingTrack: WebsiteLiveSyncService.RemoteTrackItem? = nil
+    @State private var editArtist: String = ""
+    @State private var editTitle: String = ""
+    @State private var editKey: String = ""
+    @State private var editBpm: String = ""
+    @State private var editLength: String = ""
+    @State private var editArt: String = ""
+    @State private var editTrax: String = ""
+    @State private var editBeatport: String = ""
+    @State private var editSpotify: String = ""
+    @State private var editApple: String = ""
+
+    private var activeSet: WebsiteLiveSyncService.RemoteSetItem? {
+        if let found = webSync.remoteSets.first(where: { $0.id == selectedSetId }) { return found }
+        return webSync.remoteSets.first
+    }
+
+    private func formatLength(_ sec: Int) -> String {
+        guard sec > 0 else { return "" }
+        return String(format: "%d:%02d", sec / 60, sec % 60)
+    }
+
+    private func parseLength(_ text: String) -> Int {
+        let s = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        if s.contains(":") {
+            let p = s.split(separator: ":").compactMap { Int($0) }
+            if p.count == 2 { return max(0, p[0] * 60 + p[1]) }
+        }
+        return max(0, Int(s) ?? 0)
+    }
+
+    private func beginEditing(_ trk: WebsiteLiveSyncService.RemoteTrackItem) {
+        editingTrack = trk
+        editArtist = trk.artist
+        editTitle = trk.title
+        editKey = trk.key
+        editBpm = trk.bpm != nil ? String(format: "%.1f", trk.bpm!) : ""
+        editLength = formatLength(trk.durationSec)
+        editArt = trk.artworkUrl
+        editTrax = trk.links.traxsource
+        editBeatport = trk.links.beatport
+        editSpotify = trk.links.spotify
+        editApple = trk.links.appleMusic
+    }
+
+    var body: some View {
+        VStack(spacing: 12) {
+            HStack {
+                Text("✏️ Website Tracklist Manager (jkmclaren.com & Airtable)")
+                    .font(.system(size: 14, weight: .heavy))
+                    .foregroundColor(.white)
+                Spacer()
+                Button(webSync.archiveVisible ? "📚 Bottom Archive: ON" : "🙈 Bottom Archive: OFF") {
+                    webSync.toggleArchiveVisibility()
+                }
+                .buttonStyle(.bordered)
+                .help("Show or hide the Recorded Set Tracklists section at the bottom of jkmclaren.com")
+                Button(role: .destructive) {
+                    webSync.clearArchivedTracklists()
+                } label: {
+                    Text("🧹 Clear Archived")
+                }
+                .buttonStyle(.bordered)
+                .help("Delete all recorded archived sets from the bottom of jkmclaren.com")
+                Button("🔄 Sync Airtable") { webSync.syncManualEditsFromAirtable() }
+                    .buttonStyle(.bordered)
+                Button("↻") { webSync.fetchRemoteTracklists() }
+                    .buttonStyle(.bordered)
+                Button("Close") { dismiss() }
+                    .buttonStyle(.borderedProminent)
+            }
+
+            if !webSync.remoteSets.isEmpty {
+                HStack(spacing: 10) {
+                    Picker("Select Set", selection: $selectedSetId) {
+                        ForEach(webSync.remoteSets) { s in
+                            let tag = s.status == "live" ? "🔴 LIVE" : (s.showDate.isEmpty ? "ARCHIVED" : s.showDate)
+                            Text("[\(tag)] \(s.title) (\(s.tracks.count) tracks)").tag(s.id)
+                        }
+                    }
+                    .labelsHidden()
+                    .onAppear {
+                        if selectedSetId.isEmpty, let first = webSync.remoteSets.first { selectedSetId = first.id }
+                    }
+
+                    if let setObj = activeSet {
+                        Button(role: .destructive) {
+                            webSync.deleteRemoteSet(setId: setObj.id)
+                            editingTrack = nil
+                        } label: {
+                            Text("🗑️ Delete Set")
+                        }
+                        .buttonStyle(.bordered)
+                    }
+                }
+            }
+
+            if let edit = editingTrack, let setObj = activeSet {
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("Editing Track #\(edit.position)")
+                        .font(.system(size: 11, weight: .bold))
+                        .foregroundColor(Color(hex: "#00FFCC"))
+                    HStack(spacing: 8) {
+                        TextField("Artist", text: $editArtist).textFieldStyle(.roundedBorder)
+                        TextField("Title", text: $editTitle).textFieldStyle(.roundedBorder)
+                    }
+                    HStack(spacing: 8) {
+                        TextField("Key (e.g. 8A)", text: $editKey).textFieldStyle(.roundedBorder).frame(width: 110)
+                        TextField("BPM", text: $editBpm).textFieldStyle(.roundedBorder).frame(width: 90)
+                        TextField("Length (mm:ss)", text: $editLength).textFieldStyle(.roundedBorder).frame(width: 110)
+                        TextField("Artwork URL", text: $editArt).textFieldStyle(.roundedBorder)
+                    }
+                    HStack(spacing: 8) {
+                        TextField("Traxsource URL", text: $editTrax).textFieldStyle(.roundedBorder)
+                        TextField("Beatport URL", text: $editBeatport).textFieldStyle(.roundedBorder)
+                    }
+                    HStack(spacing: 8) {
+                        TextField("Spotify URL (fallback)", text: $editSpotify).textFieldStyle(.roundedBorder)
+                        TextField("Apple Music URL (fallback)", text: $editApple).textFieldStyle(.roundedBorder)
+                    }
+                    HStack {
+                        Spacer()
+                        Button("Cancel") { editingTrack = nil }
+                            .buttonStyle(.bordered)
+                        Button("💾 Save to Website & Airtable") {
+                            var updated = edit
+                            updated.artist = editArtist.trimmingCharacters(in: .whitespacesAndNewlines)
+                            updated.title = editTitle.trimmingCharacters(in: .whitespacesAndNewlines)
+                            updated.key = editKey.trimmingCharacters(in: .whitespacesAndNewlines)
+                            updated.bpm = Double(editBpm.trimmingCharacters(in: .whitespacesAndNewlines))
+                            updated.durationSec = parseLength(editLength)
+                            updated.artworkUrl = editArt.trimmingCharacters(in: .whitespacesAndNewlines)
+                            updated.links = WebsiteLiveSyncService.RemoteTrackLinks(
+                                traxsource: editTrax.trimmingCharacters(in: .whitespacesAndNewlines),
+                                beatport: editBeatport.trimmingCharacters(in: .whitespacesAndNewlines),
+                                spotify: editSpotify.trimmingCharacters(in: .whitespacesAndNewlines),
+                                appleMusic: editApple.trimmingCharacters(in: .whitespacesAndNewlines)
+                            )
+                            webSync.saveEditedTrack(updated, setMeta: setObj)
+                            editingTrack = nil
+                        }
+                        .buttonStyle(.borderedProminent)
+                    }
+                }
+                .padding(10)
+                .background(Color(hex: "#0F1B2E"))
+                .clipShape(RoundedRectangle(cornerRadius: 8))
+                .overlay(RoundedRectangle(cornerRadius: 8).stroke(Color(hex: "#00E1FF").opacity(0.45), lineWidth: 1))
+            }
+
+            ScrollView {
+                if let setObj = activeSet, !setObj.tracks.isEmpty {
+                    VStack(spacing: 6) {
+                        ForEach(setObj.tracks) { trk in
+                            HStack(spacing: 10) {
+                                Text(String(format: "%02d", trk.position))
+                                    .font(.system(size: 11, weight: .bold, design: .monospaced))
+                                    .foregroundColor(.gray)
+                                    .frame(width: 24)
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(trk.title)
+                                        .font(.system(size: 12, weight: .bold))
+                                        .foregroundColor(.white)
+                                    Text("\(trk.artist) • Key: \(trk.key.isEmpty ? "—" : trk.key) • \(trk.bpm != nil ? String(format: "%.1f BPM", trk.bpm!) : "—") • \(formatLength(trk.durationSec).isEmpty ? "—" : formatLength(trk.durationSec))")
+                                        .font(.system(size: 10.5))
+                                        .foregroundColor(Color.white.opacity(0.65))
+                                }
+                                Spacer()
+                                Button("✏️ Edit") { beginEditing(trk) }
+                                    .buttonStyle(.bordered)
+                                Button("🗑️") { webSync.deleteRemoteTrack(trackId: trk.id) }
+                                    .buttonStyle(.bordered)
+                            }
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 7)
+                            .background(Color.white.opacity(0.05))
+                            .clipShape(RoundedRectangle(cornerRadius: 7))
+                        }
+                    }
+                } else {
+                    Text("No live or archived tracklists on jkmclaren.com yet.\nActivate a set with ON (or during a scheduled show in AUTO) and play a track for 60 seconds.")
+                        .font(.system(size: 12))
+                        .foregroundColor(.gray)
+                        .multilineTextAlignment(.center)
+                        .padding(32)
+                }
+            }
+
+            HStack {
+                Text(webSync.editorStatusMessage)
+                    .font(.system(size: 11, weight: .semibold, design: .monospaced))
+                    .foregroundColor(Color(hex: "#7DF2FF"))
+                Spacer()
+            }
+        }
+        .padding(16)
+        .frame(width: 860, height: 560)
+        .background(Color(hex: "#090D18"))
+    }
+}
+
+struct NextScheduledSetStripView: View {
+    @ObservedObject var webSync = WebsiteLiveSyncService.shared
+
+    var body: some View {
+        HStack(spacing: 10) {
+            HStack(spacing: 6) {
+                Circle()
+                    .fill(webSync.isShowLiveNow ? Color(hex: "#FF2A5F") : Color(hex: "#00E1FF"))
+                    .frame(width: 7, height: 7)
+                    .shadow(color: (webSync.isShowLiveNow ? Color(hex: "#FF2A5F") : Color(hex: "#00E1FF")).opacity(0.85), radius: 4)
+                Text(webSync.nextShowBadge)
+                    .font(.system(size: 9.5, weight: .black, design: .monospaced))
+                    .foregroundColor(webSync.isShowLiveNow ? Color(hex: "#FF9AB5") : Color(hex: "#7DF2FF"))
+            }
+            .padding(.horizontal, 8)
+            .padding(.vertical, 3.5)
+            .background(webSync.isShowLiveNow ? Color(hex: "#FF2A5F").opacity(0.22) : Color(hex: "#00E1FF").opacity(0.14))
+            .clipShape(Capsule())
+
+            Text(webSync.isShowLiveNow ? "ON AIR SCHEDULED:" : (webSync.isShowPreWindow ? "STARTING SOON:" : "NEXT SET:"))
+                .font(.system(size: 9.5, weight: .black, design: .monospaced))
+                .foregroundColor(webSync.isShowLiveNow ? Color(hex: "#FF5983") : Color(hex: "#00FFCC"))
+
+            Text(webSync.nextShowTitle)
+                .font(.system(size: 12, weight: .bold))
+                .foregroundColor(.white)
+                .lineLimit(1)
+
+            Text("— \(webSync.nextShowSubtitle)")
+                .font(.system(size: 11, weight: .medium))
+                .foregroundColor(Color.white.opacity(0.62))
+                .lineLimit(1)
+
+            Spacer(minLength: 8)
+
+            Text(webSync.nextShowCountdown)
+                .font(.system(size: 10.5, weight: .black, design: .monospaced))
+                .foregroundColor(webSync.isShowLiveNow ? .white : Color(hex: "#FFD166"))
+                .padding(.horizontal, 9)
+                .padding(.vertical, 3.5)
+                .background(webSync.isShowLiveNow ? Color(hex: "#FF2A5F").opacity(0.45) : Color(hex: "#FFD166").opacity(0.14))
+                .clipShape(RoundedRectangle(cornerRadius: 6))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 6)
+                        .stroke(webSync.isShowLiveNow ? Color(hex: "#FF4275") : Color(hex: "#FFD166").opacity(0.38), lineWidth: 1)
+                )
+
+            Text("WEB: \(webSync.pushMode.uppercased())")
+                .font(.system(size: 9.5, weight: .black, design: .monospaced))
+                .foregroundColor(Color(hex: "#7DF2FF"))
+                .padding(.horizontal, 7)
+                .padding(.vertical, 3.5)
+                .background(Color(hex: "#00E1FF").opacity(0.12))
+                .clipShape(RoundedRectangle(cornerRadius: 6))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 6)
+                        .stroke(Color(hex: "#00E1FF").opacity(0.32), lineWidth: 1)
+                )
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 7)
+        .background(
+            RoundedRectangle(cornerRadius: 9)
+                .fill(
+                    LinearGradient(
+                        colors: webSync.isShowLiveNow
+                            ? [Color(hex: "#2B0D1B").opacity(0.95), Color(hex: "#140E24").opacity(0.95)]
+                            : [Color(hex: "#0B1528").opacity(0.95), Color(hex: "#121028").opacity(0.95)],
+                        startPoint: .leading,
+                        endPoint: .trailing
+                    )
+                )
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 9)
+                .stroke(webSync.isShowLiveNow ? Color(hex: "#FF2A5F").opacity(0.55) : Color(hex: "#00E1FF").opacity(0.28), lineWidth: 1)
+        )
     }
 }
 
 struct LauncherRootView: View {
     @ObservedObject var controller = VFXLauncherController.shared
+    @ObservedObject var webSync = WebsiteLiveSyncService.shared
     @State private var selectedLauncherTab: Int = 0 // 0: Launch Studio, 1: Website & Flight Deck, 2: Touch Pad Deck, 3: Setup, 4: Detached Console
     @State private var showAdvancedModes: Bool = false
     @State private var padDeckReloadNonce: Int = 0
@@ -2385,32 +4192,39 @@ struct LauncherRootView: View {
 
             VStack(spacing: selectedLauncherTab == 4 ? 8 : 12) {
                 headerBar
-                if selectedLauncherTab != 4 {
-                    TimeIsBannerView()
-                }
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.top, 4)
 
                 if selectedLauncherTab == 0 {
-                    telemetryBar
-                    simpleLaunchPanel
-                    advancedModesSection
+                    ScrollView(.vertical, showsIndicators: false) {
+                        VStack(spacing: 12) {
+                            TimeIsBannerView()
+                            telemetryBar
+                            simpleLaunchPanel
+                            advancedModesSection
 
-                    if controller.showLogs {
-                        logDrawer
+                            if controller.showLogs {
+                                logDrawer
+                            }
+                        }
+                        .padding(.bottom, 4)
                     }
-
-                    Spacer(minLength: 0)
                     footerBar
                 } else if selectedLauncherTab == 1 {
+                    TimeIsBannerView()
                     flightDeckView
                 } else if selectedLauncherTab == 2 {
+                    TimeIsBannerView()
                     padDeckView
                 } else if selectedLauncherTab == 4 {
                     consoleView
                 } else {
+                    TimeIsBannerView()
                     setupPermissionsView
                 }
             }
-            .padding(selectedLauncherTab == 4 ? 12 : 18)
+            .padding(.horizontal, selectedLauncherTab == 4 ? 12 : 18)
+            .padding(.vertical, selectedLauncherTab == 4 ? 10 : 14)
         }
         .frame(
             minWidth: selectedLauncherTab == 4 ? 1040 : 940,
@@ -2438,26 +4252,20 @@ struct LauncherRootView: View {
 
     private var headerBar: some View {
         HStack(spacing: 14) {
-            ZStack {
-                RoundedRectangle(cornerRadius: 12)
-                    .fill(
-                        LinearGradient(
-                            colors: [Color(hex: "#00F2FE"), Color(hex: "#A855F7"), Color(hex: "#FF007F")],
-                            startPoint: .topLeading,
-                            endPoint: .bottomTrailing
-                        )
-                    )
-                    .frame(width: 44, height: 44)
-                Text("⚡")
-                    .font(.system(size: 22))
-            }
+            Image(nsImage: NSApp.applicationIconImage)
+                .resizable()
+                .interpolation(.high)
+                .aspectRatio(contentMode: .fit)
+                .frame(width: 46, height: 46)
+                .clipShape(RoundedRectangle(cornerRadius: 11))
+                .shadow(color: Color(hex: "#00F2FE").opacity(0.30), radius: 8, y: 2)
 
             VStack(alignment: .leading, spacing: 2) {
                 Text("DJ VFX STUDIO")
                     .font(.system(size: 19, weight: .heavy, design: .rounded))
                     .foregroundColor(.white)
-                Text("One-click launch in Chrome or Safari Full Screen")
-                    .font(.system(size: 12, weight: .medium))
+                Text("\(controller.detectedHardwareSummary) • 60 FPS Live DJ Visuals")
+                    .font(.system(size: 11.5, weight: .medium))
                     .foregroundColor(Color.white.opacity(0.65))
             }
 
@@ -3186,227 +4994,419 @@ struct LauncherRootView: View {
         .shadow(color: Color(hex: "#38BDF8").opacity(0.42), radius: 8, y: 2)
     }
 
+    private func displayTargetCard(_ disp: ConnectedDisplayInfo) -> some View {
+        let isSelected = (controller.activeTargetDisplay?.key == disp.key)
+        let isPreferred = !controller.config.preferredDisplayName.isEmpty &&
+            controller.config.preferredDisplayName.caseInsensitiveCompare(disp.name) == .orderedSame
+        let borderColor = isSelected ? Color(hex: "#00FFCC").opacity(0.75) : Color.white.opacity(0.12)
+        let bgColor = isSelected ? Color(hex: "#00FFCC").opacity(0.14) : Color.white.opacity(0.045)
+        let starFg = isPreferred ? Color(hex: "#FDE047") : Color.white.opacity(0.42)
+        let starBg = isPreferred ? Color(hex: "#FDE047").opacity(0.16) : Color.white.opacity(0.05)
+        let starStroke = isPreferred ? Color(hex: "#FDE047").opacity(0.55) : Color.white.opacity(0.10)
+
+        return HStack(spacing: 8) {
+            Button(action: {
+                controller.selectLaunchDisplay(disp)
+            }) {
+                HStack(spacing: 7) {
+                    Text(disp.isBuiltIn ? "💻" : "🖥️")
+                        .font(.system(size: 14))
+                    VStack(alignment: .leading, spacing: 1) {
+                        HStack(spacing: 4) {
+                            Text(disp.name)
+                                .font(.system(size: 11.5, weight: .bold))
+                                .foregroundColor(.white)
+                                .lineLimit(1)
+                            if disp.isPrimary {
+                                Text("MAIN")
+                                    .font(.system(size: 8, weight: .black, design: .monospaced))
+                                    .foregroundColor(Color(hex: "#04131A"))
+                                    .padding(.horizontal, 4)
+                                    .padding(.vertical, 1)
+                                    .background(Color(hex: "#00FFCC").opacity(0.85))
+                                    .clipShape(Capsule())
+                            }
+                        }
+                        Text("Screen \(disp.index) • \(disp.resolutionLabel)")
+                            .font(.system(size: 9.5, weight: .medium, design: .monospaced))
+                            .foregroundColor(isSelected ? Color(hex: "#A5F3FC") : Color.white.opacity(0.55))
+                    }
+                }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+
+            Button(action: {
+                controller.togglePreferredDisplay(disp)
+            }) {
+                HStack(spacing: 3) {
+                    Image(systemName: isPreferred ? "star.fill" : "star")
+                        .font(.system(size: 10.5, weight: .bold))
+                    if isPreferred {
+                        Text("PREF")
+                            .font(.system(size: 8, weight: .black, design: .monospaced))
+                    }
+                }
+                .foregroundColor(starFg)
+                .padding(.horizontal, 6)
+                .padding(.vertical, 4)
+                .background(starBg)
+                .clipShape(RoundedRectangle(cornerRadius: 6))
+                .overlay(RoundedRectangle(cornerRadius: 6).stroke(starStroke, lineWidth: 1))
+            }
+            .buttonStyle(.plain)
+            .help(isPreferred ? "Preferred launch display (click to clear)" : "Set \(disp.name) as Preferred launch display")
+        }
+        .padding(.horizontal, 10)
+        .padding(.vertical, 7)
+        .background(bgColor)
+        .clipShape(RoundedRectangle(cornerRadius: 10))
+        .overlay(RoundedRectangle(cornerRadius: 10).stroke(borderColor, lineWidth: isSelected ? 1.4 : 1.0))
+    }
+
+    private var displayTargetPickerBar: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 8) {
+                Text("🖥️ TARGET LAUNCH SCREEN (\(controller.connectedDisplays.count) DETECTED)")
+                    .font(.system(size: 9.5, weight: .black, design: .monospaced))
+                    .tracking(0.5)
+                    .foregroundColor(Color(hex: "#7DD3FC"))
+
+                if !controller.config.preferredDisplayName.isEmpty {
+                    if controller.preferredDisplayConnected {
+                        Text("★ PREFERRED: \(controller.config.preferredDisplayName.uppercased())")
+                            .font(.system(size: 8.5, weight: .heavy, design: .monospaced))
+                            .foregroundColor(Color(hex: "#FDE047"))
+                            .padding(.horizontal, 6)
+                            .padding(.vertical, 2)
+                            .background(Color(hex: "#FDE047").opacity(0.14))
+                            .clipShape(Capsule())
+                            .lineLimit(1)
+                    } else {
+                        Text("⚠️ PREFERRED '\(controller.config.preferredDisplayName)' OFFLINE — USING PRIMARY")
+                            .font(.system(size: 8.5, weight: .heavy, design: .monospaced))
+                            .foregroundColor(Color(hex: "#FBBF24"))
+                            .padding(.horizontal, 6)
+                            .padding(.vertical, 2)
+                            .background(Color(hex: "#F59E0B").opacity(0.14))
+                            .clipShape(Capsule())
+                            .lineLimit(1)
+                    }
+                }
+
+                Spacer()
+
+                Button(action: {
+                    controller.refreshConnectedDisplays(announce: true)
+                }) {
+                    HStack(spacing: 4) {
+                        Image(systemName: "arrow.clockwise")
+                            .font(.system(size: 9.5, weight: .bold))
+                        Text("Detect Screens")
+                            .font(.system(size: 10, weight: .bold))
+                    }
+                    .foregroundColor(Color.white.opacity(0.72))
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 4)
+                    .background(Color.white.opacity(0.06))
+                    .clipShape(RoundedRectangle(cornerRadius: 6))
+                    .overlay(RoundedRectangle(cornerRadius: 6).stroke(Color.white.opacity(0.12), lineWidth: 1))
+                }
+                .buttonStyle(.plain)
+            }
+
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 8) {
+                    ForEach(controller.connectedDisplays) { disp in
+                        displayTargetCard(disp)
+                    }
+                }
+            }
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 9)
+        .background(Color.white.opacity(0.035))
+        .clipShape(RoundedRectangle(cornerRadius: 12))
+        .overlay(RoundedRectangle(cornerRadius: 12).stroke(Color.white.opacity(0.09), lineWidth: 1))
+    }
+
+    private var chromeLaunchHeroCard: some View {
+        let fsSuffix = controller.config.launchFullscreen ? "Full Screen" : "Windowed"
+        let targetScreenName = controller.activeTargetDisplay?.name ?? "Primary Screen"
+        let chromeLaunching = controller.isLaunching && controller.config.preferredBrowser == "chrome"
+        let isRecommended = (controller.recommendedBrowserId == "chrome")
+
+        return Button(action: {
+            controller.launchInBrowser("chrome")
+        }) {
+            VStack(alignment: .leading, spacing: 11) {
+                HStack(alignment: .top, spacing: 12) {
+                    if chromeLaunching {
+                        ProgressView()
+                            .controlSize(.regular)
+                            .frame(width: 44, height: 44)
+                    } else {
+                        chromeVectorBadge
+                    }
+
+                    VStack(alignment: .leading, spacing: 3) {
+                        HStack(spacing: 6) {
+                            Text(isRecommended ? "★ RECOMMENDED" : "PRO DJ RIG")
+                                .font(.system(size: 9, weight: .black, design: .monospaced))
+                                .tracking(0.5)
+                                .foregroundColor(isRecommended ? Color(hex: "#04131A") : Color(hex: "#7DD3FC"))
+                                .padding(.horizontal, 6)
+                                .padding(.vertical, 2)
+                                .background(isRecommended ? Color(hex: "#00FFCC") : Color(hex: "#00F2FE").opacity(0.16))
+                                .clipShape(Capsule())
+
+                            Text(controller.isAppleSiliconMac ? "METAL ANGLE" : "60 FPS WEBGL")
+                                .font(.system(size: 8.5, weight: .bold, design: .monospaced))
+                                .foregroundColor(Color(hex: "#00F2FE").opacity(0.9))
+                                .padding(.horizontal, 5)
+                                .padding(.vertical, 2)
+                                .background(Color(hex: "#00F2FE").opacity(0.14))
+                                .clipShape(RoundedRectangle(cornerRadius: 4))
+
+                            Text("⌘⏎")
+                                .font(.system(size: 9, weight: .bold, design: .monospaced))
+                                .foregroundColor(Color.white.opacity(0.55))
+                        }
+
+                        Text("START IN CHROME")
+                            .font(.system(size: 18, weight: .black, design: .rounded))
+                            .foregroundColor(.white)
+                        Text("Best for live DJ rigs: USB WebAudio, WebMIDI & multi-screen")
+                            .font(.system(size: 11, weight: .medium))
+                            .foregroundColor(Color.white.opacity(0.76))
+                            .lineLimit(2)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+
+                    Spacer(minLength: 0)
+                }
+
+                HStack(spacing: 8) {
+                    Text(chromeLaunching
+                         ? "Starting Visuals & Decks Bridge..."
+                         : "🖥️ \(fsSuffix) on \(targetScreenName) • \(isRecommended ? controller.recommendedBrowserReason : "Full StageLinQ + Hue sync")")
+                        .font(.system(size: 10, weight: .medium))
+                        .foregroundColor(Color(hex: "#94A3B8"))
+                        .lineLimit(1)
+                    Spacer()
+                    HStack(spacing: 5) {
+                        Text(chromeLaunching ? "LAUNCHING" : "LAUNCH")
+                            .font(.system(size: 11, weight: .black, design: .rounded))
+                            .tracking(0.5)
+                        Image(systemName: "arrow.right")
+                            .font(.system(size: 10.5, weight: .black))
+                    }
+                    .foregroundColor(Color(hex: "#031018"))
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 6)
+                    .background(
+                        LinearGradient(
+                            colors: [Color(hex: "#00F2FE"), Color(hex: "#00FFCC")],
+                            startPoint: .leading,
+                            endPoint: .trailing
+                        )
+                    )
+                    .clipShape(Capsule())
+                    .shadow(color: Color(hex: "#00FFCC").opacity(hoverChromeCard ? 0.55 : 0.30), radius: hoverChromeCard ? 10 : 6, y: 2)
+                }
+            }
+            .padding(16)
+            .background(
+                LinearGradient(
+                    colors: [
+                        Color(hex: "#0D1F33").opacity(hoverChromeCard ? 0.98 : 0.92),
+                        Color(hex: "#0A1324").opacity(0.96)
+                    ],
+                    startPoint: .topLeading,
+                    endPoint: .bottomTrailing
+                )
+            )
+            .clipShape(RoundedRectangle(cornerRadius: 15))
+            .overlay(
+                RoundedRectangle(cornerRadius: 15)
+                    .stroke(
+                        LinearGradient(
+                            colors: [
+                                Color(hex: "#00FFCC").opacity(hoverChromeCard ? 0.95 : (isRecommended ? 0.72 : 0.40)),
+                                Color(hex: "#00F2FE").opacity(hoverChromeCard ? 0.55 : 0.25)
+                            ],
+                            startPoint: .topLeading,
+                            endPoint: .bottomTrailing
+                        ),
+                        lineWidth: hoverChromeCard ? 1.8 : (isRecommended ? 1.4 : 1.0)
+                    )
+            )
+            .shadow(color: Color(hex: "#00F2FE").opacity(hoverChromeCard ? 0.28 : 0.14), radius: hoverChromeCard ? 18 : 10, y: 4)
+            .scaleEffect(hoverChromeCard ? 1.012 : 1.0)
+            .animation(.easeOut(duration: 0.15), value: hoverChromeCard)
+        }
+        .buttonStyle(.plain)
+        .onHover { hoverChromeCard = $0 }
+        .keyboardShortcut(.return, modifiers: [.command])
+    }
+
+    private var safariLaunchHeroCard: some View {
+        let fsSuffix = controller.config.launchFullscreen ? "Full Screen" : "Windowed"
+        let targetScreenName = controller.activeTargetDisplay?.name ?? "Primary Screen"
+        let safariLaunching = controller.isLaunching && controller.config.preferredBrowser == "safari"
+        let isRecommended = (controller.recommendedBrowserId == "safari")
+
+        return Button(action: {
+            controller.launchInBrowser("safari")
+        }) {
+            VStack(alignment: .leading, spacing: 11) {
+                HStack(alignment: .top, spacing: 12) {
+                    if safariLaunching {
+                        ProgressView()
+                            .controlSize(.regular)
+                            .frame(width: 44, height: 44)
+                    } else {
+                        safariVectorBadge
+                    }
+
+                    VStack(alignment: .leading, spacing: 3) {
+                        HStack(spacing: 6) {
+                            Text(isRecommended ? "★ RECOMMENDED" : "NATIVE MACOS")
+                                .font(.system(size: 9, weight: .black, design: .monospaced))
+                                .tracking(0.5)
+                                .foregroundColor(isRecommended ? Color(hex: "#04131A") : .white)
+                                .padding(.horizontal, 6)
+                                .padding(.vertical, 2)
+                                .background(isRecommended ? Color(hex: "#38BDF8") : Color(hex: "#2563EB"))
+                                .clipShape(Capsule())
+
+                            Text(controller.isAppleSiliconMac ? controller.detectedChipName.uppercased() : "WEBKIT METAL")
+                                .font(.system(size: 8.5, weight: .bold, design: .monospaced))
+                                .foregroundColor(Color(hex: "#7DD3FC").opacity(0.95))
+                                .padding(.horizontal, 5)
+                                .padding(.vertical, 2)
+                                .background(Color(hex: "#38BDF8").opacity(0.14))
+                                .clipShape(RoundedRectangle(cornerRadius: 4))
+                                .lineLimit(1)
+                        }
+
+                        Text("START IN SAFARI")
+                            .font(.system(size: 18, weight: .black, design: .rounded))
+                            .foregroundColor(.white)
+                        Text("Native WebKit Metal GPU: lowest CPU, coolest thermals & best battery")
+                            .font(.system(size: 11, weight: .medium))
+                            .foregroundColor(Color.white.opacity(0.76))
+                            .lineLimit(2)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+
+                    Spacer(minLength: 0)
+                }
+
+                HStack(spacing: 8) {
+                    Text(safariLaunching
+                         ? "Starting Visuals & Decks Bridge..."
+                         : "🖥️ \(fsSuffix) on \(targetScreenName) • \(isRecommended ? controller.recommendedBrowserReason : "Ultra-efficient portable playback")")
+                        .font(.system(size: 10, weight: .medium))
+                        .foregroundColor(Color(hex: "#94A3B8"))
+                        .lineLimit(1)
+                    Spacer()
+                    HStack(spacing: 5) {
+                        Text(safariLaunching ? "LAUNCHING" : "LAUNCH")
+                            .font(.system(size: 11, weight: .black, design: .rounded))
+                            .tracking(0.5)
+                        Image(systemName: "arrow.right")
+                            .font(.system(size: 10.5, weight: .black))
+                    }
+                    .foregroundColor(.white)
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 6)
+                    .background(
+                        LinearGradient(
+                            colors: [Color(hex: "#2563EB"), Color(hex: "#0EA5E9")],
+                            startPoint: .leading,
+                            endPoint: .trailing
+                        )
+                    )
+                    .clipShape(Capsule())
+                    .shadow(color: Color(hex: "#38BDF8").opacity(hoverSafariCard ? 0.55 : 0.30), radius: hoverSafariCard ? 10 : 6, y: 2)
+                }
+            }
+            .padding(16)
+            .background(
+                LinearGradient(
+                    colors: [
+                        Color(hex: "#101D3D").opacity(hoverSafariCard ? 0.98 : 0.92),
+                        Color(hex: "#0B1124").opacity(0.96)
+                    ],
+                    startPoint: .topLeading,
+                    endPoint: .bottomTrailing
+                )
+            )
+            .clipShape(RoundedRectangle(cornerRadius: 15))
+            .overlay(
+                RoundedRectangle(cornerRadius: 15)
+                    .stroke(
+                        LinearGradient(
+                            colors: [
+                                Color(hex: "#38BDF8").opacity(hoverSafariCard ? 0.95 : (isRecommended ? 0.78 : 0.45)),
+                                Color(hex: "#2563EB").opacity(hoverSafariCard ? 0.55 : 0.25)
+                            ],
+                            startPoint: .topLeading,
+                            endPoint: .bottomTrailing
+                        ),
+                        lineWidth: hoverSafariCard ? 1.8 : (isRecommended ? 1.4 : 1.0)
+                    )
+            )
+            .shadow(color: Color(hex: "#0EA5E9").opacity(hoverSafariCard ? 0.28 : 0.14), radius: hoverSafariCard ? 18 : 10, y: 4)
+            .scaleEffect(hoverSafariCard ? 1.012 : 1.0)
+            .animation(.easeOut(duration: 0.15), value: hoverSafariCard)
+        }
+        .buttonStyle(.plain)
+        .onHover { hoverSafariCard = $0 }
+    }
+
     private var simpleLaunchPanel: some View {
         let def = controller.defaultModeObj
-        let fsSuffix = controller.config.launchFullscreen ? "Full Screen" : "Windowed"
-        let chromeLaunching = controller.isLaunching && controller.config.preferredBrowser == "chrome"
-        let safariLaunching = controller.isLaunching && controller.config.preferredBrowser == "safari"
 
         return VStack(spacing: 14) {
-            // 1. Flagship Dual Browser Launch Cards (Chrome & Safari)
+            // 1. Flagship Dual Browser Launch Cards (Hardware-Aware Chrome & Safari)
             HStack(spacing: 14) {
-                // CHROME LAUNCH CARD
-                Button(action: {
-                    controller.launchInBrowser("chrome")
-                }) {
-                    VStack(alignment: .leading, spacing: 12) {
-                        HStack(alignment: .top, spacing: 12) {
-                            if chromeLaunching {
-                                ProgressView()
-                                    .controlSize(.regular)
-                                    .frame(width: 44, height: 44)
-                            } else {
-                                chromeVectorBadge
-                            }
+                chromeLaunchHeroCard
+                safariLaunchHeroCard
+            }
 
-                            VStack(alignment: .leading, spacing: 3) {
-                                HStack(spacing: 6) {
-                                    Text("RECOMMENDED")
-                                        .font(.system(size: 9, weight: .black, design: .monospaced))
-                                        .tracking(0.6)
-                                        .foregroundColor(Color(hex: "#04131A"))
-                                        .padding(.horizontal, 6)
-                                        .padding(.vertical, 2)
-                                        .background(Color(hex: "#00FFCC"))
-                                        .clipShape(Capsule())
+            // 1b. Connected Display Target & Preferred Launch Screen Picker
+            displayTargetPickerBar
 
-                                    Text("⌘⏎")
-                                        .font(.system(size: 9.5, weight: .bold, design: .monospaced))
-                                        .foregroundColor(Color(hex: "#00F2FE").opacity(0.85))
-                                        .padding(.horizontal, 5)
-                                        .padding(.vertical, 2)
-                                        .background(Color(hex: "#00F2FE").opacity(0.14))
-                                        .clipShape(RoundedRectangle(cornerRadius: 4))
-                                }
-
-                                Text("START IN CHROME")
-                                    .font(.system(size: 18, weight: .black, design: .rounded))
-                                    .foregroundColor(.white)
-                                Text("\(fsSuffix) • 60 FPS Metal WebGL + Live Decks")
-                                    .font(.system(size: 11, weight: .medium))
-                                    .foregroundColor(Color.white.opacity(0.68))
-                                    .lineLimit(1)
-                            }
-
-                            Spacer(minLength: 0)
-                        }
-
-                        HStack {
-                            Text(chromeLaunching ? "Starting Visuals & Decks Bridge..." : "One-click stage visualizer & studio rig")
-                                .font(.system(size: 10.5, weight: .medium))
-                                .foregroundColor(Color(hex: "#94A3B8"))
-                                .lineLimit(1)
-                            Spacer()
-                            HStack(spacing: 5) {
-                                Text(chromeLaunching ? "LAUNCHING" : "LAUNCH")
-                                    .font(.system(size: 11, weight: .black, design: .rounded))
-                                    .tracking(0.5)
-                                Image(systemName: "arrow.right")
-                                    .font(.system(size: 10.5, weight: .black))
-                            }
-                            .foregroundColor(Color(hex: "#031018"))
-                            .padding(.horizontal, 12)
-                            .padding(.vertical, 6)
-                            .background(
-                                LinearGradient(
-                                    colors: [Color(hex: "#00F2FE"), Color(hex: "#00FFCC")],
-                                    startPoint: .leading,
-                                    endPoint: .trailing
-                                )
-                            )
+            // 1c. One-Click Accessibility Notice (only shown if Full Screen is enabled but macOS Accessibility is not yet approved)
+            if controller.config.launchFullscreen && !controller.accessibilityGranted {
+                HStack(spacing: 10) {
+                    Text("🛡️")
+                        .font(.system(size: 13))
+                    Text("macOS Accessibility permission is required for auto Full Screen (toggle DJ VFX Launcher OFF → ON after app updates).")
+                        .font(.system(size: 10.5, weight: .semibold))
+                        .foregroundColor(Color(hex: "#FDE68A"))
+                        .lineLimit(2)
+                    Spacer()
+                    Button(action: {
+                        controller.requestAccessibilityPrompt()
+                    }) {
+                        Text("Allow Full Screen")
+                            .font(.system(size: 10.5, weight: .bold))
+                            .foregroundColor(Color(hex: "#04131A"))
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 5)
+                            .background(Color(hex: "#FBBF24"))
                             .clipShape(Capsule())
-                            .shadow(color: Color(hex: "#00FFCC").opacity(hoverChromeCard ? 0.55 : 0.30), radius: hoverChromeCard ? 10 : 6, y: 2)
-                        }
                     }
-                    .padding(16)
-                    .background(
-                        LinearGradient(
-                            colors: [
-                                Color(hex: "#0D1F33").opacity(hoverChromeCard ? 0.98 : 0.92),
-                                Color(hex: "#0A1324").opacity(0.96)
-                            ],
-                            startPoint: .topLeading,
-                            endPoint: .bottomTrailing
-                        )
-                    )
-                    .clipShape(RoundedRectangle(cornerRadius: 15))
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 15)
-                            .stroke(
-                                LinearGradient(
-                                    colors: [
-                                        Color(hex: "#00FFCC").opacity(hoverChromeCard ? 0.95 : 0.65),
-                                        Color(hex: "#00F2FE").opacity(hoverChromeCard ? 0.55 : 0.25)
-                                    ],
-                                    startPoint: .topLeading,
-                                    endPoint: .bottomTrailing
-                                ),
-                                lineWidth: hoverChromeCard ? 1.8 : 1.2
-                            )
-                    )
-                    .shadow(color: Color(hex: "#00F2FE").opacity(hoverChromeCard ? 0.28 : 0.14), radius: hoverChromeCard ? 18 : 10, y: 4)
-                    .scaleEffect(hoverChromeCard ? 1.012 : 1.0)
-                    .animation(.easeOut(duration: 0.15), value: hoverChromeCard)
+                    .buttonStyle(.plain)
                 }
-                .buttonStyle(.plain)
-                .onHover { hoverChromeCard = $0 }
-                .keyboardShortcut(.return, modifiers: [.command])
-
-                // SAFARI LAUNCH CARD
-                Button(action: {
-                    controller.launchInBrowser("safari")
-                }) {
-                    VStack(alignment: .leading, spacing: 12) {
-                        HStack(alignment: .top, spacing: 12) {
-                            if safariLaunching {
-                                ProgressView()
-                                    .controlSize(.regular)
-                                    .frame(width: 44, height: 44)
-                            } else {
-                                safariVectorBadge
-                            }
-
-                            VStack(alignment: .leading, spacing: 3) {
-                                HStack(spacing: 6) {
-                                    Text("NATIVE MACOS")
-                                        .font(.system(size: 9, weight: .black, design: .monospaced))
-                                        .tracking(0.6)
-                                        .foregroundColor(.white)
-                                        .padding(.horizontal, 6)
-                                        .padding(.vertical, 2)
-                                        .background(Color(hex: "#2563EB"))
-                                        .clipShape(Capsule())
-
-                                    Text("APPLE SILICON")
-                                        .font(.system(size: 9, weight: .bold, design: .monospaced))
-                                        .foregroundColor(Color(hex: "#7DD3FC").opacity(0.9))
-                                        .padding(.horizontal, 5)
-                                        .padding(.vertical, 2)
-                                        .background(Color(hex: "#38BDF8").opacity(0.14))
-                                        .clipShape(RoundedRectangle(cornerRadius: 4))
-                                }
-
-                                Text("START IN SAFARI")
-                                    .font(.system(size: 18, weight: .black, design: .rounded))
-                                    .foregroundColor(.white)
-                                Text("\(fsSuffix) • Ultra-Efficient WebKit + Live Decks")
-                                    .font(.system(size: 11, weight: .medium))
-                                    .foregroundColor(Color.white.opacity(0.68))
-                                    .lineLimit(1)
-                            }
-
-                            Spacer(minLength: 0)
-                        }
-
-                        HStack {
-                            Text(safariLaunching ? "Starting Visuals & Decks Bridge..." : "Native macOS full-screen stage display")
-                                .font(.system(size: 10.5, weight: .medium))
-                                .foregroundColor(Color(hex: "#94A3B8"))
-                                .lineLimit(1)
-                            Spacer()
-                            HStack(spacing: 5) {
-                                Text(safariLaunching ? "LAUNCHING" : "LAUNCH")
-                                    .font(.system(size: 11, weight: .black, design: .rounded))
-                                    .tracking(0.5)
-                                Image(systemName: "arrow.right")
-                                    .font(.system(size: 10.5, weight: .black))
-                            }
-                            .foregroundColor(.white)
-                            .padding(.horizontal, 12)
-                            .padding(.vertical, 6)
-                            .background(
-                                LinearGradient(
-                                    colors: [Color(hex: "#2563EB"), Color(hex: "#0EA5E9")],
-                                    startPoint: .leading,
-                                    endPoint: .trailing
-                                )
-                            )
-                            .clipShape(Capsule())
-                            .shadow(color: Color(hex: "#38BDF8").opacity(hoverSafariCard ? 0.55 : 0.30), radius: hoverSafariCard ? 10 : 6, y: 2)
-                        }
-                    }
-                    .padding(16)
-                    .background(
-                        LinearGradient(
-                            colors: [
-                                Color(hex: "#101D3D").opacity(hoverSafariCard ? 0.98 : 0.92),
-                                Color(hex: "#0B1124").opacity(0.96)
-                            ],
-                            startPoint: .topLeading,
-                            endPoint: .bottomTrailing
-                        )
-                    )
-                    .clipShape(RoundedRectangle(cornerRadius: 15))
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 15)
-                            .stroke(
-                                LinearGradient(
-                                    colors: [
-                                        Color(hex: "#38BDF8").opacity(hoverSafariCard ? 0.95 : 0.62),
-                                        Color(hex: "#2563EB").opacity(hoverSafariCard ? 0.55 : 0.25)
-                                    ],
-                                    startPoint: .topLeading,
-                                    endPoint: .bottomTrailing
-                                ),
-                                lineWidth: hoverSafariCard ? 1.8 : 1.2
-                            )
-                    )
-                    .shadow(color: Color(hex: "#0EA5E9").opacity(hoverSafariCard ? 0.28 : 0.14), radius: hoverSafariCard ? 18 : 10, y: 4)
-                    .scaleEffect(hoverSafariCard ? 1.012 : 1.0)
-                    .animation(.easeOut(duration: 0.15), value: hoverSafariCard)
-                }
-                .buttonStyle(.plain)
-                .onHover { hoverSafariCard = $0 }
+                .padding(.horizontal, 12)
+                .padding(.vertical, 8)
+                .background(Color(hex: "#F59E0B").opacity(0.14))
+                .clipShape(RoundedRectangle(cornerRadius: 10))
+                .overlay(RoundedRectangle(cornerRadius: 10).stroke(Color(hex: "#F59E0B").opacity(0.45), lineWidth: 1))
             }
 
             // 2. Launch Options, Starting Scene Picker & Quick Console Strip
@@ -3691,41 +5691,59 @@ struct LauncherRootView: View {
         subtitle: String,
         isOnline: Bool,
         onlineColor: Color = Color(hex: "#22C55E"),
-        offlineColor: Color = Color.gray.opacity(0.55)
+        offlineColor: Color = Color.gray.opacity(0.55),
+        onRescan: (() -> Void)? = nil,
+        rescanHelp: String = "Rescan / Restart"
     ) -> some View {
         let dotColor = isOnline ? onlineColor : offlineColor
-        return HStack(spacing: 10) {
+        return HStack(spacing: 8) {
             ZStack {
                 Circle()
                     .fill(dotColor.opacity(isOnline ? 0.28 : 0.10))
-                    .frame(width: 22, height: 22)
+                    .frame(width: 20, height: 20)
                 Circle()
                     .fill(dotColor)
-                    .frame(width: 8.5, height: 8.5)
+                    .frame(width: 8, height: 8)
                     .shadow(color: isOnline ? dotColor.opacity(0.85) : Color.clear, radius: 5)
             }
 
             VStack(alignment: .leading, spacing: 1.5) {
                 Text(title)
-                    .font(.system(size: 9.5, weight: .bold, design: .monospaced))
-                    .tracking(0.5)
+                    .font(.system(size: 8.8, weight: .bold, design: .monospaced))
+                    .tracking(0.35)
                     .foregroundColor(Color.white.opacity(0.52))
-                HStack(spacing: 5) {
-                    Text(value)
-                        .font(.system(size: 12.5, weight: .black, design: .rounded))
-                        .foregroundColor(isOnline ? onlineColor : Color.white.opacity(0.55))
-                        .lineLimit(1)
-                }
+                    .lineLimit(1)
+                Text(value)
+                    .font(.system(size: 11.8, weight: .black, design: .rounded))
+                    .foregroundColor(isOnline ? onlineColor : Color.white.opacity(0.55))
+                    .lineLimit(1)
                 Text(subtitle)
-                    .font(.system(size: 9.5, weight: .medium))
-                    .foregroundColor(Color.white.opacity(0.42))
+                    .font(.system(size: 9, weight: .medium))
+                    .foregroundColor(Color.white.opacity(0.45))
                     .lineLimit(1)
             }
 
-            Spacer(minLength: 0)
+            Spacer(minLength: 2)
+
+            if let onRescan = onRescan {
+                Button(action: onRescan) {
+                    Text("↻")
+                        .font(.system(size: 11.5, weight: .bold))
+                        .foregroundColor(Color.white.opacity(0.75))
+                        .frame(width: 22, height: 22)
+                        .background(Color.white.opacity(0.08))
+                        .clipShape(RoundedRectangle(cornerRadius: 6))
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 6)
+                                .stroke(Color.white.opacity(0.14), lineWidth: 1)
+                        )
+                }
+                .buttonStyle(.plain)
+                .help(rescanHelp)
+            }
         }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 9)
+        .padding(.horizontal, 10)
+        .padding(.vertical, 8)
         .background(
             RoundedRectangle(cornerRadius: 11)
                 .fill(Color(hex: "#0E1426").opacity(0.92))
@@ -3738,8 +5756,8 @@ struct LauncherRootView: View {
 
     private var telemetryBar: some View {
         VStack(spacing: 8) {
-            // 4-Tile Live Hardware & Services Status Deck at the Top
-            HStack(spacing: 10) {
+            // 5-Tile Live Hardware, Bridge & Website Status Deck (each with its own ↻ Rescan / Restart button)
+            HStack(spacing: 8) {
                 let fpsColor: Color = controller.liveFpsFresh
                     ? (controller.liveFps >= 55 ? Color(hex: "#22C55E") : (controller.liveFps >= 40 ? Color(hex: "#F59E0B") : Color(hex: "#EF4444")))
                     : Color(hex: "#22C55E")
@@ -3750,26 +5768,25 @@ struct LauncherRootView: View {
                     ? (controller.liveFpsFresh && controller.liveFps > 0
                         ? "\(String(format: "%.1fms", controller.liveFrameMs))\(controller.liveMemMb > 0 ? " • \(controller.liveMemMb)MB" : " • WebGL")"
                         : "3D WebGL Ready")
-                    : "Click Chrome or Safari"
+                    : "Click ↻ or Launch"
 
                 statusDeckTile(
                     title: "VISUALS (:5173)",
                     value: visualsValue,
                     subtitle: visualsSub,
                     isOnline: controller.viteOnline,
-                    onlineColor: fpsColor
-                )
-                .help(
-                    controller.liveFpsFresh && !controller.liveSceneName.isEmpty
-                        ? "Live Renderer: \(controller.liveFps) FPS (\(String(format: "%.1fms", controller.liveFrameMs))) • \(controller.liveSceneName)\(controller.liveMemMb > 0 ? " • JS Heap \(controller.liveMemMb) MB" : "")"
-                        : "Vite 3D WebGL Visualizer Server (:5173)"
+                    onlineColor: fpsColor,
+                    onRescan: { controller.rescanVisuals() },
+                    rescanHelp: "Start or Restart Visuals server (:5173)"
                 )
 
                 statusDeckTile(
                     title: "DECKS BRIDGE (:8080)",
                     value: controller.bridgeOnline ? "ONLINE" : "STOPPED",
-                    subtitle: controller.bridgeOnline ? "StageLinQ • Hue • OBS" : "Auto-starts on launch",
-                    isOnline: controller.bridgeOnline
+                    subtitle: controller.bridgeOnline ? "StageLinQ • Hue • Web" : "Click ↻ to start/restart",
+                    isOnline: controller.bridgeOnline,
+                    onRescan: { controller.restartAndRescanBridge() },
+                    rescanHelp: "Restart Decks Bridge (:8080) & rescan Denon/Pioneer/Traktor hardware"
                 )
 
                 statusDeckTile(
@@ -3778,12 +5795,9 @@ struct LauncherRootView: View {
                     subtitle: controller.preferredAudioOnline ? "USB CoreAudio Ready" : "Plug in UMC404HD",
                     isOnline: controller.preferredAudioOnline,
                     onlineColor: Color(hex: "#22C55E"),
-                    offlineColor: Color(hex: "#F59E0B")
-                )
-                .help(
-                    controller.preferredAudioOnline
-                        ? "Preferred Audio Interface connected: \(controller.preferredAudioFullName)"
-                        : "Preferred Audio Interface (\(controller.preferredAudioFullName)) not detected"
+                    offlineColor: Color(hex: "#F59E0B"),
+                    onRescan: { controller.rescanAudioInterface() },
+                    rescanHelp: "Rescan USB CoreAudio devices"
                 )
 
                 Button(action: {
@@ -3792,14 +5806,34 @@ struct LauncherRootView: View {
                     statusDeckTile(
                         title: "STUDIO LIGHTING",
                         value: controller.lightingEnabled ? "LIGHTS ON" : "LIGHTS OFF",
-                        subtitle: controller.lightingEnabled ? "Hue & DMX Active • Click" : "Click to enable Hue/DMX",
+                        subtitle: controller.lightingEnabled ? "Hue & DMX Active" : "Click tile to enable",
                         isOnline: controller.lightingEnabled,
                         onlineColor: Color(hex: "#FBBF24"),
-                        offlineColor: Color.gray.opacity(0.55)
+                        offlineColor: Color.gray.opacity(0.55),
+                        onRescan: { controller.rescanStudioLighting() },
+                        rescanHelp: "Rescan Philips Hue & DMX lighting status"
                     )
                 }
                 .buttonStyle(.plain)
-                .help("Toggle Philips Hue & DMX Master Lighting ON/OFF (defaults OFF on startup)")
+                .help("Click tile to toggle Philips Hue & DMX Master Lighting ON/OFF")
+
+                let webValue: String = webSync.isPushingLive
+                    ? "LIVE (\(webSync.pushedTrackCount))"
+                    : (webSync.websiteOnline ? (webSync.websiteD1Ready ? "CONNECTED" : "ONLINE") : "OFFLINE")
+                let webColor: Color = webSync.isPushingLive
+                    ? Color(hex: "#FF2A5F")
+                    : (webSync.websiteD1Ready ? Color(hex: "#00E1FF") : Color(hex: "#F59E0B"))
+
+                statusDeckTile(
+                    title: "WEBSITE LIVE",
+                    value: webValue,
+                    subtitle: webSync.websiteHealthSubtitle,
+                    isOnline: webSync.websiteOnline,
+                    onlineColor: webColor,
+                    offlineColor: Color(hex: "#EF4444").opacity(0.75),
+                    onRescan: { webSync.rescanWebsite() },
+                    rescanHelp: "Rescan jkmclaren.com live API health & Airtable schedule"
+                )
             }
 
             // Live Now Playing + Hardware BPM Strip (from StageLinQ Bridge :8080)
@@ -3897,6 +5931,9 @@ struct LauncherRootView: View {
                     .stroke(controller.decksHardwareOnline ? Color(hex: "#22C55E").opacity(0.32) : Color.white.opacity(0.08), lineWidth: 1)
             )
 
+            // Next Scheduled Set Play Info Strip (Synced live from jkmclaren.com Airtable Schedule)
+            NextScheduledSetStripView()
+
             // Slim Live Activity Ticker Bar + One-Click Pre-Gig Check Pill
             HStack(spacing: 8) {
                 Circle()
@@ -3911,6 +5948,28 @@ struct LauncherRootView: View {
                     .foregroundColor(Color(hex: "#7DD3FC"))
                     .lineLimit(1)
                 Spacer()
+
+                Button(action: {
+                    controller.rescanAllStatuses()
+                }) {
+                    HStack(spacing: 4) {
+                        Text("🔄")
+                            .font(.system(size: 10))
+                        Text("Rescan All")
+                            .font(.system(size: 10.5, weight: .bold))
+                    }
+                    .foregroundColor(Color(hex: "#7DF2FF"))
+                    .padding(.horizontal, 9)
+                    .padding(.vertical, 4)
+                    .background(Color(hex: "#00E1FF").opacity(0.14))
+                    .clipShape(Capsule())
+                    .overlay(
+                        Capsule()
+                            .stroke(Color(hex: "#00E1FF").opacity(0.42), lineWidth: 1)
+                    )
+                }
+                .buttonStyle(.plain)
+                .help("Rescan Visuals, Decks Bridge, Audio Interface, Studio Lighting & jkmclaren.com status")
 
                 Button(action: {
                     controller.runPreGigCheck()
@@ -4181,8 +6240,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
 
         let contentView = LauncherRootView(controller: controller)
         let screenVisible = NSScreen.main?.visibleFrame ?? NSRect(x: 0, y: 0, width: 1440, height: 900)
-        let initW = min(1140, screenVisible.width - 48)
-        let initH = min(760, screenVisible.height - 48)
+        let initW = min(1160, screenVisible.width - 44)
+        let initH = min(860, screenVisible.height - 40)
         let win = NSWindow(
             contentRect: NSRect(x: 0, y: 0, width: initW, height: initH),
             styleMask: [.titled, .closable, .miniaturizable, .resizable],

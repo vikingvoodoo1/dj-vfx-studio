@@ -595,6 +595,7 @@ export function createChristmasGarlandTextures() {
             u: filX / W,
             v: 1.0 - (filY / H),
             colorRgb: colorSpec.rgb,
+            colorOrder: i % BULB_PALETTE.length, // 0=Blue, 1=Green, 2=Gold, 3=Red
             phase: i * 1.47 + rng() * 3.14
         });
     }

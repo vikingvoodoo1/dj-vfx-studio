@@ -35,7 +35,15 @@ body.obs-mode .controller-banner,
 body.obs-mode #controller-banner,
 body.obs-mode #drop-zone,
 body.obs-mode #obs-modal-backdrop,
-body.obs-mode #about-modal-backdrop {
+body.obs-mode #about-modal-backdrop,
+html.hud-start-hidden #hud,
+html.hud-start-hidden #fx-bank-panel,
+html.hud-start-hidden #hud-top-notch,
+html.controller-mode #canvas-container,
+html.controller-mode .controller-banner,
+html.controller-mode #track-banner,
+html.controller-mode #fx-bank-panel,
+html.controller-mode #hud-top-notch {
     display: none !important;
     opacity: 0 !important;
     visibility: hidden !important;
@@ -1938,6 +1946,7 @@ button:not(.activity-tab):not(.card-delete-btn):active,
 }
 
 /* Detachable Master Console & Full-Frame Workstation */
+html.controller-mode body,
 body.controller-mode {
     background: #070913;
     overflow: hidden;
@@ -1947,6 +1956,10 @@ body.controller-mode {
     padding: 0;
 }
 
+html.controller-mode #canvas-container,
+html.controller-mode .controller-banner,
+html.controller-mode #track-banner,
+html.controller-mode #fx-bank-panel,
 body.controller-mode #canvas-container,
 body.controller-mode .controller-banner,
 body.controller-mode #track-banner,
@@ -1954,6 +1967,7 @@ body.controller-mode #fx-bank-panel {
     display: none !important;
 }
 
+html.controller-mode #hud,
 body.controller-mode #hud {
     position: fixed !important;
     top: 0 !important;
@@ -1973,6 +1987,7 @@ body.controller-mode #hud {
     display: flex !important;
 }
 
+html.controller-mode #hud .ide-panel-content,
 body.controller-mode #hud .ide-panel-content {
     max-height: 100vh !important;
     height: 100vh !important;

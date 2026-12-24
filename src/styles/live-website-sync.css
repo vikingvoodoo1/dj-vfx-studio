@@ -1,0 +1,464 @@
+/* ============================================================================
+   DJ VFX STUDIO — LIVE WEBSITE PUSH, ENLARGED SET MONITOR & NEXT SET CARD
+   (src/styles/live-website-sync.css)
+   ============================================================================ */
+
+/* 1. Enlarged, prominent Set Monitoring Play/Stop + Timer button in Top Notch Pill */
+.notch-record-btn.notch-set-monitor-hero {
+    padding: 4px 12px;
+    font-size: 10.5px;
+    font-weight: 900;
+    gap: 6px;
+    border-radius: 6px;
+    letter-spacing: 0.45px;
+    min-height: 24px;
+}
+
+.notch-record-btn.notch-set-monitor-hero .notch-rec-icon {
+    font-size: 11px;
+    line-height: 1;
+}
+
+/* Compact 3-way Website Push pill (AUTO | ON | OFF) beside the clock/set monitor */
+.notch-web-push-wrap {
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+    padding: 2px 4px;
+    border-radius: 6px;
+    background: rgba(10, 14, 24, 0.72);
+    border: 1px solid rgba(0, 225, 255, 0.28);
+    flex-shrink: 0;
+}
+
+.notch-web-push-tag {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 7.5px;
+    font-weight: 800;
+    color: rgba(0, 225, 255, 0.9);
+    letter-spacing: 0.4px;
+    padding: 0 3px;
+    white-space: nowrap;
+}
+
+.web-push-seg {
+    display: inline-flex;
+    align-items: center;
+    background: rgba(0, 0, 0, 0.42);
+    border-radius: 4px;
+    padding: 1px;
+    gap: 1px;
+}
+
+.web-push-seg-btn {
+    border: none;
+    background: transparent;
+    color: rgba(205, 214, 232, 0.65);
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 7.5px;
+    font-weight: 800;
+    padding: 2px 5px;
+    border-radius: 3px;
+    cursor: pointer;
+    letter-spacing: 0.35px;
+    transition: all 0.15s ease;
+    line-height: 1.15;
+}
+
+.web-push-seg-btn:hover {
+    color: #ffffff;
+    background: rgba(255, 255, 255, 0.08);
+}
+
+.web-push-seg-btn.active[data-webmode="auto"] {
+    background: rgba(0, 225, 255, 0.26);
+    color: #7df2ff;
+    box-shadow: 0 0 8px rgba(0, 225, 255, 0.35);
+}
+
+.web-push-seg-btn.active[data-webmode="on"] {
+    background: rgba(0, 255, 136, 0.25);
+    color: #6bffb8;
+    box-shadow: 0 0 8px rgba(0, 255, 136, 0.35);
+}
+
+.web-push-seg-btn.active[data-webmode="off"] {
+    background: rgba(255, 85, 102, 0.22);
+    color: #ff8c9a;
+}
+
+.notch-web-push-wrap.is-pushing-live {
+    border-color: rgba(255, 42, 95, 0.72);
+    box-shadow: 0 0 12px rgba(255, 42, 95, 0.35);
+}
+
+.notch-web-push-wrap.is-pushing-live .notch-web-push-tag {
+    color: #ff6b93;
+}
+
+.web-push-cfg-btn {
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    background: rgba(255, 255, 255, 0.06);
+    color: #c8d2e6;
+    font-size: 9px;
+    padding: 1px 4px;
+    border-radius: 4px;
+    cursor: pointer;
+    line-height: 1.2;
+    transition: all 0.15s ease;
+}
+
+.web-push-cfg-btn:hover {
+    background: rgba(0, 225, 255, 0.2);
+    border-color: #00e1ff;
+    color: #ffffff;
+}
+
+/* Slow-flashing DEMO active state in Web Console */
+@keyframes demoSlowFlash {
+    0%, 100% {
+        box-shadow: 0 0 6px rgba(168, 85, 247, 0.35), inset 0 0 4px rgba(192, 132, 252, 0.2);
+        opacity: 1;
+    }
+    50% {
+        box-shadow: 0 0 18px rgba(192, 132, 252, 0.95), inset 0 0 10px rgba(192, 132, 252, 0.45);
+        opacity: 0.72;
+    }
+}
+
+.web-push-demo-active {
+    background: rgba(147, 51, 234, 0.48) !important;
+    border-color: #c084fc !important;
+    color: #ffffff !important;
+    animation: demoSlowFlash 1.8s ease-in-out infinite;
+}
+
+/* 2. Enlarged Set Monitor & Website Push Controls inside Expanded Time.is Banner */
+.notch-set-timer-box.notch-set-timer-hero {
+    padding: 6px 12px;
+    gap: 10px;
+    border-radius: 7px;
+    border-color: rgba(0, 255, 204, 0.28);
+    background: rgba(0, 0, 0, 0.52);
+}
+
+.notch-set-timer-box.notch-set-timer-hero .notch-set-timer-val {
+    font-size: 18px;
+    letter-spacing: 0.8px;
+    color: #ffffff;
+    text-shadow: 0 0 10px rgba(0, 255, 204, 0.45);
+}
+
+.banner-set-monitor-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 6px 13px;
+    border-radius: 6px;
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 10.5px;
+    font-weight: 900;
+    letter-spacing: 0.45px;
+    cursor: pointer;
+    transition: all 0.18s ease;
+    white-space: nowrap;
+}
+
+.banner-set-monitor-btn.ready {
+    background: linear-gradient(135deg, rgba(0, 255, 136, 0.22), rgba(0, 225, 255, 0.18));
+    border: 1px solid rgba(0, 255, 136, 0.65);
+    color: #8affc8;
+    box-shadow: 0 0 12px rgba(0, 255, 136, 0.22);
+}
+
+.banner-set-monitor-btn.ready:hover {
+    background: linear-gradient(135deg, rgba(0, 255, 136, 0.35), rgba(0, 225, 255, 0.28));
+    color: #ffffff;
+    transform: translateY(-1px);
+}
+
+.banner-set-monitor-btn.recording {
+    background: linear-gradient(135deg, rgba(255, 42, 95, 0.35), rgba(255, 110, 0, 0.28));
+    border: 1px solid #ff3b6b;
+    color: #ffffff;
+    box-shadow: 0 0 14px rgba(255, 42, 95, 0.55);
+}
+
+.banner-set-monitor-btn.recording:hover {
+    background: rgba(255, 42, 95, 0.5);
+    transform: translateY(-1px);
+}
+
+.banner-web-push-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 5px 10px;
+    border-radius: 6px;
+    background: rgba(0, 12, 24, 0.52);
+    border: 1px solid rgba(0, 225, 255, 0.22);
+    flex-wrap: wrap;
+}
+
+.banner-web-push-status {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 8.5px;
+    font-weight: 700;
+    color: #8c98b2;
+    white-space: nowrap;
+}
+
+.banner-web-push-status.is-live {
+    color: #ff6b93;
+}
+
+.banner-web-push-status.is-armed {
+    color: #00ffcc;
+}
+
+/* 3. Main App Console — Next Scheduled Set Info Strip (inside #pane-perform) */
+.console-next-set-card {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 7px 10px;
+    margin-bottom: 8px;
+    border-radius: 6px;
+    background: linear-gradient(135deg, rgba(0, 225, 255, 0.08) 0%, rgba(16, 20, 34, 0.92) 60%, rgba(140, 68, 255, 0.08) 100%);
+    border: 1px solid rgba(0, 225, 255, 0.26);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05);
+    overflow: hidden;
+}
+
+.console-next-set-card.is-show-live {
+    background: linear-gradient(135deg, rgba(255, 42, 95, 0.16) 0%, rgba(20, 14, 28, 0.94) 65%, rgba(255, 130, 0, 0.1) 100%);
+    border-color: rgba(255, 42, 95, 0.55);
+}
+
+.console-next-set-left {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+    flex: 1;
+}
+
+.console-next-set-badge {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: 3px 6px;
+    border-radius: 4px;
+    background: rgba(0, 225, 255, 0.15);
+    border: 1px solid rgba(0, 225, 255, 0.4);
+    color: #6cecff;
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 8px;
+    font-weight: 900;
+    letter-spacing: 0.4px;
+    flex-shrink: 0;
+    min-width: 34px;
+}
+
+.console-next-set-card.is-show-live .console-next-set-badge {
+    background: rgba(255, 42, 95, 0.25);
+    border-color: #ff4275;
+    color: #ff9ab5;
+}
+
+.console-next-set-info {
+    min-width: 0;
+    flex: 1;
+}
+
+.console-next-set-top {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    min-width: 0;
+}
+
+.console-next-set-eyebrow {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 7.5px;
+    font-weight: 900;
+    letter-spacing: 0.5px;
+    color: #00ffcc;
+    text-transform: uppercase;
+    white-space: nowrap;
+}
+
+.console-next-set-card.is-show-live .console-next-set-eyebrow {
+    color: #ff5983;
+}
+
+.console-next-set-title {
+    font-size: 10.5px;
+    font-weight: 800;
+    color: #ffffff;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.console-next-set-sub {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 8px;
+    color: #9ba5bc;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    margin-top: 1px;
+}
+
+.console-next-set-right {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 3px;
+    flex-shrink: 0;
+}
+
+.console-next-set-countdown {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 9px;
+    font-weight: 900;
+    color: #ffd166;
+    background: rgba(255, 209, 102, 0.12);
+    border: 1px solid rgba(255, 209, 102, 0.34);
+    border-radius: 4px;
+    padding: 1px 6px;
+    white-space: nowrap;
+}
+
+.console-next-set-card.is-show-live .console-next-set-countdown {
+    color: #ffffff;
+    background: rgba(255, 42, 95, 0.35);
+    border-color: #ff4275;
+}
+
+.console-next-set-links {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+}
+
+.console-web-link-pill {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 7.5px;
+    font-weight: 800;
+    color: #7df2ff;
+    text-decoration: none;
+    background: rgba(0, 225, 255, 0.1);
+    border: 1px solid rgba(0, 225, 255, 0.3);
+    border-radius: 3px;
+    padding: 1px 5px;
+    cursor: pointer;
+    white-space: nowrap;
+}
+
+.console-web-link-pill:hover {
+    background: rgba(0, 225, 255, 0.24);
+    color: #ffffff;
+}
+
+/* 4. Website Push Config Modal */
+.web-push-modal-backdrop {
+    position: fixed;
+    inset: 0;
+    background: rgba(4, 6, 12, 0.78);
+    backdrop-filter: blur(8px);
+    z-index: 9999;
+    display: none;
+    align-items: center;
+    justify-content: center;
+    padding: 16px;
+}
+
+.web-push-modal-backdrop.is-open {
+    display: flex;
+}
+
+.web-push-modal-card {
+    width: 100%;
+    max-width: 460px;
+    background: #10131e;
+    border: 1px solid rgba(0, 225, 255, 0.38);
+    border-radius: 12px;
+    box-shadow: 0 24px 64px rgba(0, 0, 0, 0.72);
+    overflow: hidden;
+    font-family: 'Inter', -apple-system, sans-serif;
+    color: #e6ecf8;
+}
+
+.web-push-modal-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 12px 16px;
+    background: rgba(0, 225, 255, 0.08);
+    border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.web-push-modal-header h3 {
+    margin: 0;
+    font-size: 12.5px;
+    font-weight: 800;
+    letter-spacing: 0.4px;
+    color: #ffffff;
+}
+
+.web-push-modal-body {
+    padding: 14px 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+
+.web-push-field label {
+    display: block;
+    font-size: 10px;
+    font-weight: 700;
+    color: #9ba5bc;
+    margin-bottom: 4px;
+    text-transform: uppercase;
+    letter-spacing: 0.4px;
+}
+
+.web-push-field input {
+    width: 100%;
+    box-sizing: border-box;
+    padding: 7px 9px;
+    border-radius: 6px;
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    background: rgba(0, 0, 0, 0.45);
+    color: #ffffff;
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 11px;
+}
+
+.web-push-field small {
+    display: block;
+    font-size: 9.5px;
+    color: #7d879e;
+    margin-top: 3px;
+    line-height: 1.35;
+}
+
+.web-push-modal-footer {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 10px 16px;
+    background: rgba(255, 255, 255, 0.025);
+    border-top: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.web-push-modal-status {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 10px;
+    color: #00ffcc;
+    min-height: 14px;
+}

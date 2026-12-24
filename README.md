@@ -255,9 +255,10 @@ npm run electron:dist
 ---
 
 ### 🕹️ Top-Center Dynamic Island / MacBook Notch HUD
-- **Persistent Header Pill**: Displays the live **Time.is atomic clock**, 6-segment reactive LED VU meter (dBFS), audio interface lock, physical deck telemetry status, wired network speed, real-time FPS counter, and broadcast standby badge.
+- **Persistent Header Pill**: Displays the live **Time.is atomic clock**, an enlarged **`▶ START SET` / `⏹ LIVE` Set Monitoring button**, a **3-way Website Live Push toggle (`AUTO` | `ON` | `OFF`, defaulting to `AUTO` from the Airtable schedule) + `⚙️` config modal**, 6-segment reactive LED VU meter (dBFS), audio interface lock, physical deck telemetry status, wired network speed, real-time FPS counter, and broadcast standby badge.
 - **Expanded Drawer (880px Wide Viewport)**:
-  - **Live Time.is NIST Clock & DJ Set Duration Timer** with pause and reset controls.
+  - **Live Time.is NIST Clock, Enlarged DJ Set Monitoring Button & Set Timer** plus **Website Push (`AUTO | ON | OFF`) live status telemetry** pushing directly to `jkmclaren.com/api/live/*` with zero rebuilds.
+- **Main Console Next Scheduled Set Card (`#pane-perform`)**: Live-synced from `jkmclaren.com/events.json` showing the next scheduled station, show title, UK time/duration, live countdown (switching to `🔴 ON AIR SCHEDULED` when live), and Website Push status.
   - **Quick Stage Actions**: One-click Xenon Strobe Flash, Blackout Curtain, and Instant Next FX switch.
   - **6 Full-Fidelity Subsystem Cards**:
     1. *Audio Interface & Fallback*: Device name, sample rate, buffer size, latency, and clip count.
@@ -283,6 +284,7 @@ npm run electron:dist
 
 ## 📚 Technical Documentation
 
+- **[Live Website Tracklist Push & Schedule Sync Guide (LIVE_WEBSITE_TRACKLIST_PUSH_GUIDE.md)](LIVE_WEBSITE_TRACKLIST_PUSH_GUIDE.md)** — End-to-end guide to zero-rebuild live tracklist pushing (`DJ VFX Studio` → `jkmclaren.com/api/live/*`), enlarged Set Monitoring & `AUTO | ON | OFF` controls, Next Scheduled Set console strip, verified Traxsource/Beatport/Spotify/Apple Music store link resolution, and Cloudflare D1 activation.
 - **[Console Architecture, Per-Scene/Video Cog Memory, Denon Tracklist & QA Subagents Guide (STUDIO_CONSOLE_AND_QA_SUBAGENTS_GUIDE.md)](STUDIO_CONSOLE_AND_QA_SUBAGENTS_GUIDE.md)** — Complete guide to the 9-console activity bar (`Alt+1`–`Alt+9`), Per-Scene & Per-Video Configuration Cog (`⚙️`) modals, the 9-column Denon Engine DJ Tracklist & 3-band Preview Waveform, the Hellfire Waveforms offline overlay, Full JSON Backup/Restore, and the 5 QA Subagents (`npm run verify`).
 - **[Startup Launcher, Modes & Deployment Guide (LAUNCHER_AND_MODES_GUIDE.md)](LAUNCHER_AND_MODES_GUIDE.md)** — Complete guide to `DJ VFX Launcher.app` (macOS), `DJ VFX Launcher.exe` (Windows), the integrated Electron Mode Switcher (`⌘/Ctrl + Shift + M`), all 8 startup & display modes, custom default presets, Menu Bar / System Tray controls, and Mac/Windows installer bundling.
 - **[Video Clarity & Cyber Cinema Render Pipeline Guide (VIDEO_CLARITY_AND_PIPELINE_GUIDE.md)](VIDEO_CLARITY_AND_PIPELINE_GUIDE.md)** — Tri-engine video architecture, hardware acceleration via macOS VideoToolbox/Metal, 1:1 bit-for-bit VLC parity, and eliminating WebGL banding.

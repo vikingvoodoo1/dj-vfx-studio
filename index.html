@@ -14,9 +14,15 @@
         (function() {
             try {
                 var p = new URLSearchParams(window.location.search);
+                var isController = p.get('mode') === 'controller' || window.location.hash.includes('controller');
                 var isClean = p.get('mode') === 'obs' || p.get('clean') === 'true' || p.get('mode') === 'stage' || window.location.hash.includes('obs') || window.location.hash.includes('clean');
-                if (isClean) {
+                var isHudHidden = p.get('hud') === 'hidden' || p.get('console') === 'hidden';
+                if (isController) {
+                    document.documentElement.classList.add('controller-mode');
+                } else if (isClean) {
                     document.documentElement.classList.add('stage-mode', 'obs-mode');
+                } else if (isHudHidden) {
+                    document.documentElement.classList.add('hud-start-hidden');
                 }
                 if (p.get('overlay') === 'true' || window.location.hash.includes('overlay')) {
                     document.documentElement.classList.add('obs-transparent-mode');
@@ -60,11 +66,23 @@
                 <span class="notch-clock-tz" id="notch-clock-tz">BST</span>
             </div>
 
-            <!-- DJ Session Recording Button in Notch (Defaults to Green Play REC READY; Pulsing Red-Orange Circle when active) -->
-            <button class="notch-record-btn ready" id="notch-btn-session-rec" type="button" title="DJ Session Tracker: Click to start recording tracklist & performance metrics">
+            <!-- DJ Set Monitoring Button in Notch (Enlarged for instant visibility next to Time.is clock) -->
+            <button class="notch-record-btn notch-set-monitor-hero ready" id="notch-btn-session-rec" type="button" title="Start / Stop Live DJ Set Monitoring & Tracklist Capture">
                 <span class="notch-rec-icon" id="notch-rec-icon">▶</span>
-                <span class="notch-rec-label" id="notch-rec-label">REC READY</span>
+                <span class="notch-rec-label" id="notch-rec-label">START SET</span>
             </button>
+
+            <!-- Live Website Tracklist Push Mode Selector (AUTO / ON / OFF — defaults to AUTO based on Airtable schedule) -->
+            <div class="notch-web-push-wrap" id="notch-web-push-wrap" title="Push live tracks to jkmclaren.com: AUTO follows Airtable schedule, ON pushes whenever monitoring, OFF keeps local only">
+                <span class="notch-web-push-tag" id="notch-web-push-tag">🌐 WEB</span>
+                <div class="web-push-seg" role="group" aria-label="Website Live Track Push Mode">
+                    <button type="button" class="web-push-seg-btn active" data-webmode="auto" title="AUTO: Push live tracks during scheduled Airtable shows">AUTO</button>
+                    <button type="button" class="web-push-seg-btn" data-webmode="on" title="ON: Push all tracks live to jkmclaren.com">ON</button>
+                    <button type="button" class="web-push-seg-btn" data-webmode="off" title="OFF: Monitor locally without pushing to website">OFF</button>
+                </div>
+                <button type="button" class="web-push-cfg-btn" id="btn-notch-web-push-edit" data-open-webpush-editor="1" title="Edit Live &amp; Archived Website Tracklists (and Sync Airtable)">✏️</button>
+                <button type="button" class="web-push-cfg-btn" id="btn-notch-web-push-cfg" data-open-webpush-cfg="1" title="Configure jkmclaren.com Live Push Secret &amp; Store Link API Keys">⚙️</button>
+            </div>
 
             <!-- Live Audio Headroom Peak Mini VU Meter in Notch Pill -->
             <div class="notch-mini-vu" id="notch-pill-vu" title="Live Master Audio Peak Headroom VU">
@@ -146,12 +164,29 @@
                         <div id="notch-timeis-date">INITIALIZING STAGE CLOCK • UTC+1</div>
                     </div>
                 </div>
-                <div class="notch-timeis-right">
-                    <div class="notch-set-timer-box">
-                        <span class="notch-set-timer-label">SET DURATION:</span>
+                <div class="notch-timeis-right" style="flex-wrap:wrap; justify-content:flex-end;">
+                    <div class="notch-set-timer-box notch-set-timer-hero">
+                        <button type="button" class="banner-set-monitor-btn ready" id="btn-banner-set-monitor" title="Start / Stop DJ Set Monitoring &amp; Tracklist Capture">
+                            <span>▶</span><span>START SET MONITORING</span>
+                        </button>
+                        <span class="notch-set-timer-label">SET TIMER:</span>
                         <span class="notch-set-timer-val" id="notch-set-timer-val">00:00:00</span>
                         <button class="notch-timer-btn" id="btn-notch-timer-toggle" title="Pause / Resume DJ Set Timer">⏸</button>
                         <button class="notch-timer-btn" id="btn-notch-timer-reset" title="Reset DJ Set Timer">⟲</button>
+                    </div>
+                    <div class="banner-web-push-row" title="Push live tracks dynamically to jkmclaren.com">
+                        <span style="font-size:8.5px; font-weight:800; color:#00e1ff; font-family:'JetBrains Mono',monospace;">🌐 PUSH TO WEBSITE:</span>
+                        <div class="web-push-seg" role="group" aria-label="Website Push Mode">
+                            <button type="button" class="web-push-seg-btn active" data-webmode="auto">AUTO</button>
+                            <button type="button" class="web-push-seg-btn" data-webmode="on">ON</button>
+                            <button type="button" class="web-push-seg-btn" data-webmode="off">OFF</button>
+                        </div>
+                        <button type="button" class="web-push-cfg-btn" id="btn-banner-web-demo" style="color:#d8b4fe; border-color:rgba(168,85,247,0.45);" title="1-click Demo ON/OFF: preview live tracks on jkmclaren.com immediately (turning OFF removes demo tracks back to standby)">🧪 DEMO OFF</button>
+                        <button type="button" class="web-push-cfg-btn" id="btn-banner-web-visible" title="Show or Hide tracklist display on jkmclaren.com (ON / OFF)">👁️ WEB ON</button>
+                        <button type="button" class="web-push-cfg-btn" id="btn-banner-web-clear" style="color:#ff8c9a; border-color:rgba(255,66,117,0.4);" title="Clear &amp; remove active live tracklist from jkmclaren.com">🧹 Clear</button>
+                        <button type="button" class="web-push-cfg-btn" id="btn-banner-web-push-edit" data-open-webpush-editor="1" title="Edit Live &amp; Archived Website Tracklists (and Sync Airtable)">✏️ Edit</button>
+                        <button type="button" class="web-push-cfg-btn" id="btn-banner-web-push-cfg" data-open-webpush-cfg="1" title="Configure jkmclaren.com Live Push Secret &amp; Store Link API Keys">⚙️</button>
+                        <span class="banner-web-push-status" id="banner-web-push-status">○ AUTO STANDBY</span>
                     </div>
                 </div>
             </div>
@@ -419,6 +454,29 @@
                         <button type="button" class="active-speed-preset-btn" data-quick-speed="0.75" title="0.75x Smooth Slow">0.75x</button>
                         <button type="button" class="active-speed-preset-btn active" data-quick-speed="1.0" title="1.0x Normal Speed">1x</button>
                         <button type="button" class="active-speed-preset-btn" data-quick-speed="1.5" title="1.5x Fast">1.5x</button>
+                    </div>
+                </div>
+
+                <!-- Next Scheduled Set Play Info Strip (Synced live from jkmclaren.com Airtable Schedule) -->
+                <div class="console-next-set-card" id="console-next-set-card" title="Next scheduled broadcast from jkmclaren.com Airtable schedule">
+                    <div class="console-next-set-left">
+                        <span class="console-next-set-badge" id="console-next-set-badge">WEB</span>
+                        <div class="console-next-set-info">
+                            <div class="console-next-set-top">
+                                <span class="console-next-set-eyebrow" id="console-next-set-eyebrow">📅 NEXT SET •</span>
+                                <span class="console-next-set-title" id="console-next-set-title">Loading jkmclaren.com schedule...</span>
+                            </div>
+                            <div class="console-next-set-sub" id="console-next-set-sub">Syncing Airtable broadcast timetable</div>
+                        </div>
+                    </div>
+                    <div class="console-next-set-right">
+                        <span class="console-next-set-countdown" id="console-next-set-countdown">STANDBY</span>
+                        <div class="console-next-set-links">
+                            <span class="console-web-link-pill" id="console-next-set-mode-pill" title="Current Website Live Track Push mode">🌐 AUTO</span>
+                            <button type="button" class="console-web-link-pill" data-open-webpush-editor="1" title="Edit Live &amp; Archived Website Tracklists">✏️ EDIT</button>
+                            <a href="https://jkmclaren.com" target="_blank" rel="noopener noreferrer" class="console-web-link-pill" title="Open jkmclaren.com">SITE ↗</a>
+                            <button type="button" class="web-push-cfg-btn" data-open-webpush-cfg="1" title="Configure Website Live Track Push">⚙️</button>
+                        </div>
                     </div>
                 </div>
 
@@ -855,14 +913,14 @@
                         <input type="text" id="fx-search-input" class="fx-search-input" placeholder="Search 24 shaders (e.g. laser, disco, pumpkin, grid, eq, vhs)..." autocomplete="off" spellcheck="false">
                         <button class="fx-search-clear" id="btn-fx-search-clear" title="Clear Search">✕</button>
                     </div>
-                    <span class="fx-search-count" id="fx-search-count">39 / 39</span>
+                    <span class="fx-search-count" id="fx-search-count">40 / 40</span>
                 </div>
 
                 <!-- Category Filter Segmented Tabs (Browser-Style Multi-Row) -->
                 <div class="fx-category-bar" id="fx-pane-cat-pills">
                     <button class="fx-category-btn active" data-fxcat="all" title="View all 39 visual scenes">
                         <span class="tab-led"></span>
-                        <span>⚡ ALL (39)</span>
+                        <span>⚡ ALL (40)</span>
                     </button>
                     <button class="fx-category-btn" data-fxcat="eq" title="Equalizers &amp; Audio Decks">
                         <span class="tab-led"></span>
@@ -882,7 +940,7 @@
                     </button>
                     <button class="fx-category-btn" data-fxcat="anthems" title="🎵 Track Anthems &amp; Dedicated Scenes">
                         <span class="tab-led"></span>
-                        <span>🎵 ANTHEMS (2)</span>
+                        <span>🎵 ANTHEMS (3)</span>
                     </button>
                     <button class="fx-category-btn" data-fxcat="space" title="Space, Galaxy &amp; Particle Voids">
                         <span class="tab-led"></span>
@@ -1565,6 +1623,22 @@
                             <span class="fx-pane-cat-tag">🎄 Christmas EQ</span>
                         </div>
                         <div class="fx-pane-card-title">🎄 39: Christmas Wave</div>
+                    </div>
+
+                    <!-- Scene 40: VHS I Love You (Track Anthems — Dreamlover VHS Typography + Sculpted 3D Crimson Love Heart) -->
+                    <div class="fx-pane-card" data-fx="39" data-fxcat="anthems" title="Hot key: G • Scene 40: VHS I Love You (Dreamlover VHS CRT Typography Pop-Out with Sculpted 3D Beating Love Heart &amp; Arena Godrays)">
+                        <div class="fx-card-thumb-wrap">
+                            <canvas class="fx-card-thumb-canvas" width="140" height="44" data-fx-thumb="39"></canvas>
+                            <div class="fx-card-thumb-overlay"></div>
+                        </div>
+                        <div class="fx-pane-card-top">
+                            <div style="display:flex; align-items:center; gap:4px;">
+                                <span class="fx-pane-scene-badge">SCENE 40</span>
+                                <span class="fx-pane-key" title="Keyboard Shortcut">G</span>
+                            </div>
+                            <span class="fx-pane-cat-tag">🎵 Track Anthems</span>
+                        </div>
+                        <div class="fx-pane-card-title">❤️ 40: VHS I Love You</div>
                     </div>
                 </div>
             </div>
@@ -3794,12 +3868,12 @@
         </div>
     </div>
 
-    <!-- Categorized Bottom FX Bank Selector Toolbar -->
-    <div id="fx-bank-panel">
+    <!-- Categorized Bottom FX Bank Selector Toolbar (Hidden by default on Console; use VFX Scenes tab or Alt+B) -->
+    <div id="fx-bank-panel" class="hidden">
         <!-- Category Filter Tabs -->
         <div class="category-tabs">
             <div class="cat-tab-group">
-                <button class="cat-tab active" data-category="all">⚡ All (39)</button>
+                <button class="cat-tab active" data-category="all">⚡ All (40)</button>
                 <button class="cat-tab" data-category="eq">📊 EQ</button>
                 <button class="cat-tab" data-category="disco">🪩 Disco</button>
                 <button class="cat-tab" data-category="laser">⚡ Lasers</button>
@@ -3859,6 +3933,7 @@
             <button class="fx-btn" data-fx="36" data-cat="newyear" title="Scene 37: 2026 → 2027 Year Morph [F10]"><span class="fx-key">F10</span> ✨ 37: 2026→2027</button>
             <button class="fx-btn" data-fx="37" data-cat="disco" title="Scene 38: Laser Mirrorball [D]"><span class="fx-key">D</span> 🪩 38: Laser Mirrorball</button>
             <button class="fx-btn" data-fx="38" data-cat="eq christmas" title="Scene 39: Christmas Wave [Z]"><span class="fx-key">Z</span> 🎄 39: Christmas Wave</button>
+            <button class="fx-btn" data-fx="39" data-cat="anthems" title="Scene 40: VHS I Love You [G]"><span class="fx-key">G</span> ❤️ 40: VHS I Love You</button>
         </div></div>
     </div>
 

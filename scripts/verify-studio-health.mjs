@@ -89,6 +89,7 @@ const jsFilesToCheck = [
     'src/vfx/nye-kinetic-year-morph.js',
     'src/vfx/disco-laser-mirrorball.js',
     'src/vfx/deck-wave-engine.js',
+    'src/vfx/i-love-you-anthem.js',
     'src/vfx/textures-christmas-garland.js',
     'src/vfx/newyear-overlays-rig.js',
     'src/vfx/guest-logo-rig.js',

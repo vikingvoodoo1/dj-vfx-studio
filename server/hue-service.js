@@ -385,6 +385,12 @@ export class PhilipsHueService {
     async turnOnLights(groupId = null) {
         this.config.enabled = true;
         await this.saveConfig().catch(() => {});
+        if (this.decayTimer) {
+            clearTimeout(this.decayTimer);
+            this.decayTimer = null;
+        }
+        this.lastSentXY = null;
+        this.lastSentBri = -1;
         const target = (groupId === 'all' || !groupId) ? (this.config.targetGroup || '3') : String(groupId);
         console.log(`[Philips Hue] 💡 Turning ON physical lights for Group ${target}...`);
         const targetBri = Math.max(120, Math.round((this.config.intensity || 0.70) * 254));
@@ -613,6 +619,7 @@ export class PhilipsHueService {
                 signal: AbortSignal.timeout(1200)
             });
             if (body.xy) this.lastSentXY = `${body.xy[0].toFixed(3)},${body.xy[1].toFixed(3)}`;
+            if (body.bri !== undefined) this.lastSentBri = body.bri;
             if (isPriority) {
                 if (body.on === false) {
                     console.log(`[Philips Hue] 🌑 Lights OFF dispatched -> Group ${target}`);

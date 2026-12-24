@@ -1455,6 +1455,56 @@ export function initSceneCardThumbnails() {
                     }
                     break;
                 }
+                case 39: {
+                    // 40: VHS I Love You (Golden & rose godray beams, beating crimson 3D heart & white VHS "I LOVE YOU")
+                    const bg = ctx.createLinearGradient(0, 0, 0, h);
+                    bg.addColorStop(0, '#09030b');
+                    bg.addColorStop(1, '#1a040e');
+                    ctx.fillStyle = bg;
+                    ctx.fillRect(0, 0, w, h);
+                    // Subtle golden outer & crimson-red inner godray cones
+                    for (let i = 0; i < 4; i++) {
+                        const gx = 18 + i * 34;
+                        const sway = Math.sin(t * 1.4 + i) * 6;
+                        ctx.fillStyle = (i === 1 || i === 2) ? 'rgba(255, 24, 24, 0.20)' : 'rgba(255, 216, 102, 0.16)';
+                        ctx.beginPath();
+                        ctx.moveTo(gx, 0);
+                        ctx.lineTo(gx - 12 + sway, h);
+                        ctx.lineTo(gx + 12 + sway, h);
+                        ctx.closePath();
+                        ctx.fill();
+                    }
+                    // Beating VHS CRT red heart with RGB chromatic shift & crisp cathode rim
+                    const beat = 1 + 0.14 * Math.pow(Math.max(0, Math.sin(t * 4.2)), 4);
+                    ctx.save();
+                    ctx.translate(w * 0.5, h * 0.34);
+                    ctx.scale(beat, beat);
+                    const drawMiniHeart = (ox, fill, stroke) => {
+                        ctx.beginPath();
+                        ctx.moveTo(ox, 5);
+                        ctx.bezierCurveTo(ox - 11, -3, ox - 9, -11, ox, -4);
+                        ctx.bezierCurveTo(ox + 9, -11, ox + 11, -3, ox, 5);
+                        ctx.closePath();
+                        if (fill) { ctx.fillStyle = fill; ctx.fill(); }
+                        if (stroke) { ctx.strokeStyle = stroke; ctx.lineWidth = 0.9; ctx.stroke(); }
+                    };
+                    drawMiniHeart(-1.3, 'rgba(255, 20, 20, 0.65)', null);
+                    drawMiniHeart(1.3, 'rgba(0, 235, 255, 0.50)', null);
+                    drawMiniHeart(0, '#e60012', '#ffe8e4');
+                    ctx.restore();
+                    // Crisp Dreamlover VHS "I LOVE YOU" text with RGB split
+                    ctx.font = '900 11px "Impact", "Arial Black", sans-serif';
+                    ctx.textAlign = 'center';
+                    ctx.textBaseline = 'middle';
+                    const pop = Math.sin(t * 3.0) * 0.8;
+                    ctx.fillStyle = 'rgba(255, 40, 100, 0.75)';
+                    ctx.fillText('I LOVE YOU', w * 0.5 - 1.2, h * 0.75 + pop);
+                    ctx.fillStyle = 'rgba(0, 235, 255, 0.70)';
+                    ctx.fillText('I LOVE YOU', w * 0.5 + 1.2, h * 0.75 + pop);
+                    ctx.fillStyle = '#ffffff';
+                    ctx.fillText('I LOVE YOU', w * 0.5, h * 0.75 + pop);
+                    break;
+                }
                 default: {
                     // Default generic dynamic wave
                     ctx.strokeStyle = '#00ffcc';

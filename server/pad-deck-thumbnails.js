@@ -756,6 +756,32 @@ function buildVfxSceneSvg(fxId) {
                 </g>`;
             break;
         }
+        case 39: {
+            // 40: VHS I Love You (Golden & rose arena godrays, glossy ruby 3D heart & Dreamlover CRT "I LOVE YOU")
+            body = `
+                <defs>
+                    <linearGradient id="ilyBg" x1="0" y1="0" x2="0" y2="1">
+                        <stop offset="0%" stop-color="#0a030c"/><stop offset="100%" stop-color="#1e0410"/>
+                    </linearGradient>
+                    <radialGradient id="ilyAura" cx="50%" cy="38%" r="36%">
+                        <stop offset="0%" stop-color="#ff1414" stop-opacity="0.72"/>
+                        <stop offset="100%" stop-color="#ff1414" stop-opacity="0"/>
+                    </radialGradient>
+                </defs>
+                <rect width="${w}" height="${h}" fill="url(#ilyBg)"/>
+                <polygon points="48,0 14,172 96,172" fill="#ffd866" opacity="0.16"/>
+                <polygon points="124,0 82,172 178,172" fill="#ff1818" opacity="0.22"/>
+                <polygon points="196,0 142,172 238,172" fill="#ff1818" opacity="0.22"/>
+                <polygon points="272,0 224,172 306,172" fill="#ffd866" opacity="0.16"/>
+                <rect width="${w}" height="${h}" fill="url(#ilyAura)"/>
+                <path d="M156 88 C156 88 118 64 118 44 C118 30 130 22 142 25 C150 27 154 33 156 39 C158 33 162 27 170 25 C182 22 194 30 194 44 C194 64 156 88 156 88 Z" fill="#ff1414" opacity="0.62"/>
+                <path d="M164 88 C164 88 126 64 126 44 C126 30 138 22 150 25 C158 27 162 33 164 39 C166 33 170 27 178 25 C190 22 202 30 202 44 C202 64 164 88 164 88 Z" fill="#00e5ff" opacity="0.48"/>
+                <path d="M160 88 C160 88 122 64 122 44 C122 30 134 22 146 25 C154 27 158 33 160 39 C162 33 166 27 174 25 C186 22 198 30 198 44 C198 64 160 88 160 88 Z" fill="#e00010" stroke="#ffe8e4" stroke-width="2.2"/>
+                <text x="157" y="138" text-anchor="middle" font-family="Impact, Arial Black, sans-serif" font-size="36" font-weight="900" fill="#ff2e63" opacity="0.75">I LOVE YOU</text>
+                <text x="163" y="138" text-anchor="middle" font-family="Impact, Arial Black, sans-serif" font-size="36" font-weight="900" fill="#00e5ff" opacity="0.70">I LOVE YOU</text>
+                <text x="160" y="138" text-anchor="middle" font-family="Impact, Arial Black, sans-serif" font-size="36" font-weight="900" fill="#ffffff" stroke="#000000" stroke-width="2">I LOVE YOU</text>`;
+            break;
+        }
         default: {
             body = `
                 <rect width="${w}" height="${h}" fill="#0a0e1a"/>

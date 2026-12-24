@@ -10,6 +10,15 @@
 
 const STORAGE_KEY = 'dj_vfx_scene_triggers';
 
+export function normalizeDurationSeconds(raw) {
+    const n = Number(raw);
+    if (!Number.isFinite(n) || n <= 0) return 0;
+    // Denon StageLinQ reports raw 44.1 kHz PCM sample counts (e.g. 16,151,625 -> 366s)
+    if (n > 500000) return Math.round(n / 44100);
+    if (n > 7200) return Math.round(n / 1000);
+    return Math.round(n);
+}
+
 export function normalizeTrackSignature(title = '', artist = '') {
     const cleanTitle = String(title || '')
         .toLowerCase()
@@ -448,8 +457,8 @@ export class SceneTriggersService {
             let isMatch = false;
             let matchTier = 'fuzzy';
 
-            const incomingDur = Number(trackData.duration) || 0;
-            const targetDur = Number(cfg.track.duration) || 0;
+            const incomingDur = normalizeDurationSeconds(trackData.duration);
+            const targetDur = normalizeDurationSeconds(cfg.track.duration);
             const hasDurCheck = (incomingDur > 0 && targetDur > 0);
 
             if (cfg.track.matchMode === 'exact') {
@@ -457,26 +466,32 @@ export class SceneTriggersService {
                 isMatch = (incomingExact === targetExact);
                 matchTier = 'exact';
             } else {
-                // Fuzzy / Core match: matches base title & artist (ignoring remix brackets and punctuation)
+                // Strict Core Match: exact normalized base title + artist token match
+                // Prevents short titles like "Believe" from falsely matching "I Believe"
                 const targetFuzzy = cfg.track.signature || normalizeTrackSignature(cfg.track.title, cfg.track.artist);
                 let coreTitleMatch = (incomingFuzzy === targetFuzzy);
-                // Also check if base song name is contained
                 if (!coreTitleMatch && targetFuzzy && incomingFuzzy) {
                     const [tTitle, tArt] = targetFuzzy.split(':::');
                     const [iTitle, iArt] = incomingFuzzy.split(':::');
-                    if (tTitle && iTitle && (iTitle.includes(tTitle) || tTitle.includes(iTitle))) {
-                        if (!tArt || !iArt || iArt.includes(tArt) || tArt.includes(iArt)) {
-                            coreTitleMatch = true;
-                        }
+                    const titlesMatchExact = Boolean(tTitle && iTitle && iTitle === tTitle);
+                    const artistMatches = !tArt
+                        ? true
+                        : Boolean(iArt && (
+                            iArt === tArt ||
+                            iArt.includes(tArt) ||
+                            tArt.includes(iArt)
+                        ));
+                    if (titlesMatchExact && artistMatches) {
+                        coreTitleMatch = true;
                     }
                 }
 
                 if (coreTitleMatch) {
                     if (hasDurCheck) {
-                        // Tier 1: Multi-Point Match with Duration Verification (within +/- 4s window)
+                        // Tier 1: Multi-Point Match with Duration Verification (within +/- 5s window)
                         // Protects against wrong edits (e.g. 3-min Radio Edit vs 7-min Club Mix)
                         const durDiff = Math.abs(incomingDur - targetDur);
-                        if (durDiff <= 4) {
+                        if (durDiff <= 5) {
                             isMatch = true;
                             matchTier = 'multi-point';
                         } else {

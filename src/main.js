@@ -12,6 +12,7 @@ import { initGuestLogoController } from './ui/guest-logo-controller.js';
 import { initNewYearShowController } from './ui/newyear-show-controller.js';
 import { createVideoBankRescanner } from './ui/video-bank-rescan.js';
 import { sessionTracker } from './services/session-tracker.js';
+import { initLiveWebsiteSync } from './ui/live-website-sync.js';
 import { sceneTriggersService } from './services/scene-triggers.js';
 import { getDjProfile, getDerivedDjName, saveDjProfile, resetDjProfile, onDjProfileChange } from './services/dj-profile.js';
 import {
@@ -69,7 +70,8 @@ const FX_NAMES = [
     'Scene 36: Laser Tunnel & Mirrorball',
     'Scene 37: 2026 → 2027 Year Morph',
     'Scene 38: Laser Mirrorball',
-    'Scene 39: Christmas Wave'
+    'Scene 39: Christmas Wave',
+    'Scene 40: VHS I Love You'
 ];
 window.FX_NAMES = FX_NAMES;
 
@@ -1330,6 +1332,7 @@ async function init() {
     const isControllerMode = urlParams.get('mode') === 'controller' || window.location.hash.includes('controller');
     const isOBSMode = urlParams.get('mode') === 'obs' || window.location.hash.includes('obs');
     const isCleanDisplay = urlParams.get('clean') === 'true' || urlParams.get('mode') === 'stage' || isOBSMode || window.location.hash.includes('clean');
+    const isHudStartHidden = urlParams.get('hud') === 'hidden' || urlParams.get('console') === 'hidden';
     let isOBSOverlayActive = urlParams.get('overlay') === 'true' || window.location.hash.includes('overlay');
     let isOBSDetected = false;
     let obsDetectedDetails = '';
@@ -1362,6 +1365,13 @@ async function init() {
         if (trackBanner) trackBanner.classList.add('banner-hidden');
         document.body.style.cursor = 'none';
         console.log('[DJ-VFX] 🖥️ Clean Visualizer / OBS Stream Mode Active (Receiving Live Sync)');
+    } else if (isHudStartHidden && !isControllerMode) {
+        if (hud) hud.classList.add('hidden');
+        if (fxBankPanel) fxBankPanel.classList.add('hidden');
+        const topNotchOnBoot = document.getElementById('hud-top-notch');
+        if (topNotchOnBoot) topNotchOnBoot.classList.add('hidden');
+        document.body.style.cursor = 'none';
+        console.log('[DJ-VFX] 🎬 Studio Launched with Console Hidden (Press H anytime to toggle Console)');
     }
 
     // -------------------------------------------------------------------------
@@ -1433,6 +1443,9 @@ async function init() {
         if (!overlay) return;
         const curFx = (vfx && typeof vfx.getCurrentFX === 'function') ? vfx.getCurrentFX() : 0;
         const decksOnline = Boolean(isHardwareConnected || isHardwareDeckStreaming);
+        if (vfx && typeof vfx.setHardwareConnected === 'function') {
+            vfx.setHardwareConnected(decksOnline);
+        }
         const isWaveScene = (curFx === 3 || curFx === 38);
         const shouldShow = (isWaveScene && !decksOnline);
         overlay.classList.toggle('active', shouldShow);
@@ -7586,6 +7599,7 @@ async function init() {
     }
 
     initSessionTrackerUI();
+    initLiveWebsiteSync({ sessionTracker, showToast });
 
     // Bottom Bar Category Tabs Filtering
     const fxPresetsRowEl = document.getElementById('fx-presets-row');
@@ -11609,13 +11623,8 @@ async function init() {
                 );
             }
 
-            if (data.title && typeof sceneTriggersService?.evaluateTrackPlay === 'function') {
-                sceneTriggersService.evaluateTrackPlay(data, {
-                    selectFX,
-                    playVideoItem: window.playVideoByBankAndIndex,
-                    showToast
-                });
-            }
+            // Do NOT fire scene auto-triggers inside onDeckLoaded — a track merely loaded/cued
+            // onto a standby deck (play=false / fader=0) must wait until it is actually on-air!
 
             if (data.title && (!data.artworkUrl && !data.coverart)) {
                 fetchTrackArtwork(data.title, data.artist, data.deck || 1).then((artUrl) => {
@@ -11711,7 +11720,12 @@ async function init() {
                 );
             }
 
-            if (trackData.title && typeof sceneTriggersService?.evaluateTrackPlay === 'function') {
+            // Only fire track auto-triggers when this deck is actually playing AND on-air (never when cued!)
+            const trackIsOnAir = Boolean(
+                trackData.force ||
+                (trackData.play === true && (trackData.fader === undefined || Number(trackData.fader) > 0.1) && trCanDriveMaster)
+            );
+            if (trackData.title && trackIsOnAir && typeof sceneTriggersService?.evaluateTrackPlay === 'function') {
                 sceneTriggersService.evaluateTrackPlay(trackData, {
                     selectFX,
                     playVideoItem: window.playVideoByBankAndIndex,
@@ -11912,6 +11926,26 @@ async function init() {
                 }
             }
 
+            // Fire track auto-triggers ONLY when the on-air primary deck is actively playing with fader up
+            if (telDeckId === pDeck && telemetry.play === true && (telemetry.fader === undefined || Number(telemetry.fader) > 0.1)) {
+                const liveDeckInfo = vfx.getDeckData ? vfx.getDeckData(pDeck) : (cachedDeckWaveforms.get(pDeck) || null);
+                if (liveDeckInfo && liveDeckInfo.title && typeof sceneTriggersService?.evaluateTrackPlay === 'function') {
+                    sceneTriggersService.evaluateTrackPlay({
+                        deck: pDeck,
+                        title: liveDeckInfo.title,
+                        artist: liveDeckInfo.artist || '',
+                        duration: liveDeckInfo.duration || 0,
+                        bpm: liveDeckInfo.bpm || telBpm || 0,
+                        play: true,
+                        fader: telemetry.fader
+                    }, {
+                        selectFX,
+                        playVideoItem: window.playVideoByBankAndIndex,
+                        showToast
+                    });
+                }
+            }
+
             // Update Track Banner Edison Filament Progress Bar
             const progFill = document.getElementById('track-banner-progress-fill');
             const progNeedle = document.getElementById('track-banner-needle');
@@ -11961,6 +11995,24 @@ async function init() {
                         artworkUrl: deckInfo.artworkUrl
                     }, { force: true });
                 }
+            }
+
+            // Fire track auto-triggers when crossfading onto a playing primary deck
+            const xfDeckInfo = vfx.getDeckData ? vfx.getDeckData(pDeck) : (cachedDeckWaveforms.get(pDeck) || null);
+            if (xfDeckInfo && xfDeckInfo.play === true && xfDeckInfo.title && typeof sceneTriggersService?.evaluateTrackPlay === 'function') {
+                sceneTriggersService.evaluateTrackPlay({
+                    deck: pDeck,
+                    title: xfDeckInfo.title,
+                    artist: xfDeckInfo.artist || '',
+                    duration: xfDeckInfo.duration || 0,
+                    bpm: xfDeckInfo.bpm || 0,
+                    play: true,
+                    fader: xfDeckInfo.fader
+                }, {
+                    selectFX,
+                    playVideoItem: window.playVideoByBankAndIndex,
+                    showToast
+                });
             }
         },
         onDecksSnapshot: (decks, packet = {}) => {
@@ -12268,13 +12320,52 @@ async function init() {
     }
     updateHueButtonsAndBadges();
 
+    function ensureBridgeForHue() {
+        if (!stagelinqClient || typeof stagelinqClient.isConnected !== 'function' || !stagelinqClient.isConnected()) {
+            showToast('⚠️ DJ VFX Bridge is offline — start the Bridge in Launcher to control Philips Hue');
+            return false;
+        }
+        return true;
+    }
+
+    function triggerInitialHueScenePulse() {
+        if (!stagelinqClient || typeof stagelinqClient.sendHueBeat !== 'function') return;
+        const dispatch = () => {
+            if (!isHueActive) return;
+            const liveBpm = (bpmVal ? parseFloat(bpmVal.textContent) : 126.0) || 126.0;
+            stagelinqClient.sendHueBeat({
+                bass: 0.92,
+                smoothedBass: 0.45,
+                bassImpact: 0.92,
+                transientImpulse: 0.85,
+                isOnset: true,
+                mid: 0.65,
+                treble: 0.55,
+                overall: 0.78,
+                sceneColor: vfx.getCurrentSceneColor ? vfx.getCurrentSceneColor() : '#00ffff',
+                scenePalette: vfx.getCurrentScenePalette ? vfx.getCurrentScenePalette() : [],
+                isDrop: false,
+                isStrobe: false,
+                bpm: liveBpm
+            });
+        };
+        // Wait briefly for turnOnLights PUT to finish on the Hue Bridge, then snap lamps to active scene color
+        setTimeout(dispatch, 180);
+    }
+
     function setMasterLightingEnabled(enabled) {
+        if (enabled && !ensureBridgeForHue()) {
+            isHueActive = false;
+            updateHueButtonsAndBadges();
+            return;
+        }
         isHueActive = !!enabled;
         if (enabled) {
             if (stagelinqClient && typeof stagelinqClient.setHueEnabled === 'function') {
                 stagelinqClient.setHueEnabled(true, false);
             }
             isHueLightsOn = true;
+            triggerInitialHueScenePulse();
             showToast('💡 Master Lighting: ENABLED');
         } else {
             dmxState.enabled = false;
@@ -12287,7 +12378,9 @@ async function init() {
         }
         updateHueButtonsAndBadges();
         updateConsoleHealthMiniStrip();
-        broadcastSync({ type: 'set_master_lighting', enabled: isHueActive });
+        if (syncChannel) {
+            try { syncChannel.postMessage({ type: 'set_master_lighting', enabled: isHueActive }); } catch (e) {}
+        }
     }
     window.setMasterLightingEnabled = setMasterLightingEnabled;
 
@@ -12302,41 +12395,53 @@ async function init() {
     // Philips Hue UI Event Listeners
     if (btnHueToggle) {
         btnHueToggle.addEventListener('click', () => {
-            isHueActive = !isHueActive;
+            const nextActive = !isHueActive;
+            if (nextActive && !ensureBridgeForHue()) {
+                return;
+            }
+            isHueActive = nextActive;
             if (isHueActive) {
-                stagelinqClient.setHueConfig({ enabled: true });
-                if (!isHueLightsOn) {
-                    stagelinqClient.turnOnHue(hueTargetGroup);
-                    isHueLightsOn = true;
-                }
+                stagelinqClient.setHueEnabled(true, false);
+                isHueLightsOn = true;
+                triggerInitialHueScenePulse();
                 showToast('💡 Philips Hue Audio Sync: ENABLED');
             } else {
-                stagelinqClient.setHueConfig({ enabled: false });
+                stagelinqClient.setHueEnabled(false, false);
                 showToast('⚪ Philips Hue Audio Sync: DISABLED (Room lights remain on)');
             }
             updateHueButtonsAndBadges();
-            broadcastSync({ type: 'set_hue_enabled', enabled: isHueActive });
+            updateConsoleHealthMiniStrip();
+            if (syncChannel) {
+                try { syncChannel.postMessage({ type: 'set_hue_enabled', enabled: isHueActive }); } catch (e) {}
+            }
             captureCurrentSceneParam('lighting', 'hueSync', isHueActive);
         });
     }
 
     if (btnHuePower) {
         btnHuePower.addEventListener('click', () => {
+            if (!ensureBridgeForHue()) return;
             if (isHueLightsOn) {
                 // Room lights are ON -> Turn them physically OFF
                 stagelinqClient.turnOffHue(hueTargetGroup);
                 isHueLightsOn = false;
                 isHueActive = false;
                 updateHueButtonsAndBadges();
+                updateConsoleHealthMiniStrip();
                 showToast('🌑 Philips Hue: Physical Room Lights Turned OFF');
             } else {
-                // Room lights are OFF -> Turn them physically ON
+                // Room lights are OFF -> Turn them physically ON & enable live audio/scene sync
                 stagelinqClient.turnOnHue(hueTargetGroup);
                 isHueLightsOn = true;
+                isHueActive = true;
                 updateHueButtonsAndBadges();
-                showToast('💡 Philips Hue: Physical Room Lights Turned ON');
+                updateConsoleHealthMiniStrip();
+                triggerInitialHueScenePulse();
+                showToast('💡 Philips Hue: Physical Room Lights Turned ON & Syncing');
             }
-            broadcastSync({ type: 'set_hue_enabled', enabled: isHueActive });
+            if (syncChannel) {
+                try { syncChannel.postMessage({ type: 'set_hue_enabled', enabled: isHueActive }); } catch (e) {}
+            }
             captureCurrentSceneParam('lighting', 'hueSync', isHueActive);
         });
     }
@@ -12479,7 +12584,8 @@ async function init() {
         ']': 21,
         'v': 22, 'V': 22,
         '\\': 23,
-        '\'': 24, '/': 24
+        '\'': 24, '/': 24,
+        'g': 39, 'G': 39
     };
 
     window.addEventListener('keydown', (e) => {
@@ -12533,10 +12639,11 @@ async function init() {
         else if (e.key === 'n' || e.key === 'N') {
             setTrackBannerEnabled(!isTrackBannerEnabled, true);
         }
-        // [C] to toggle Clean Display Mode for Stage / 2nd Screen (also hides Notch bar)
+        // [C] to toggle Clean Display Mode for Stage / 2nd Screen (also hides Notch bar; keeps bottom scene rack hidden)
         else if (!e.altKey && !e.ctrlKey && !e.metaKey && (e.key === 'c' || e.key === 'C')) {
+            document.documentElement.classList.remove('hud-start-hidden');
             hud.classList.toggle('hidden');
-            fxBankPanel.classList.toggle('hidden');
+            if (fxBankPanel) fxBankPanel.classList.add('hidden');
             const isHudHidden = hud.classList.contains('hidden');
             const topNotch = document.getElementById('hud-top-notch');
             if (topNotch) topNotch.classList.toggle('hidden', isHudHidden);
@@ -12563,14 +12670,20 @@ async function init() {
                 document.exitFullscreen().catch(err => console.log(err));
             }
         }
-        // [H] to toggle entire HUD Console / UI, Toolbar & Top Notch Bar
+        // [H] to toggle entire HUD Console / UI & Top Notch Bar (keeps redundant bottom scene menu hidden)
         else if (!e.altKey && !e.ctrlKey && !e.metaKey && (e.key === 'h' || e.key === 'H')) {
+            document.documentElement.classList.remove('hud-start-hidden');
             if (hud) hud.classList.toggle('hidden');
-            if (fxBankPanel) fxBankPanel.classList.toggle('hidden');
+            if (fxBankPanel) fxBankPanel.classList.add('hidden');
             const isHudHidden = !!(hud && hud.classList.contains('hidden'));
             const topNotch = document.getElementById('hud-top-notch');
             if (topNotch) topNotch.classList.toggle('hidden', isHudHidden);
             document.body.style.cursor = isHudHidden ? 'none' : 'default';
+        }
+        // [Alt+B] optional toggle for legacy bottom FX scene rack when not in Detached Console mode
+        else if (e.altKey && (e.key === 'b' || e.key === 'B') && !isControllerMode) {
+            e.preventDefault();
+            if (fxBankPanel) fxBankPanel.classList.toggle('hidden');
         }
         // [O] to open OBS Streaming Manager or Shift+[O] to toggle OBS Output Mute
         else if (e.key === 'o' || e.key === 'O') {

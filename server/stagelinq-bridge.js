@@ -196,6 +196,16 @@ function handleAllDecksOffline() {
 // Unified Handlers for Hardware Telemetry
 function handleDeckUnloaded(deckNum) {
     const currentDeck = deckStatuses.get(deckNum) || { deck: deckNum };
+    const wasLoaded = Boolean(
+        (currentDeck.title && String(currentDeck.title).trim() !== '') ||
+        (currentDeck.artist && String(currentDeck.artist).trim() !== '') ||
+        currentDeck.play ||
+        lastDeckWaveforms.has(deckNum)
+    );
+    if (!wasLoaded) {
+        // Ignore repeated `SongLoaded = false` heartbeats from already-empty decks (e.g. Denon Prime 4 Decks 3 & 4)
+        return;
+    }
     currentDeck.artist = '';
     currentDeck.title = '';
     currentDeck.play = false;
@@ -205,6 +215,7 @@ function handleDeckUnloaded(deckNum) {
     deckStatuses.set(deckNum, currentDeck);
     lastDeckWaveforms.delete(deckNum);
     saveBridgeState();
+    websiteLivePushService.handleDeckStateUpdate({ deck: deckNum, play: false, title: '', artist: '' });
     console.log(`[Universal Bridge] ⏹️ Deck ${deckNum} Unloaded / Disarmed`);
     broadcast({
         type: 'deck_unloaded',
@@ -254,6 +265,18 @@ function handleIncomingTrack(trackData) {
         fader: currentDeck.fader
     });
 
+    // Forward live deck state to Website Live Push 60-second on-air queue (strictly gated by ON/AUTO activation)
+    websiteLivePushService.handleDeckStateUpdate({
+        deck: deckNum,
+        artist: currentDeck.artist,
+        title: currentDeck.title,
+        bpm: currentDeck.bpm,
+        key: trackData.key || currentDeck.key || '',
+        duration: trackData.duration || currentDeck.duration || 0,
+        play: currentDeck.play,
+        fader: currentDeck.fader
+    });
+
     // Query on-the-wire / database pre-analyzed 3-band waveform (Denon Engine m.db / Rekordbox)
     waveformService.getWaveform(currentDeck.artist, currentDeck.title, trackData.trackId).then((wf) => {
         if (wf && wf.samples) {
@@ -277,6 +300,16 @@ function handleIncomingTrack(trackData) {
             lastDeckWaveforms.set(deckNum, wfPacket);
             saveBridgeState();
             broadcast(wfPacket);
+            websiteLivePushService.handleDeckStateUpdate({
+                deck: deckNum,
+                artist: wfPacket.artist,
+                title: wfPacket.title,
+                bpm: wfPacket.bpm,
+                key: wfPacket.key,
+                duration: wfPacket.duration,
+                play: currentDeck.play,
+                fader: currentDeck.fader
+            });
         }
     }).catch(err => console.warn('[Universal Bridge] Waveform lookup notice:', err.message));
 }
@@ -419,8 +452,12 @@ import { recognizeAudio } from './shazam-service.js';
 import { searchAlbumArt } from './artwork-service.js';
 import { FlightDeckService } from './flight-deck-service.js';
 import { createPadDeckService } from './pad-deck-routes.js';
+import { WebsiteLivePushService } from './website-live-push.js';
 
 const flightDeckService = new FlightDeckService();
+const websiteLivePushService = new WebsiteLivePushService({
+    getLiveDecks: () => Array.from(deckStatuses.values())
+});
 const padDeckService = createPadDeckService({
     port: PORT,
     broadcast,
@@ -570,6 +607,11 @@ const server = http.createServer(async (req, res) => {
     // Handle JkMcLaren Flight Deck & Website Sync Endpoints
     if (reqUrl.pathname.startsWith('/api/flightdeck')) {
         if (flightDeckService.handleRequest(req, res, reqUrl)) return;
+    }
+
+    // Handle Dynamic Live Website Tracklist Push & Airtable Schedule Sync (/api/website-live/*)
+    if (reqUrl.pathname.startsWith('/api/website-live')) {
+        if (await websiteLivePushService.handleHttpRequest(req, res, reqUrl)) return;
     }
 
     // Handle Universal Album Art Lookup Endpoint
@@ -1303,10 +1345,12 @@ wss.on('connection', (ws, req) => {
                     type: 'hue_status',
                     ...hueService.getStatus()
                 });
-                broadcast({
-                    type: 'set_master_lighting',
-                    enabled: nextEnabled
-                });
+                if (nextEnabled || msg.turnOffPhysical) {
+                    broadcast({
+                        type: 'set_master_lighting',
+                        enabled: nextEnabled
+                    });
+                }
             } else if (msg.type === 'set_hue_room') {
                 if (msg.room) {
                     hueService.updateConfig({ targetGroup: String(msg.room) });
@@ -1766,11 +1810,39 @@ async function startStageLinq() {
             if (status.currentBpm) {
                 handleIncomingBPM(status.currentBpm, deckNum, 'stagelinq', { isLiveBpm: false });
             }
-            if (status.key || status.genre || status.trackLength || status.masterStatus !== undefined) {
+function normalizeTrackDurationSec(rawVal, sampleRate = 0, totalBeats = 0, bpm = 0) {
+    const n = Number(rawVal);
+    const estFromBeats = (Number(totalBeats) > 0 && Number(bpm) > 40 && Number(bpm) < 300)
+        ? (Number(totalBeats) / Number(bpm)) * 60.0
+        : 0;
+    if (!Number.isFinite(n) || n <= 0) return estFromBeats > 0 ? estFromBeats : 0;
+    // Denon Engine OS / StageLinQ TrackLength arrives in PCM audio samples (e.g. 20,327,849 @ 44.1 kHz = 460.95s)
+    if (n > 250000) {
+        if (Number(sampleRate) >= 22050 && Number(sampleRate) <= 192000) {
+            return n / Number(sampleRate);
+        }
+        const sec44 = n / 44100.0;
+        const sec48 = n / 48000.0;
+        if (estFromBeats > 20) {
+            return Math.abs(sec48 - estFromBeats) < Math.abs(sec44 - estFromBeats) ? sec48 : sec44;
+        }
+        return sec44;
+    }
+    // Milliseconds guard (e.g. 245000 ms -> 245s)
+    if (n > 7200) return n / 1000.0;
+    return n;
+}
+
+// Convert Denon StageLinQ TrackLength & SampleRate into accurate seconds
+            if (status.key || status.genre || status.trackLength || status.sampleRate || status.masterStatus !== undefined) {
                 const currentDeck = deckStatuses.get(deckNum) || { deck: deckNum };
                 if (status.key) currentDeck.key = String(status.key).trim();
                 if (status.genre) currentDeck.genre = String(status.genre).trim();
-                if (status.trackLength && Number(status.trackLength) > 0) currentDeck.duration = Number(status.trackLength);
+                if (status.sampleRate && Number(status.sampleRate) >= 22050) currentDeck.sampleRate = Number(status.sampleRate);
+                if (status.trackLength && Number(status.trackLength) > 0) {
+                    const durSec = normalizeTrackDurationSec(status.trackLength, currentDeck.sampleRate, currentDeck.totalBeats, currentDeck.bpm || currentDeck.trackBpm);
+                    if (durSec > 0) currentDeck.duration = Math.round(durSec * 10) / 10;
+                }
                 if (status.masterStatus !== undefined) currentDeck.master = Boolean(status.masterStatus);
                 currentDeck.isHardware = true;
                 deckStatuses.set(deckNum, currentDeck);
@@ -1815,6 +1887,14 @@ async function startStageLinq() {
                 currentDeck.play = isPlaying;
                 currentDeck.isHardware = true;
                 deckStatuses.set(deckNum, currentDeck);
+                websiteLivePushService.handleDeckStateUpdate({
+                    deck: deckNum,
+                    artist: currentDeck.artist,
+                    title: currentDeck.title,
+                    bpm: currentDeck.bpm,
+                    play: isPlaying,
+                    fader: currentDeck.fader
+                });
                 broadcast({
                     type: 'deck_telemetry',
                     deck: deckNum,
@@ -1936,13 +2016,28 @@ async function startStageLinq() {
                     deckStatuses.set(d, currentDeck);
                 }
             }
+            const srMatch = name.match(/Engine\/Deck(\d+)\/Track\/SampleRate$/i);
+            if (srMatch) {
+                const d = parseInt(srMatch[1], 10);
+                const srVal = Number(json.value ?? json.state);
+                if (Number.isFinite(srVal) && srVal >= 22050 && srVal <= 192000) {
+                    const currentDeck = deckStatuses.get(d) || { deck: d };
+                    currentDeck.sampleRate = srVal;
+                    if (currentDeck._rawTrackLengthSamples > 250000) {
+                        currentDeck.duration = Math.round((currentDeck._rawTrackLengthSamples / srVal) * 10) / 10;
+                    }
+                    deckStatuses.set(d, currentDeck);
+                }
+            }
             const lenMatch = name.match(/Engine\/Deck(\d+)\/Track\/TrackLength$/i);
             if (lenMatch) {
                 const d = parseInt(lenMatch[1], 10);
                 const lenVal = Number(json.value ?? json.state);
                 if (Number.isFinite(lenVal) && lenVal > 0) {
                     const currentDeck = deckStatuses.get(d) || { deck: d };
-                    currentDeck.duration = lenVal;
+                    if (lenVal > 250000) currentDeck._rawTrackLengthSamples = lenVal;
+                    const durSec = normalizeTrackDurationSec(lenVal, currentDeck.sampleRate, currentDeck.totalBeats, currentDeck.bpm || currentDeck.trackBpm);
+                    if (durSec > 0) currentDeck.duration = Math.round(durSec * 10) / 10;
                     currentDeck.isHardware = true;
                     deckStatuses.set(d, currentDeck);
                 }
@@ -2099,6 +2194,14 @@ async function startStageLinq() {
                 currentDeck.play = isPlaying;
                 currentDeck.isHardware = true;
                 deckStatuses.set(d, currentDeck);
+                websiteLivePushService.handleDeckStateUpdate({
+                    deck: d,
+                    artist: currentDeck.artist,
+                    title: currentDeck.title,
+                    bpm: currentDeck.bpm,
+                    play: isPlaying,
+                    fader: currentDeck.fader
+                });
 
                 broadcast({
                     type: 'deck_telemetry',

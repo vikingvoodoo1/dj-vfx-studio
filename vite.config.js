@@ -6,6 +6,7 @@ import { exec } from 'child_process';
 import { recognizeAudio } from './server/shazam-service.js';
 import { searchAlbumArt } from './server/artwork-service.js';
 import { FlightDeckService } from './server/flight-deck-service.js';
+import { WebsiteLivePushService } from './server/website-live-push.js';
 
 const flightDeckService = new FlightDeckService();
 
@@ -13,12 +14,18 @@ function apiHandlerPlugin() {
     return {
         name: 'api-handlers',
         configureServer(server) {
+            const websiteLivePushService = new WebsiteLivePushService();
             server.middlewares.use(async (req, res, next) => {
                 const url = new URL(req.url, `http://${req.headers.host || 'localhost'}`);
 
                 // 0. JkMcLaren Flight Deck & Web Sync Endpoints
                 if (url.pathname.startsWith('/api/flightdeck')) {
                     if (flightDeckService.handleRequest(req, res, url)) return;
+                }
+
+                // 0b. Dynamic Live Website Tracklist Push & Schedule Sync (/api/website-live/*)
+                if (url.pathname.startsWith('/api/website-live')) {
+                    if (await websiteLivePushService.handleHttpRequest(req, res, url)) return;
                 }
 
                 // 1. Universal Album Art Lookup Endpoint
