@@ -2676,6 +2676,7 @@ final class WebsiteLiveSyncService: ObservableObject {
         let recurrence: String?
         let alias: String?
         let link: String?
+        let preRecorded: Bool?
     }
 
     @Published var pushMode: String = "auto" // "auto" | "on" | "off"
@@ -2731,6 +2732,7 @@ final class WebsiteLiveSyncService: ObservableObject {
 
     @Published var isShowLiveNow: Bool = false
     @Published var isShowPreWindow: Bool = false
+    @Published var isShowPreRecorded: Bool = false
     @Published var nextShowBadge: String = "WEB"
     @Published var nextShowTitle: String = "Syncing jkmclaren.com schedule..."
     @Published var nextShowSubtitle: String = "Airtable broadcast timetable"
@@ -3451,6 +3453,7 @@ final class WebsiteLiveSyncService: ObservableObject {
         if let (ev, endDt, isExact) = foundLive, isExact {
             self.isShowLiveNow = true
             self.isShowPreWindow = false
+            self.isShowPreRecorded = (ev.preRecorded == true)
             self.liveShowEndDate = endDt
             self.nextShowStartDate = nil
             self.nextShowBadge = (ev.alias?.isEmpty == false ? ev.alias! : String((ev.station ?? "LIVE").prefix(4)).uppercased())
@@ -3460,6 +3463,7 @@ final class WebsiteLiveSyncService: ObservableObject {
         } else if let (ev, startDt) = bestNext {
             self.isShowLiveNow = false
             self.isShowPreWindow = (foundLive != nil)
+            self.isShowPreRecorded = (ev.preRecorded == true)
             self.liveShowEndDate = nil
             self.nextShowStartDate = startDt
             self.nextShowBadge = (ev.alias?.isEmpty == false ? ev.alias! : String((ev.station ?? "SET").prefix(4)).uppercased())
@@ -3741,7 +3745,9 @@ struct TimeIsBannerView: View {
                     if webSync.isPushingLive { return "● LIVE (\(webSync.pushedTrackCount) tracks)" }
                     if webSync.pushMode == "off" { return "○ Local Only" }
                     if webSync.pushMode == "on" { return "● ON Armed" }
-                    if webSync.isShowLiveNow || webSync.isShowPreWindow { return "● AUTO Armed" }
+                    if webSync.isShowLiveNow || webSync.isShowPreWindow {
+                        return webSync.isShowPreRecorded ? "○ PRE-REC (No Auto)" : "● AUTO Armed"
+                    }
                     return "○ AUTO Standby"
                 }()
 
@@ -4088,9 +4094,20 @@ struct NextScheduledSetStripView: View {
             .background(webSync.isShowLiveNow ? Color(hex: "#FF2A5F").opacity(0.22) : Color(hex: "#00E1FF").opacity(0.14))
             .clipShape(Capsule())
 
-            Text(webSync.isShowLiveNow ? "ON AIR SCHEDULED:" : (webSync.isShowPreWindow ? "STARTING SOON:" : "NEXT SET:"))
+            Text(webSync.isShowLiveNow ? (webSync.isShowPreRecorded ? "ON AIR (PRE-REC):" : "ON AIR SCHEDULED:") : (webSync.isShowPreWindow ? "STARTING SOON:" : "NEXT SET:"))
                 .font(.system(size: 9.5, weight: .black, design: .monospaced))
                 .foregroundColor(webSync.isShowLiveNow ? Color(hex: "#FF5983") : Color(hex: "#00FFCC"))
+
+            if webSync.isShowPreRecorded {
+                Text("📼 PRE-REC")
+                    .font(.system(size: 8.5, weight: .black, design: .monospaced))
+                    .foregroundColor(Color(hex: "#E9D5FF"))
+                    .padding(.horizontal, 6)
+                    .padding(.vertical, 2)
+                    .background(Color(hex: "#A855F7").opacity(0.28))
+                    .clipShape(Capsule())
+                    .overlay(Capsule().stroke(Color(hex: "#C084FC").opacity(0.6), lineWidth: 0.8))
+            }
 
             Text(webSync.nextShowTitle)
                 .font(.system(size: 12, weight: .bold))

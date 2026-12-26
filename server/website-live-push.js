@@ -182,6 +182,7 @@ function evaluateSchedule(events = []) {
         isExactLive,
         isPreWindow,
         isPostGrace: currentMin >= endMin,
+        preRecorded: Boolean(event.preRecorded),
         startedAtIso: startUtc.toISOString(),
         expectedEndAtIso: endUtc.toISOString(),
         remainingMin: Math.max(0, endMin - currentMin)
@@ -236,6 +237,7 @@ function evaluateSchedule(events = []) {
         logo: event.logo || '',
         flyer: event.flyer || '',
         link: event.link || '',
+        preRecorded: Boolean(event.preRecorded),
         startsAtIso: startUtc.toISOString(),
         startsInMs: diffMs
       };
@@ -347,7 +349,8 @@ export class WebsiteLivePushService {
       const isExactLive = Boolean(liveScheduledShow && liveScheduledShow.isExactLive);
 
       // At exact scheduled start (e.g. 13:00:00), auto-activate even if Deck 1 was already looping!
-      if (isExactLive && !this.isSetActivated) {
+      // NEVER auto-activate during a pre-recorded broadcast (preRecorded === true).
+      if (isExactLive && !liveScheduledShow.preRecorded && !this.isSetActivated) {
         const liveDecks = this.getLiveDecksFn ? (this.getLiveDecksFn() || []) : Array.from(this.latestDeckStates.values());
         const hasPlayingDeck = liveDecks.some((d) => this.isDeckOnAirForPublish(d));
         if (hasPlayingDeck) {
@@ -489,7 +492,7 @@ export class WebsiteLivePushService {
     if (this.config.mode === 'off') return false;
     if (this.config.mode === 'on') return true;
     const { liveScheduledShow } = this.getScheduleSnapshot();
-    return Boolean(liveScheduledShow);
+    return Boolean(liveScheduledShow && !liveScheduledShow.preRecorded);
   }
 
   getPublishDelayMs() {
@@ -622,10 +625,10 @@ export class WebsiteLivePushService {
       return;
     }
 
-    // STRICT GATE: In AUTO mode during an exact scheduled show, auto-activate if DJ starts playing
+    // STRICT GATE: In AUTO mode during an exact LIVE (non-pre-recorded) scheduled show, auto-activate if DJ starts playing
     if (!this.isSetActivated && this.config.mode === 'auto') {
       const { liveScheduledShow } = this.getScheduleSnapshot();
-      if (liveScheduledShow && liveScheduledShow.isExactLive) {
+      if (liveScheduledShow && liveScheduledShow.isExactLive && !liveScheduledShow.preRecorded) {
         this.startLiveSet({}).catch(() => {});
       }
     }
