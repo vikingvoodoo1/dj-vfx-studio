@@ -18,3 +18,18 @@ Zero-rebuild dynamic Live Tracklist pipeline (**DJ VFX Studio** → **jkmclaren.
 ## Verification
 - `jkmclaren-dj-website`: Deployed live to Cloudflare Workers, pushed to `origin/main` (`aac9ae7`), verified `d1Bound: true`, `authConfigured: true`, and `Christmas Eve Special` archived (`19 tracks`).
 - `dj-vfx-studio`: Running `npm run launcher:build:mac && npm run verify && npm run build`.
+
+## Post-Show Fixes Completed (Sat Dec 26 — Ready for Sun Dec 27 HorseBox Disco)
+- ✅ **Archived Saturday Selection Live (`NDC • 2026-12-26`)** in Cloudflare D1 (`22 tracks`, `2h 00m`, `#1 Tell Me It's Not Over` → `#22 Stand Up (Eric Kupper Remix)`); removed pre-show #3 & partial-tag duplicate #18; website returned to Standby.
+- ✅ **`jkmclaren-dj-website` (`34a336e`, deployed live & pushed to `origin/main`):** Pinned `.mix-tracklist-link-btn` to the far left of `.mix-stats-pill` (`prepend()` + `order: -1`) in [live-tracklist-window.js](file:///Users/jarikuhanen/agy/jkmclaren-dj-website/src/ui/live-tracklist-window.js) and [live-tracklist.css](file:///Users/jarikuhanen/agy/jkmclaren-dj-website/src/styles/live-tracklist.css).
+- ✅ **Live Tracklist On-Air Mixing Gate & Dedup Hardening ([server/website-live-push.js](file:///Users/jarikuhanen/agy/dj-vfx-studio/server/website-live-push.js), [src/ui/live-website-sync.js](file:///Users/jarikuhanen/agy/dj-vfx-studio/src/ui/live-website-sync.js), [server/website-push-config.json](file:///Users/jarikuhanen/agy/dj-vfx-studio/server/website-push-config.json)):**
+  - Enforced **≥ 75% channel fader** (`minFaderLevel: 0.75`), headphone `cueActive !== true`, and **120s (2 min) continuous on-air dwell** (re-checked right before publish) so queued/blended tracks never push early.
+  - Closed the browser `SessionTracker` bypass on `POST /api/website-live/track` (enforces live hardware deck on-air gate & rejects pre-show timestamps) so pre-show tracks (`14:42`) can never leak into a `15:00` set.
+  - Added in-place artist enrichment (`publishedByTitleInSession`) so `"Live Performance"` partial-tag tracks upgrade in-place instead of duplicating.
+  - Set `airtableSyncEnabled: false` (keeping Airtable separate).
+- ✅ **Scene 29 (`Christmas Ski Village`, FX 28) Canvas2D Cleanup ([src/vfx/ski-village-folie-dancers.js](file:///Users/jarikuhanen/agy/dj-vfx-studio/src/vfx/ski-village-folie-dancers.js)):**
+  - Eliminated all 4 per-frame `createLinearGradient` / `createRadialGradient` allocations in the 12 FPS painter; verified 60.0 FPS (16.67ms avg, 0 errors) on Retina Metal GPU (`npm run bench:scene -- 28`).
+- ✅ **macOS Launcher Active Mode UI & Start Scene Override ([mac-launcher/LauncherApp.swift](file:///Users/jarikuhanen/agy/dj-vfx-studio/mac-launcher/LauncherApp.swift), [src/main.js](file:///Users/jarikuhanen/agy/dj-vfx-studio/src/main.js)):**
+  - Added prominent colored **● ACTIVE MODE** badges + active mode footer on both Chrome & Safari hero cards, plus an interactive **MODE:** switcher pill in the Launch Options strip.
+  - Made `?fx=` / `?scene=` URL param from the Launcher win over stale `localStorage` & initial bridge replay, and stopped cold-boot Chrome tabs from blasting stale `localStorage` scenes over an already-live OBS session.
+- ⏳ **Optional Manual Step (OBS):** Upgrade `/Applications/OBS.app` from Intel `x86_64` (Rosetta 2) to native Apple Silicon (`arm64`) build and remove the stale CoreAudio source logging error `560947818`.

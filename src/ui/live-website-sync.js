@@ -398,6 +398,12 @@ export function initLiveWebsiteSync({ sessionTracker, showToast = () => {} } = {
         if (status.mode === 'off') return;
         if (status.mode === 'auto' && !status.liveScheduledShow) return;
 
+        // Never push historical/stale SessionTracker tracks from before the live show
+        if (trk.timestamp) {
+            const ageMs = Date.now() - (Date.parse(trk.timestamp) || 0);
+            if (ageMs > 60000) return;
+        }
+
         const key = getTrackPushKey(trk);
         if (pushedTrackSignatures.has(key)) return;
         pushedTrackSignatures.add(key);

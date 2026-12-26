@@ -297,15 +297,15 @@ function drawAlpinePartyTables(ctx, rimCol, kickEnv) {
         ctx.moveTo(tb.x + tb.w - 28, tb.y + 12); ctx.lineTo(tb.x + tb.w - 46, tb.y + tb.h - 2);
         ctx.stroke();
 
-        // Heavy Rich Oak Tabletop Planks (clearly visible thick alpine timber slab!)
-        const topGrad = ctx.createLinearGradient(tb.x, tb.y - 2, tb.x, tb.y + 18);
-        topGrad.addColorStop(0.0, '#b87a48');
-        topGrad.addColorStop(0.35, '#8c532c');
-        topGrad.addColorStop(1.0, '#462614');
-        ctx.fillStyle = topGrad;
+        // Heavy Rich Oak Tabletop Planks (layered flat fills — zero per-frame gradient allocs!)
+        ctx.fillStyle = '#7c4825';
         ctx.beginPath();
         ctx.roundRect(tb.x - 4, tb.y - 2, tb.w + 8, 17, 4);
         ctx.fill();
+        ctx.fillStyle = '#b47746';
+        ctx.fillRect(tb.x - 2, tb.y - 1, tb.w + 4, 5);
+        ctx.fillStyle = '#462614';
+        ctx.fillRect(tb.x - 2, tb.y + 10, tb.w + 4, 5);
 
         // Crisp plank seam & bright warm club rim-highlight along front lip of table
         ctx.strokeStyle = 'rgba(34, 16, 8, 0.55)';
@@ -404,14 +404,14 @@ function drawSnowballFights(ctx, elapsedTime) {
                 ctx.fill();
             }
 
-            // Crisp glowing white snowball in mid-air
-            const sbGlow = ctx.createRadialGradient(sx, sy, 2, sx, sy, 14);
-            sbGlow.addColorStop(0.0, 'rgba(255, 255, 255, 0.95)');
-            sbGlow.addColorStop(0.5, 'rgba(186, 228, 255, 0.45)');
-            sbGlow.addColorStop(1.0, 'rgba(186, 228, 255, 0.0)');
-            ctx.fillStyle = sbGlow;
+            // Crisp glowing white snowball in mid-air (layered translucent rings — zero radial gradient allocs!)
+            ctx.fillStyle = 'rgba(186, 228, 255, 0.24)';
             ctx.beginPath();
-            ctx.arc(sx, sy, 14, 0, Math.PI * 2);
+            ctx.arc(sx, sy, 13.5, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.fillStyle = 'rgba(225, 245, 255, 0.45)';
+            ctx.beginPath();
+            ctx.arc(sx, sy, 9.2, 0, Math.PI * 2);
             ctx.fill();
 
             ctx.fillStyle = '#ffffff';
@@ -1176,12 +1176,8 @@ function drawHeroStagePerformers(ctx, anim, rimCol) {
     ctx.save();
     ctx.translate(512, 236 - djBob);
 
-    // Broad quilted black-and-gold DJ bomber jacket torso
-    const djGrad = ctx.createLinearGradient(-20, -40, 20, 4);
-    djGrad.addColorStop(0.0, '#2e3852');
-    djGrad.addColorStop(0.5, '#181e2e');
-    djGrad.addColorStop(1.0, '#0d101a');
-    ctx.fillStyle = djGrad;
+    // Broad quilted black-and-gold DJ bomber jacket torso (flat fill + subtle top highlight — zero gradient allocs!)
+    ctx.fillStyle = '#1b2234';
     ctx.beginPath();
     ctx.moveTo(-18, -32);
     ctx.quadraticCurveTo(0, -37, 18, -32);
@@ -1189,6 +1185,8 @@ function drawHeroStagePerformers(ctx, anim, rimCol) {
     ctx.lineTo(-15, 4);
     ctx.closePath();
     ctx.fill();
+    ctx.fillStyle = 'rgba(72, 92, 132, 0.35)';
+    ctx.fillRect(-14, -32, 28, 10);
     // Gold collar lapels & stage neon shoulder rim
     ctx.strokeStyle = '#ffd458';
     ctx.lineWidth = 2.4;
@@ -1321,15 +1319,16 @@ function drawHeroStagePerformers(ctx, anim, rimCol) {
     ctx.fill();
     ctx.stroke();
 
-    // Pulsing golden acoustic shimmer bursting out of the sax bell on mids/treble!
+    // Pulsing golden acoustic shimmer bursting out of the sax bell on mids/treble (layered flat circles — zero gradient allocs!)
     if (mid > 0.18 || treble > 0.2) {
         const glowR = 14 + mid * 22 + treble * 14;
-        const sg = ctx.createRadialGradient(35, -16, 2, 35, -16, glowR);
-        sg.addColorStop(0.0, 'rgba(255, 246, 186, 0.78)');
-        sg.addColorStop(1.0, 'rgba(255, 190, 50, 0.0)');
-        ctx.fillStyle = sg;
+        ctx.fillStyle = 'rgba(255, 204, 72, 0.22)';
         ctx.beginPath();
         ctx.arc(35, -16, glowR, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = 'rgba(255, 246, 186, 0.45)';
+        ctx.beginPath();
+        ctx.arc(35, -16, glowR * 0.52, 0, Math.PI * 2);
         ctx.fill();
     }
     ctx.restore();

@@ -24,15 +24,17 @@ const __dirname = path.dirname(__filename);
 const CONFIG_PATH = path.join(__dirname, 'website-push-config.json');
 const LOCAL_WEBSITE_EVENTS_FALLBACK = path.resolve(__dirname, '..', '..', 'jkmclaren-dj-website', 'public', 'events.json');
 const SCHEDULE_REFRESH_MS = 5 * 60 * 1000;
-const TRACK_PUBLISH_DELAY_MS = 60 * 1000; // Wait 60 seconds after track starts playing on-air
+const TRACK_PUBLISH_DELAY_MS = 120 * 1000; // Wait 2 minutes on-air (>= 75% fader) before publishing
+const DEFAULT_MIN_FADER_LEVEL = 0.75; // Channel fader must be >= 75% (3/4 to full) to count as live on-air
 const HEARTBEAT_INTERVAL_MS = 45 * 1000;
 
 const DEFAULT_CONFIG = {
   endpointUrl: 'https://jkmclaren.com',
   mode: 'auto', // 'auto' | 'on' | 'off'
   pushSecret: '',
-  publishDelaySec: 60,
-  airtableSyncEnabled: true,
+  publishDelaySec: 120,
+  minFaderLevel: DEFAULT_MIN_FADER_LEVEL,
+  airtableSyncEnabled: false,
   airtableTracklistTable: 'Tracklists',
   braveSearchApiKey: '',
   spotifyClientId: '',
@@ -257,6 +259,15 @@ function trackSignature(artist = '', title = '') {
   return `${String(artist || '').trim().toLowerCase()}:::${String(title || '').trim().toLowerCase()}`;
 }
 
+function normalizedTitleKey(title = '') {
+  return String(title || '').trim().toLowerCase();
+}
+
+function isGenericArtistName(artist = '') {
+  const a = String(artist || '').trim();
+  return !a || /^live performance$/i.test(a) || /^unknown artist$/i.test(a);
+}
+
 function cleanTrackArtistTitle(rawArtist = '', rawTitle = '') {
   let artist = String(rawArtist || '').trim();
   let title = String(rawTitle || '').trim().replace(/\.(mp3|wav|flac|aiff|aif|m4a|ogg|aac)$/i, '').trim();
@@ -307,9 +318,10 @@ export class WebsiteLivePushService {
     this.lastPushError = '';
     this.lastPushResult = '';
 
-    // 60-second On-Air Stability Queue (keyed by deck 1..4)
+    // On-Air Stability Queue (keyed by deck 1..4)
     this.pendingByDeck = new Map();
     this.publishedSigsInSession = new Set();
+    this.publishedByTitleInSession = new Map();
     this.latestDeckStates = new Map();
 
     this.refreshSchedule().catch(() => {});
@@ -337,7 +349,7 @@ export class WebsiteLivePushService {
       // At exact scheduled start (e.g. 13:00:00), auto-activate even if Deck 1 was already looping!
       if (isExactLive && !this.isSetActivated) {
         const liveDecks = this.getLiveDecksFn ? (this.getLiveDecksFn() || []) : Array.from(this.latestDeckStates.values());
-        const hasPlayingDeck = liveDecks.some((d) => d && d.play && d.title && d.title !== 'No Track Loaded' && d.title !== '—');
+        const hasPlayingDeck = liveDecks.some((d) => this.isDeckOnAirForPublish(d));
         if (hasPlayingDeck) {
           console.log(`[Website Live Push] ⏰ AUTO scheduled show "${liveScheduledShow.title}" is now LIVE — activating automatically!`);
           // Hydrate latestDeckStates from live bridge decks before startLiveSet queues them
@@ -380,8 +392,11 @@ export class WebsiteLivePushService {
     }
     loaded.endpointUrl = (loaded.endpointUrl || 'https://jkmclaren.com').replace(/\/+$/, '');
     loaded.publishDelaySec = Number.isFinite(Number(loaded.publishDelaySec))
-      ? Math.max(0, Math.min(300, Math.round(Number(loaded.publishDelaySec))))
-      : 60;
+      ? Math.max(0, Math.min(360, Math.round(Number(loaded.publishDelaySec))))
+      : 120;
+    loaded.minFaderLevel = Number.isFinite(Number(loaded.minFaderLevel))
+      ? Math.max(0.05, Math.min(1.0, Number(loaded.minFaderLevel)))
+      : DEFAULT_MIN_FADER_LEVEL;
     return loaded;
   }
 
@@ -394,7 +409,11 @@ export class WebsiteLivePushService {
       next.mode = patch.mode.toLowerCase();
     }
     if (patch.publishDelaySec !== undefined && Number.isFinite(Number(patch.publishDelaySec))) {
-      next.publishDelaySec = Math.max(0, Math.min(300, Math.round(Number(patch.publishDelaySec))));
+      next.publishDelaySec = Math.max(0, Math.min(360, Math.round(Number(patch.publishDelaySec))));
+    }
+    if (patch.minFaderLevel !== undefined && Number.isFinite(Number(patch.minFaderLevel))) {
+      const rawF = Number(patch.minFaderLevel);
+      next.minFaderLevel = Math.max(0.05, Math.min(1.0, rawF > 1.5 ? rawF / 100 : rawF));
     }
     if (typeof patch.airtableSyncEnabled === 'boolean') {
       next.airtableSyncEnabled = patch.airtableSyncEnabled;
@@ -511,12 +530,30 @@ export class WebsiteLivePushService {
     this.pendingByDeck.clear();
   }
 
+  getMinFaderLevel() {
+    const f = Number(this.config.minFaderLevel);
+    return Number.isFinite(f) ? Math.max(0.05, Math.min(1.0, f)) : DEFAULT_MIN_FADER_LEVEL;
+  }
+
+  isDeckOnAirForPublish(deckState) {
+    if (!deckState || !deckState.play) return false;
+    const title = String(deckState.title || '').trim();
+    if (!title || title === 'No Track Loaded' || title === '—') return false;
+    if (deckState.cueActive === true) return false;
+    if (deckState.fader !== undefined && deckState.fader !== null) {
+      const f = Number(deckState.fader);
+      if (Number.isFinite(f) && f < this.getMinFaderLevel()) return false;
+    }
+    return true;
+  }
+
   getPublicStatus() {
     const { liveScheduledShow, nextScheduledShow } = this.getScheduleSnapshot();
     return {
       ok: true,
       mode: this.config.mode,
-      publishDelaySec: this.config.publishDelaySec ?? 60,
+      publishDelaySec: this.config.publishDelaySec ?? 120,
+      minFaderLevel: this.getMinFaderLevel(),
       endpointUrl: this.config.endpointUrl,
       secretConfigured: Boolean(this.config.pushSecret),
       braveConfigured: Boolean(this.config.braveSearchApiKey),
@@ -563,11 +600,13 @@ export class WebsiteLivePushService {
         ? deckState.artworkUrl
         : (prev.artworkUrl || ''),
       play: deckState.play !== undefined ? Boolean(deckState.play) : Boolean(prev.play),
-      fader: deckState.fader !== undefined ? deckState.fader : prev.fader
+      fader: deckState.fader !== undefined ? deckState.fader : prev.fader,
+      cueActive: deckState.cueActive !== undefined ? Boolean(deckState.cueActive) : Boolean(prev.cueActive)
     };
 
     // If track changed on this deck, reset stale key/duration/artwork from previous track
-    if (deckState.title && prev.title && trackSignature(deckState.artist || prev.artist, deckState.title) !== trackSignature(prev.artist, prev.title)) {
+    if (deckState.title && prev.title && normalizedTitleKey(deckState.title) !== normalizedTitleKey(prev.title)) {
+      merged.artist = deckState.artist !== undefined ? String(deckState.artist || '').trim() : '';
       merged.key = (deckState.key && deckState.key !== '—') ? String(deckState.key).trim() : '';
       merged.duration = Number(deckState.duration) > 0 ? normalizeDurationSeconds(deckState.duration) : 0;
       merged.artworkUrl = (typeof deckState.artworkUrl === 'string' && deckState.artworkUrl.startsWith('http')) ? deckState.artworkUrl : '';
@@ -575,14 +614,10 @@ export class WebsiteLivePushService {
 
     this.latestDeckStates.set(deck, merged);
 
-    // If deck stopped or unloaded -> cancel any pending 60s countdown on this deck
-    if (!merged.play || !merged.title || merged.title === 'No Track Loaded' || merged.title === '—') {
-      this.clearPendingForDeck(deck);
-      return;
-    }
-
-    // If deck fader is explicitly down (cued off-air in headphones) -> cancel pending countdown
-    if (merged.fader !== undefined && Number(merged.fader) <= 0.05) {
+    // STRICT ON-AIR MIXING GATE:
+    // Cancel any pending countdown whenever deck is stopped, unloaded, cued in headphones,
+    // or channel fader is below the on-air threshold (default 75% / 3/4 to full).
+    if (!this.isDeckOnAirForPublish(merged)) {
       this.clearPendingForDeck(deck);
       return;
     }
@@ -638,18 +673,52 @@ export class WebsiteLivePushService {
     if (!title) return { ok: false, error: 'Missing track title' };
 
     const sig = trackSignature(artist, title);
+    const titleKey = normalizedTitleKey(title);
 
-    // Already published in this active set? Allow silent enrichment update if new key/duration/art arrived,
-    // without restarting the 60s timer!
+    // Guard against pre-show timestamps (e.g. a track cued at 14:42 leaking into a 15:00 set)
+    if (!trackPayload.immediate && this.sessionStartedAtMs > 0 && trackPayload.timestamp) {
+      const tsMs = Date.parse(trackPayload.timestamp);
+      if (Number.isFinite(tsMs) && tsMs < this.sessionStartedAtMs - 15000) {
+        return { ok: true, skipped: true, reason: 'pre_show_timestamp', status: this.getPublicStatus() };
+      }
+    }
+
+    // Already published in this active set?
     if (this.publishedSigsInSession.has(sig)) {
       return { ok: true, skipped: true, reason: 'already_published', status: this.getPublicStatus() };
     }
 
+    // If this exact title was already published with a generic artist ("Live Performance")
+    // and the real artist just resolved, upgrade the existing row in-place instead of duplicating!
+    const priorByTitle = this.publishedByTitleInSession.get(titleKey);
+    if (priorByTitle) {
+      if (isGenericArtistName(priorByTitle.artist) && !isGenericArtistName(artist) && priorByTitle.trackId) {
+        this.publishedSigsInSession.add(sig);
+        priorByTitle.artist = artist;
+        priorByTitle.sig = sig;
+        this.postToWebsite('/api/live/track/update', {
+          trackId: priorByTitle.trackId,
+          artist,
+          title,
+          ...(trackPayload.key ? { key: trackPayload.key } : {}),
+          ...(Number(trackPayload.bpm) > 40 ? { bpm: Number(trackPayload.bpm) } : {}),
+          ...(Number(trackPayload.duration) > 0 ? { durationSec: normalizeDurationSeconds(trackPayload.duration) } : {})
+        }).catch(() => {});
+      }
+      return { ok: true, skipped: true, reason: 'already_published_title', status: this.getPublicStatus() };
+    }
+
     const existing = this.pendingByDeck.get(deck);
-    if (existing && existing.sig === sig) {
+    const samePendingTitle = existing && normalizedTitleKey(existing.track.title) === titleKey;
+    if (existing && (existing.sig === sig || samePendingTitle)) {
+      // Upgrade generic artist ("Live Performance") -> real artist in-place without restarting dwell timer
+      if (isGenericArtistName(existing.track.artist) && !isGenericArtistName(artist)) {
+        existing.track.artist = artist;
+        existing.sig = sig;
+      }
       // Merge richer metadata (e.g. waveform key/duration arriving 2s after track load) into pending item
       if (trackPayload.key && !existing.track.key) existing.track.key = trackPayload.key;
-      if (Number(trackPayload.duration) > 0 && !existing.track.duration) existing.track.duration = Number(trackPayload.duration);
+      if (Number(trackPayload.duration) > 0 && !existing.track.duration) existing.track.duration = normalizeDurationSeconds(trackPayload.duration);
       if (Number(trackPayload.bpm) > 40 && !existing.track.bpm) existing.track.bpm = Number(trackPayload.bpm);
       if (trackPayload.artworkUrl && !existing.track.artworkUrl) existing.track.artworkUrl = trackPayload.artworkUrl;
       return {
@@ -660,11 +729,16 @@ export class WebsiteLivePushService {
       };
     }
 
-    // Cancel any previous pending track on this deck (DJ changed track before 60s elapsed!)
+    // Cancel any previous pending track on this deck (DJ changed track before dwell elapsed!)
     this.clearPendingForDeck(deck);
 
     const delayMs = trackPayload.immediate ? 0 : this.getPublishDelayMs();
     const publishAtMs = Date.now() + delayMs;
+    const rawTsMs = trackPayload.timestamp ? Date.parse(trackPayload.timestamp) : NaN;
+    const safePlayedAtIso = (Number.isFinite(rawTsMs) && (!this.sessionStartedAtMs || rawTsMs >= this.sessionStartedAtMs - 15000))
+      ? new Date(rawTsMs).toISOString()
+      : new Date().toISOString();
+
     const queuedTrack = {
       id: trackPayload.id || `trk_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
       deck,
@@ -674,19 +748,28 @@ export class WebsiteLivePushService {
       bpm: trackPayload.bpm || null,
       duration: normalizeDurationSeconds(trackPayload.duration || trackPayload.durationSec || 0),
       artworkUrl: trackPayload.artworkUrl || '',
-      timestamp: trackPayload.timestamp || new Date().toISOString()
+      timestamp: safePlayedAtIso
     };
 
     const timer = setTimeout(() => {
       const current = this.pendingByDeck.get(deck);
-      if (!current || current.sig !== sig) return;
+      if (!current || normalizedTitleKey(current.track.title) !== titleKey) return;
       this.pendingByDeck.delete(deck);
 
-      // Re-verify gate & deck state right before publishing!
+      // Re-verify gate, play state, fader >= 75%, and CUE-off right before publishing!
       if (!this.isSetActivated || !this.isModePermittedNow()) return;
       const liveDeck = this.latestDeckStates.get(deck);
-      if (liveDeck && liveDeck.title && trackSignature(liveDeck.artist, liveDeck.title) === sig && liveDeck.play === false) {
-        return; // Stopped before 60s elapsed
+      if (liveDeck && liveDeck.title && normalizedTitleKey(liveDeck.title) === titleKey) {
+        if (!this.isDeckOnAirForPublish(liveDeck)) {
+          return; // Stopped, cued, or fader dropped below threshold before dwell elapsed
+        }
+        // Pull any last-second artist/key/duration enrichment that landed during the dwell window
+        if (isGenericArtistName(current.track.artist) && !isGenericArtistName(liveDeck.artist)) {
+          current.track.artist = liveDeck.artist;
+        }
+        if (!current.track.key && liveDeck.key) current.track.key = liveDeck.key;
+        if (!current.track.duration && liveDeck.duration) current.track.duration = normalizeDurationSeconds(liveDeck.duration);
+        if (!current.track.bpm && liveDeck.bpm > 40) current.track.bpm = liveDeck.bpm;
       }
 
       this.publishTrackNow(current.track).catch((err) => {
@@ -791,12 +874,13 @@ export class WebsiteLivePushService {
       if (!res.data.resumed) {
         this.pushedTrackCount = 0;
         this.publishedSigsInSession.clear();
+        this.publishedByTitleInSession.clear();
       }
       this.lastPushResult = `LIVE: ${title}`;
 
-      // If a hardware deck is ALREADY actively playing right now, start its 60s timer immediately!
+      // If a hardware deck is ALREADY actively playing on-air (>= 75% fader), start its dwell timer immediately!
       for (const deckState of this.latestDeckStates.values()) {
-        if (deckState.play && deckState.title && (deckState.fader === undefined || Number(deckState.fader) > 0.05)) {
+        if (this.isDeckOnAirForPublish(deckState)) {
           this.queueTrackWithDelay({
             deck: deckState.deck,
             artist: deckState.artist || 'Live Performance',
@@ -883,7 +967,13 @@ export class WebsiteLivePushService {
     const res = await this.postToWebsite('/api/live/track', body);
     if (res.ok) {
       this.isPushingLive = true;
-      this.publishedSigsInSession.add(trackSignature(artist, title));
+      const publishedSig = trackSignature(artist, title);
+      this.publishedSigsInSession.add(publishedSig);
+      this.publishedByTitleInSession.set(normalizedTitleKey(title), {
+        trackId: res.data?.track?.id || body.trackId || '',
+        artist,
+        sig: publishedSig
+      });
       if (res.data?.setId) this.activeRemoteSetId = res.data.setId;
       if (typeof res.data?.trackCount === 'number') this.pushedTrackCount = res.data.trackCount;
       else this.pushedTrackCount++;
@@ -920,6 +1010,7 @@ export class WebsiteLivePushService {
       this.isPushingLive = false;
       this.clearAllPendingTimers();
       this.publishedSigsInSession.clear();
+      this.publishedByTitleInSession.clear();
       this.activeRemoteSetId = '';
       this.activeRemoteSetTitle = '';
       this.activeRemoteStation = '';
@@ -937,6 +1028,7 @@ export class WebsiteLivePushService {
     this.activeRemoteSetId = '';
     this.pushedTrackCount = 0;
     this.publishedSigsInSession.clear();
+    this.publishedByTitleInSession.clear();
 
     // Wipe ANY previous live playlist/tracks so Demo starts 100% clean
     await this.postToWebsite('/api/live/clear', { scope: 'live' });
@@ -1029,6 +1121,7 @@ export class WebsiteLivePushService {
     this.activeRemoteShowDate = '';
     this.pushedTrackCount = 0;
     this.publishedSigsInSession.clear();
+    this.publishedByTitleInSession.clear();
     if (res.ok) {
       this.lastPushResult = 'Set finished & moved to Set Tracklists Archive';
     }
@@ -1190,6 +1283,17 @@ export class WebsiteLivePushService {
 
     if (req.method === 'POST' && p === '/api/website-live/track') {
       const body = await this.readJsonBody(req);
+      // When hardware bridge decks are live, enforce the exact same >=75% fader + on-air gate
+      // so browser SessionTracker events never push cued/off-air or pre-show tracks!
+      if (!body.force && !this.isDemoMode && this.latestDeckStates.size > 0) {
+        const deckNum = Number(body.deck) || 1;
+        const hwDeck = this.latestDeckStates.get(deckNum);
+        const reqTitleKey = normalizedTitleKey(cleanTrackArtistTitle(body.artist, body.title).title);
+        if (!hwDeck || !this.isDeckOnAirForPublish(hwDeck) || normalizedTitleKey(hwDeck.title) !== reqTitleKey) {
+          this.sendJson(res, 200, { ok: true, skipped: true, reason: 'hardware_deck_not_on_air', status: this.getPublicStatus() });
+          return true;
+        }
+      }
       const result = this.queueTrackWithDelay(body);
       this.sendJson(res, 200, result);
       return true;
@@ -1238,8 +1342,11 @@ export class WebsiteLivePushService {
           const cleaned = cleanTrackArtistTitle(body.artist, body.title);
           this.publishedSigsInSession.delete(trackSignature(cleaned.artist, cleaned.title));
           this.publishedSigsInSession.delete(trackSignature(body.artist, body.title));
+          this.publishedByTitleInSession.delete(normalizedTitleKey(cleaned.title));
+          this.publishedByTitleInSession.delete(normalizedTitleKey(body.title));
         } else {
           this.publishedSigsInSession.clear();
+          this.publishedByTitleInSession.clear();
         }
         this.airtableSync.deleteTrack(body.trackId || body.id).catch(() => {});
       }

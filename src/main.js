@@ -2777,6 +2777,10 @@ async function init() {
         } else if (msg.type === 'set_obs_overlay') {
             setOBSOverlayMode(msg.overlay, false);
         } else if (msg.type === 'set_fx') {
+            // If Launcher passed an explicit ?fx=N URL param, don't let stale initial bridge replay clobber it!
+            if (window.__djExplicitStartFxLockUntil && performance.now() < window.__djExplicitStartFxLockUntil && Number(msg.fx) !== Number(window.__djExplicitStartFx)) {
+                return;
+            }
             selectFX(msg.fx, false);
             try { localStorage.setItem('dj_vfx_current_fx', String(msg.fx)); } catch (e) {}
         } else if (msg.type === 'set_cyber_video') {
@@ -7140,7 +7144,20 @@ async function init() {
             }
         }
         if (initialFX !== null && initialFX >= 0 && initialFX < TOTAL_FX) {
+            // Explicit ?fx= / ?scene= URL param from Mac Launcher ALWAYS wins over stale localStorage & bridge replay
+            window.__djExplicitStartFx = initialFX;
+            window.__djExplicitStartFxLockUntil = performance.now() + 2500;
             selectFX(initialFX, false);
+            try { localStorage.setItem('dj_vfx_current_fx', String(initialFX)); } catch (e) {}
+            if (!isOBSMode && typeof broadcastSync === 'function') {
+                broadcastSync({ type: 'set_fx', fx: initialFX });
+                // Re-broadcast once after WS bridge handshake settles so OBS/Stage obey Launcher Start Scene
+                setTimeout(() => {
+                    if (vfx && vfx.getCurrentFX() === initialFX) {
+                        broadcastSync({ type: 'set_fx', fx: initialFX });
+                    }
+                }, 900);
+            }
         } else {
             const savedFX = localStorage.getItem('dj_vfx_current_fx');
             if (savedFX !== null) {
@@ -7153,9 +7170,8 @@ async function init() {
             } else if (typeof applySceneProfile === 'function') {
                 applySceneProfile(0);
             }
-        }
-        if (!isOBSMode && typeof broadcastSync === 'function') {
-            broadcastSync({ type: 'set_fx', fx: vfx.getCurrentFX() });
+            // Note: Do NOT immediately broadcast stale localStorage FX over an already-live Bridge/OBS session on cold open.
+            // The bridge's live set_fx sync will align this window to the running show (or user clicks any scene to broadcast).
         }
     } catch (e) {
         if (typeof applySceneProfile === 'function') {

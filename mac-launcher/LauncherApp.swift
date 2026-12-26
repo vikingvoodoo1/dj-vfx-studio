@@ -5135,6 +5135,7 @@ struct LauncherRootView: View {
         let targetScreenName = controller.activeTargetDisplay?.name ?? "Primary Screen"
         let chromeLaunching = controller.isLaunching && controller.config.preferredBrowser == "chrome"
         let isRecommended = (controller.recommendedBrowserId == "chrome")
+        let activeMode = controller.defaultModeObj
 
         return Button(action: {
             controller.launchInBrowser("chrome")
@@ -5168,6 +5169,16 @@ struct LauncherRootView: View {
                                 .background(Color(hex: "#00F2FE").opacity(0.14))
                                 .clipShape(RoundedRectangle(cornerRadius: 4))
 
+                            Text("● \(activeMode.title.uppercased())")
+                                .font(.system(size: 8.5, weight: .black, design: .monospaced))
+                                .foregroundColor(Color(hex: activeMode.accentHex))
+                                .padding(.horizontal, 6)
+                                .padding(.vertical, 2)
+                                .background(Color(hex: activeMode.accentHex).opacity(0.18))
+                                .clipShape(Capsule())
+                                .overlay(Capsule().stroke(Color(hex: activeMode.accentHex).opacity(0.55), lineWidth: 0.8))
+                                .lineLimit(1)
+
                             Text("⌘⏎")
                                 .font(.system(size: 9, weight: .bold, design: .monospaced))
                                 .foregroundColor(Color.white.opacity(0.55))
@@ -5188,10 +5199,10 @@ struct LauncherRootView: View {
 
                 HStack(spacing: 8) {
                     Text(chromeLaunching
-                         ? "Starting Visuals & Decks Bridge..."
-                         : "🖥️ \(fsSuffix) on \(targetScreenName) • \(isRecommended ? controller.recommendedBrowserReason : "Full StageLinQ + Hue sync")")
-                        .font(.system(size: 10, weight: .medium))
-                        .foregroundColor(Color(hex: "#94A3B8"))
+                         ? "Starting \(activeMode.title)..."
+                         : "🎯 \(activeMode.title) • 🖥️ \(fsSuffix) on \(targetScreenName)")
+                        .font(.system(size: 10, weight: .semibold))
+                        .foregroundColor(Color(hex: "#CBD5E1"))
                         .lineLimit(1)
                     Spacer()
                     HStack(spacing: 5) {
@@ -5255,6 +5266,7 @@ struct LauncherRootView: View {
         let targetScreenName = controller.activeTargetDisplay?.name ?? "Primary Screen"
         let safariLaunching = controller.isLaunching && controller.config.preferredBrowser == "safari"
         let isRecommended = (controller.recommendedBrowserId == "safari")
+        let activeMode = controller.defaultModeObj
 
         return Button(action: {
             controller.launchInBrowser("safari")
@@ -5288,6 +5300,16 @@ struct LauncherRootView: View {
                                 .background(Color(hex: "#38BDF8").opacity(0.14))
                                 .clipShape(RoundedRectangle(cornerRadius: 4))
                                 .lineLimit(1)
+
+                            Text("● \(activeMode.title.uppercased())")
+                                .font(.system(size: 8.5, weight: .black, design: .monospaced))
+                                .foregroundColor(Color(hex: activeMode.accentHex))
+                                .padding(.horizontal, 6)
+                                .padding(.vertical, 2)
+                                .background(Color(hex: activeMode.accentHex).opacity(0.18))
+                                .clipShape(Capsule())
+                                .overlay(Capsule().stroke(Color(hex: activeMode.accentHex).opacity(0.55), lineWidth: 0.8))
+                                .lineLimit(1)
                         }
 
                         Text("START IN SAFARI")
@@ -5305,10 +5327,10 @@ struct LauncherRootView: View {
 
                 HStack(spacing: 8) {
                     Text(safariLaunching
-                         ? "Starting Visuals & Decks Bridge..."
-                         : "🖥️ \(fsSuffix) on \(targetScreenName) • \(isRecommended ? controller.recommendedBrowserReason : "Ultra-efficient portable playback")")
-                        .font(.system(size: 10, weight: .medium))
-                        .foregroundColor(Color(hex: "#94A3B8"))
+                         ? "Starting \(activeMode.title)..."
+                         : "🎯 \(activeMode.title) • 🖥️ \(fsSuffix) on \(targetScreenName)")
+                        .font(.system(size: 10, weight: .semibold))
+                        .foregroundColor(Color(hex: "#CBD5E1"))
                         .lineLimit(1)
                     Spacer()
                     HStack(spacing: 5) {
@@ -5443,10 +5465,42 @@ struct LauncherRootView: View {
 
                 Spacer()
 
-                Text(def.shortTitle)
-                    .font(.system(size: 10.5, weight: .semibold))
-                    .foregroundColor(Color.white.opacity(0.45))
-                    .lineLimit(1)
+                Menu {
+                    ForEach(ALL_MODES) { mode in
+                        Button(action: {
+                            controller.setDefaultMode(mode.id)
+                        }) {
+                            Text(controller.config.defaultMode == mode.id ? "✓ \(mode.shortTitle)" : "   \(mode.shortTitle)")
+                        }
+                    }
+                } label: {
+                    HStack(spacing: 6) {
+                        Circle()
+                            .fill(Color(hex: def.accentHex))
+                            .frame(width: 7, height: 7)
+                        Text("MODE:")
+                            .font(.system(size: 9.5, weight: .black, design: .monospaced))
+                            .foregroundColor(Color.white.opacity(0.65))
+                        Text(def.title)
+                            .font(.system(size: 11, weight: .bold))
+                            .foregroundColor(Color(hex: def.accentHex))
+                            .lineLimit(1)
+                        Image(systemName: "chevron.up.chevron.down")
+                            .font(.system(size: 9, weight: .bold))
+                            .foregroundColor(Color(hex: def.accentHex).opacity(0.8))
+                    }
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 5)
+                    .background(Color(hex: def.accentHex).opacity(0.14))
+                    .clipShape(RoundedRectangle(cornerRadius: 7))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 7)
+                            .stroke(Color(hex: def.accentHex).opacity(0.45), lineWidth: 1)
+                    )
+                }
+                .menuStyle(.borderlessButton)
+                .fixedSize()
+                .help("Active Launch Mode — click to switch startup preset")
 
                 Button(action: {
                     controller.openConsoleTab()
