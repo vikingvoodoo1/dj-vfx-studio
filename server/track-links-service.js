@@ -505,32 +505,22 @@ export async function resolveTrackStoreLinks(artist = '', title = '', credential
 
   const hasDjStore = Boolean(traxsource || beatport || juno || bandcamp);
 
-  // 2. Fallback to Spotify / Apple Music / Deezer ONLY if no DJ store matched
-  if (!hasDjStore) {
-    const [spMatch, amMatch, dzMatch] = await Promise.all([
-      searchSpotifyApi(rawArtist, rawTitle, spotifyId, spotifySecret),
-      searchAppleMusicApi(rawArtist, rawTitle),
-      searchDeezerApi(rawArtist, rawTitle)
-    ]);
+  // 2. Also resolve Spotify (via official API or Brave free credits) & free Apple Music alongside DJ stores
+  const [spMatch, amMatch, dzMatch] = await Promise.all([
+    searchSpotifyApi(rawArtist, rawTitle, spotifyId, spotifySecret),
+    searchAppleMusicApi(rawArtist, rawTitle),
+    hasDjStore ? Promise.resolve({ url: '', artworkUrl: '', durationSec: 0 }) : searchDeezerApi(rawArtist, rawTitle)
+  ]);
 
-    spotify = spMatch.url || mbRels.spotify || '';
-    if (!spotify && braveKey) {
-      spotify = await searchSpotifyViaBrave(rawArtist, rawTitle, braveKey);
-    }
-    appleMusic = amMatch.url || mbRels.appleMusic || '';
-    deezer = dzMatch.url || mbRels.deezer || '';
-
-    if (!artworkUrl) artworkUrl = amMatch.artworkUrl || spMatch.artworkUrl || dzMatch.artworkUrl || '';
-    if (!durationSec) durationSec = amMatch.durationSec || spMatch.durationSec || dzMatch.durationSec || 0;
-  } else {
-    // Also retain free Apple Music URL (plus cover art & duration) with zero extra API keys
-    const amArt = await searchAppleMusicApi(rawArtist, rawTitle);
-    appleMusic = amArt.url || mbRels.appleMusic || '';
-    spotify = mbRels.spotify || '';
-    deezer = mbRels.deezer || '';
-    if (!artworkUrl && amArt.artworkUrl) artworkUrl = amArt.artworkUrl;
-    if (!durationSec && amArt.durationSec) durationSec = amArt.durationSec;
+  spotify = spMatch.url || mbRels.spotify || '';
+  if (!spotify && braveKey) {
+    spotify = await searchSpotifyViaBrave(rawArtist, rawTitle, braveKey);
   }
+  appleMusic = amMatch.url || mbRels.appleMusic || '';
+  deezer = dzMatch.url || mbRels.deezer || '';
+
+  if (!artworkUrl) artworkUrl = amMatch.artworkUrl || spMatch.artworkUrl || dzMatch.artworkUrl || '';
+  if (!durationSec) durationSec = amMatch.durationSec || spMatch.durationSec || dzMatch.durationSec || 0;
 
   const result = {
     links: { traxsource, beatport, juno, bandcamp, spotify, appleMusic, deezer },
