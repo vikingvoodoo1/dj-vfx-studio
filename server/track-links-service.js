@@ -126,36 +126,134 @@ async function searchBeatportApi(artist, title, token) {
 }
 
 // ============================================================================
-// 2. Optional Official Brave Search API (Traxsource + Beatport verified URLs)
+// 2. Optional Official Brave Search API (Traxsource, Beatport, Juno, Bandcamp, Spotify)
+//    Uses combined OR queries + a polite 1.15s queue to respect Brave's 1 req/sec
+//    free-tier rate limit and minimize monthly query usage (~1-2 queries/track).
 // ============================================================================
-async function searchViaBraveApi(artist, title, siteDomain, pathPattern, apiKey) {
-  if (!apiKey) return '';
-  const { cleanArtist, cleanTitle } = cleanQueryText(artist, title);
-  const q = `site:${siteDomain} "${cleanArtist || artist}" "${cleanTitle || title}"`;
+let braveLastReqAt = 0;
+let braveQueueTail = Promise.resolve();
+
+function stripUrlQuery(u = '') {
   try {
-    const res = await fetch(
-      `https://api.search.brave.com/res/v1/web/search?q=${encodeURIComponent(q)}&count=5`,
-      {
-        headers: {
-          Accept: 'application/json',
-          'X-Subscription-Token': apiKey
-        },
-        signal: AbortSignal.timeout(4500)
-      }
-    );
-    if (!res.ok) return '';
-    const data = await res.json();
-    const results = data?.web?.results || [];
-    for (const item of results) {
-      const url = item.url || '';
-      if (!pathPattern.test(url)) continue;
-      const candText = `${item.title || ''} ${item.description || ''}`;
-      if (isStrongTrackMatch(artist, title, candText, candText)) {
-        return url;
-      }
+    const parsed = new URL(u);
+    return `${parsed.origin}${parsed.pathname}`.replace(/\/+$/, '');
+  } catch (_) {
+    return String(u || '').split('?')[0];
+  }
+}
+
+function enqueueBraveSearch(query, apiKey, count = 10) {
+  if (!apiKey) return Promise.resolve([]);
+  const run = async () => {
+    const waitMs = Math.max(0, 1150 - (Date.now() - braveLastReqAt));
+    if (waitMs > 0) await new Promise((r) => setTimeout(r, waitMs));
+    braveLastReqAt = Date.now();
+    try {
+      const res = await fetch(
+        `https://api.search.brave.com/res/v1/web/search?q=${encodeURIComponent(query)}&count=${count}`,
+        {
+          headers: {
+            Accept: 'application/json',
+            'X-Subscription-Token': apiKey
+          },
+          signal: AbortSignal.timeout(6000)
+        }
+      );
+      if (!res.ok) return [];
+      const data = await res.json();
+      return data?.web?.results || [];
+    } catch (_) {
+      return [];
     }
-  } catch (_) {}
-  return '';
+  };
+  const next = braveQueueTail.then(run, run);
+  braveQueueTail = next.catch(() => []);
+  return next;
+}
+
+function buildBraveSearchTerms(artist = '', title = '') {
+  const { cleanArtist, cleanTitle } = cleanQueryText(artist, title);
+  // Use primary artist (before comma/&) so multi-artist collabs still match store titles cleanly
+  const primaryArtist = (cleanArtist || artist).split(/,|&|\bfeat\.?\b|\bft\.?\b/i)[0].trim();
+  const safeArtist = primaryArtist.replace(/["']/g, '');
+  const safeTitle = (cleanTitle || title).replace(/["']/g, '');
+  return `${safeArtist} ${safeTitle}`.trim();
+}
+
+function pickBestStoreUrl(results, artist, title, preferredRegex, fallbackRegex = null) {
+  let fallbackHit = '';
+  for (const item of results) {
+    const cleanUrl = stripUrlQuery(item.url || '');
+    if (!cleanUrl) continue;
+    const candText = `${item.title || ''} ${item.description || ''}`;
+    if (!isStrongTrackMatch(artist, title, candText, candText)) continue;
+    if (preferredRegex.test(cleanUrl)) return cleanUrl;
+    if (fallbackRegex && !fallbackHit && fallbackRegex.test(cleanUrl)) {
+      fallbackHit = cleanUrl;
+    }
+  }
+  return fallbackHit;
+}
+
+async function searchDjStoresViaBrave(artist, title, apiKey) {
+  const out = { traxsource: '', beatport: '', juno: '', bandcamp: '' };
+  if (!apiKey) return out;
+  const terms = buildBraveSearchTerms(artist, title);
+  if (!terms) return out;
+
+  // Query 1: Traxsource + Beatport in a single Brave call
+  const primaryResults = await enqueueBraveSearch(
+    `(site:traxsource.com OR site:beatport.com) ${terms}`,
+    apiKey,
+    10
+  );
+  out.traxsource = pickBestStoreUrl(
+    primaryResults,
+    artist,
+    title,
+    /^https?:\/\/(www\.)?traxsource\.com\/track\/\d+/i,
+    /^https?:\/\/(www\.)?traxsource\.com\/title\/\d+/i
+  );
+  out.beatport = pickBestStoreUrl(
+    primaryResults,
+    artist,
+    title,
+    /^https?:\/\/(www\.)?beatport\.com\/track\/[^/]+\/\d+/i,
+    /^https?:\/\/(www\.)?beatport\.com\/release\/[^/]+\/\d+/i
+  );
+
+  // Query 2: Juno Download + Bandcamp ONLY if fewer than 2 primary DJ stores matched
+  const hits = (out.traxsource ? 1 : 0) + (out.beatport ? 1 : 0);
+  if (hits < 2) {
+    const secondaryResults = await enqueueBraveSearch(
+      `(site:junodownload.com OR site:bandcamp.com) ${terms}`,
+      apiKey,
+      10
+    );
+    out.juno = pickBestStoreUrl(
+      secondaryResults,
+      artist,
+      title,
+      /^https?:\/\/(www\.)?junodownload\.com\/products\/[^/]+\/\d+/i
+    );
+    out.bandcamp = pickBestStoreUrl(
+      secondaryResults,
+      artist,
+      title,
+      /^https?:\/\/[a-z0-9-]+\.bandcamp\.com\/track\/[^/]+/i,
+      /^https?:\/\/[a-z0-9-]+\.bandcamp\.com\/album\/[^/]+/i
+    );
+  }
+
+  return out;
+}
+
+async function searchSpotifyViaBrave(artist, title, apiKey) {
+  if (!apiKey) return '';
+  const terms = buildBraveSearchTerms(artist, title);
+  if (!terms) return '';
+  const results = await enqueueBraveSearch(`site:open.spotify.com/track ${terms}`, apiKey, 5);
+  return pickBestStoreUrl(results, artist, title, /^https?:\/\/open\.spotify\.com\/track\/[a-zA-Z0-9]+/i);
 }
 
 // ============================================================================
@@ -386,29 +484,17 @@ export async function resolveTrackStoreLinks(artist = '', title = '', credential
     return linkCache.get(cacheKey);
   }
 
-  // 1. Primary DJ Stores (Traxsource & Beatport first) + MusicBrainz rels in parallel
-  const [bpApi, braveTrax, braveBp, mbRels] = await Promise.all([
+  // 1. Primary DJ Stores (Traxsource, Beatport, Juno, Bandcamp via Brave/Beatport API) + MusicBrainz rels
+  const [bpApi, braveDj, mbRels] = await Promise.all([
     searchBeatportApi(rawArtist, rawTitle, beatportToken),
-    searchViaBraveApi(rawArtist, rawTitle, 'traxsource.com/track', /^https?:\/\/(www\.)?traxsource\.com\/track\/\d+/i, braveKey),
-    searchViaBraveApi(rawArtist, rawTitle, 'beatport.com/track', /^https?:\/\/(www\.)?beatport\.com\/track\/[^/]+\/\d+/i, braveKey),
+    searchDjStoresViaBrave(rawArtist, rawTitle, braveKey),
     searchMusicBrainzRels(rawArtist, rawTitle)
   ]);
 
-  const traxsource = braveTrax || mbRels.traxsource || '';
-  const beatport = bpApi?.url || braveBp || mbRels.beatport || '';
-  let juno = mbRels.juno || '';
-  let bandcamp = mbRels.bandcamp || '';
-
-  // Check Juno Download & Bandcamp via Brave only if fewer than 2 DJ stores matched (saves Brave quota!)
-  const djHitsSoFar = (traxsource ? 1 : 0) + (beatport ? 1 : 0);
-  if (braveKey && djHitsSoFar < 2) {
-    const [braveJuno, braveBc] = await Promise.all([
-      juno ? '' : searchViaBraveApi(rawArtist, rawTitle, 'junodownload.com/products', /^https?:\/\/(www\.)?junodownload\.com\/products\//i, braveKey),
-      bandcamp ? '' : searchViaBraveApi(rawArtist, rawTitle, 'bandcamp.com/track', /^https?:\/\/[a-z0-9-]+\.bandcamp\.com\/track\//i, braveKey)
-    ]);
-    if (braveJuno) juno = braveJuno;
-    if (braveBc) bandcamp = braveBc;
-  }
+  const traxsource = braveDj.traxsource || mbRels.traxsource || '';
+  const beatport = bpApi?.url || braveDj.beatport || mbRels.beatport || '';
+  const juno = braveDj.juno || mbRels.juno || '';
+  const bandcamp = braveDj.bandcamp || mbRels.bandcamp || '';
 
   let artworkUrl = bpApi?.artworkUrl || '';
   let durationSec = 0;
@@ -428,6 +514,9 @@ export async function resolveTrackStoreLinks(artist = '', title = '', credential
     ]);
 
     spotify = spMatch.url || mbRels.spotify || '';
+    if (!spotify && braveKey) {
+      spotify = await searchSpotifyViaBrave(rawArtist, rawTitle, braveKey);
+    }
     appleMusic = amMatch.url || mbRels.appleMusic || '';
     deezer = dzMatch.url || mbRels.deezer || '';
 
