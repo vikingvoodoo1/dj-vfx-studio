@@ -2,14 +2,16 @@
 // DJ VFX STUDIO — TRACK STORE LINK RESOLVER (server/track-links-service.js)
 //
 // Resolves verified purchase / streaming links via sanctioned APIs only:
-//   1. Primary: Traxsource AND Beatport
+//   1. Primary DJ Stores: Traxsource, Beatport, Juno Download, Bandcamp
 //      - Official Beatport v4 Catalog API (when beatportToken configured)
 //      - Official Brave Search API (when braveSearchApiKey configured) for
-//        verified traxsource.com/track/* & beatport.com/track/* URLs
+//        verified traxsource.com/track/*, beatport.com/track/*,
+//        junodownload.com/products/* & *.bandcamp.com/track/* URLs
 //      - Open MusicBrainz WS/2 URL relationships (free, no key required)
-//   2. Fallback (only if neither Traxsource nor Beatport found):
+//   2. Mainstream Streaming Fallback (only if no DJ store matched):
 //      - Official Spotify Web API (when spotifyClientId + spotifyClientSecret set)
 //      - Official Apple iTunes Search API (free, works out of the box!)
+//      - Official Deezer Public Search API (free, works out of the box!)
 //   3. If nothing passes strict artist+title verification -> returns empty links
 //      so the website cleanly leaves the link cell blank.
 // ============================================================================
@@ -160,7 +162,7 @@ async function searchViaBraveApi(artist, title, siteDomain, pathPattern, apiKey)
 // 3. Open MusicBrainz WS/2 API (checks verified Beatport/Traxsource/Spotify/Apple rels)
 // ============================================================================
 async function searchMusicBrainzRels(artist, title) {
-  const out = { traxsource: '', beatport: '', spotify: '', appleMusic: '' };
+  const out = { traxsource: '', beatport: '', juno: '', bandcamp: '', spotify: '', appleMusic: '', deezer: '' };
   const { cleanArtist, cleanTitle } = cleanQueryText(artist, title);
   const t = (cleanTitle || title).replace(/"/g, '');
   const a = (cleanArtist || artist).replace(/"/g, '');
@@ -199,8 +201,11 @@ async function searchMusicBrainzRels(artist, title) {
       const u = rel?.url?.resource || '';
       if (!out.traxsource && /^https?:\/\/(www\.)?traxsource\.com\/track\//i.test(u)) out.traxsource = u;
       if (!out.beatport && /^https?:\/\/(www\.)?beatport\.com\/track\//i.test(u)) out.beatport = u;
+      if (!out.juno && /^https?:\/\/(www\.)?junodownload\.com\/products\//i.test(u)) out.juno = u;
+      if (!out.bandcamp && /^https?:\/\/[a-z0-9-]+\.bandcamp\.com\/track\//i.test(u)) out.bandcamp = u;
       if (!out.spotify && /^https?:\/\/open\.spotify\.com\/track\//i.test(u)) out.spotify = u;
       if (!out.appleMusic && /^https?:\/\/music\.apple\.com\//i.test(u)) out.appleMusic = u;
+      if (!out.deezer && /^https?:\/\/(www\.)?deezer\.com\/(track|[a-z]{2}\/track)\//i.test(u)) out.deezer = u;
     }
   } catch (_) {}
 
@@ -315,10 +320,48 @@ async function searchAppleMusicApi(artist, title) {
   return { url: '', artworkUrl: '', durationSec: 0 };
 }
 
+// ============================================================================
+// 6. Official Deezer Public Search API (Free, zero credentials required)
+// ============================================================================
+async function searchDeezerApi(artist, title) {
+  const { cleanArtist, cleanTitle } = cleanQueryText(artist, title);
+  const primaryArtist = (cleanArtist || artist).split(/,|&/)[0].trim();
+  const queries = [
+    `${cleanArtist} ${cleanTitle}`.trim(),
+    `${primaryArtist} ${cleanTitle}`.trim()
+  ].filter((q, idx, arr) => q && arr.indexOf(q) === idx);
+
+  for (const query of queries) {
+    try {
+      const res = await fetch(
+        `https://api.deezer.com/search?q=${encodeURIComponent(query)}&limit=8`,
+        {
+          headers: { 'User-Agent': APP_UA, Accept: 'application/json' },
+          signal: AbortSignal.timeout(4500)
+        }
+      );
+      if (!res.ok) continue;
+      const data = await res.json();
+      const hit = (data.data || []).find((r) =>
+        isStrongTrackMatch(artist, title, r.artist?.name || '', r.title || '')
+      );
+      if (hit && hit.link) {
+        return {
+          url: hit.link,
+          artworkUrl: hit.album?.cover_big || hit.album?.cover_medium || '',
+          durationSec: Number(hit.duration) || 0
+        };
+      }
+    } catch (_) {}
+  }
+
+  return { url: '', artworkUrl: '', durationSec: 0 };
+}
+
 /**
  * Resolve verified store links for a track with strict priority:
- *  1. Traxsource & Beatport (both returned if both found)
- *  2. Fallback to Spotify & Apple Music ONLY if neither Traxsource nor Beatport found
+ *  1. Primary DJ Stores: Traxsource, Beatport, Juno Download, Bandcamp
+ *  2. Fallback to Spotify, Apple Music & Deezer ONLY if no DJ store matched
  *  3. Leave blank if nothing matches
  */
 export async function resolveTrackStoreLinks(artist = '', title = '', credentials = {}) {
@@ -327,7 +370,7 @@ export async function resolveTrackStoreLinks(artist = '', title = '', credential
 
   if (!rawTitle) {
     return {
-      links: { traxsource: '', beatport: '', spotify: '', appleMusic: '' },
+      links: { traxsource: '', beatport: '', juno: '', bandcamp: '', spotify: '', appleMusic: '', deezer: '' },
       artworkUrl: '',
       durationSec: 0
     };
@@ -343,7 +386,7 @@ export async function resolveTrackStoreLinks(artist = '', title = '', credential
     return linkCache.get(cacheKey);
   }
 
-  // 1. Primary DJ Stores (Traxsource & Beatport) + MusicBrainz rels in parallel
+  // 1. Primary DJ Stores (Traxsource & Beatport first) + MusicBrainz rels in parallel
   const [bpApi, braveTrax, braveBp, mbRels] = await Promise.all([
     searchBeatportApi(rawArtist, rawTitle, beatportToken),
     searchViaBraveApi(rawArtist, rawTitle, 'traxsource.com/track', /^https?:\/\/(www\.)?traxsource\.com\/track\/\d+/i, braveKey),
@@ -353,24 +396,43 @@ export async function resolveTrackStoreLinks(artist = '', title = '', credential
 
   const traxsource = braveTrax || mbRels.traxsource || '';
   const beatport = bpApi?.url || braveBp || mbRels.beatport || '';
+  let juno = mbRels.juno || '';
+  let bandcamp = mbRels.bandcamp || '';
+
+  // Check Juno Download & Bandcamp via Brave only if fewer than 2 DJ stores matched (saves Brave quota!)
+  const djHitsSoFar = (traxsource ? 1 : 0) + (beatport ? 1 : 0);
+  if (braveKey && djHitsSoFar < 2) {
+    const [braveJuno, braveBc] = await Promise.all([
+      juno ? '' : searchViaBraveApi(rawArtist, rawTitle, 'junodownload.com/products', /^https?:\/\/(www\.)?junodownload\.com\/products\//i, braveKey),
+      bandcamp ? '' : searchViaBraveApi(rawArtist, rawTitle, 'bandcamp.com/track', /^https?:\/\/[a-z0-9-]+\.bandcamp\.com\/track\//i, braveKey)
+    ]);
+    if (braveJuno) juno = braveJuno;
+    if (braveBc) bandcamp = braveBc;
+  }
+
   let artworkUrl = bpApi?.artworkUrl || '';
   let durationSec = 0;
 
   let spotify = '';
   let appleMusic = '';
+  let deezer = '';
 
-  // 2. Fallback to Spotify / Apple Music ONLY if neither Traxsource nor Beatport matched
-  if (!traxsource && !beatport) {
-    const [spMatch, amMatch] = await Promise.all([
+  const hasDjStore = Boolean(traxsource || beatport || juno || bandcamp);
+
+  // 2. Fallback to Spotify / Apple Music / Deezer ONLY if no DJ store matched
+  if (!hasDjStore) {
+    const [spMatch, amMatch, dzMatch] = await Promise.all([
       searchSpotifyApi(rawArtist, rawTitle, spotifyId, spotifySecret),
-      searchAppleMusicApi(rawArtist, rawTitle)
+      searchAppleMusicApi(rawArtist, rawTitle),
+      searchDeezerApi(rawArtist, rawTitle)
     ]);
 
     spotify = spMatch.url || mbRels.spotify || '';
     appleMusic = amMatch.url || mbRels.appleMusic || '';
+    deezer = dzMatch.url || mbRels.deezer || '';
 
-    if (!artworkUrl) artworkUrl = amMatch.artworkUrl || spMatch.artworkUrl || '';
-    if (!durationSec) durationSec = amMatch.durationSec || spMatch.durationSec || 0;
+    if (!artworkUrl) artworkUrl = amMatch.artworkUrl || spMatch.artworkUrl || dzMatch.artworkUrl || '';
+    if (!durationSec) durationSec = amMatch.durationSec || spMatch.durationSec || dzMatch.durationSec || 0;
   } else if (!artworkUrl) {
     // Still enrich cover art & duration via iTunes when DJ store links were found
     const amArt = await searchAppleMusicApi(rawArtist, rawTitle);
@@ -379,7 +441,7 @@ export async function resolveTrackStoreLinks(artist = '', title = '', credential
   }
 
   const result = {
-    links: { traxsource, beatport, spotify, appleMusic },
+    links: { traxsource, beatport, juno, bandcamp, spotify, appleMusic, deezer },
     artworkUrl,
     durationSec
   };

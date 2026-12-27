@@ -964,7 +964,7 @@ export class WebsiteLivePushService {
       deck: trackPayload.deck || 1,
       playedAt: trackPayload.timestamp || new Date().toISOString(),
       setDurationSec,
-      links: links || { traxsource: '', beatport: '', spotify: '', appleMusic: '' }
+      links: links || { traxsource: '', beatport: '', juno: '', bandcamp: '', spotify: '', appleMusic: '', deezer: '' }
     };
 
     const res = await this.postToWebsite('/api/live/track', body);
