@@ -2696,6 +2696,14 @@ final class WebsiteLiveSyncService: ObservableObject {
     @Published var websiteD1Ready: Bool = false
     @Published var websiteHealthSubtitle: String = "Checking jkmclaren.com..."
     @Published var showTracklistEditor: Bool = false
+    @Published var showSettingsSheet: Bool = false
+    @Published var braveKeyConfigured: Bool = false
+    @Published var spotifyConfigured: Bool = false
+    @Published var beatportConfigured: Bool = false
+    @Published var publishDelaySec: Int = 120
+    @Published var minFaderLevel: Double = 0.75
+    @Published var airtableSyncEnabled: Bool = false
+    @Published var settingsTestStatus: String = ""
 
     struct RemoteTrackLinks: Codable {
         var traxsource: String
@@ -2801,7 +2809,178 @@ final class WebsiteLiveSyncService: ObservableObject {
             }
             let secret = (obj["pushSecret"] as? String) ?? ""
             self.secretConfigured = !secret.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            let brave = (obj["braveSearchApiKey"] as? String) ?? ""
+            self.braveKeyConfigured = !brave.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            let spId = (obj["spotifyClientId"] as? String) ?? ""
+            let spSec = (obj["spotifyClientSecret"] as? String) ?? ""
+            self.spotifyConfigured = !spId.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && !spSec.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            let bp = (obj["beatportToken"] as? String) ?? ""
+            self.beatportConfigured = !bp.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            if let delay = obj["publishDelaySec"] as? Int {
+                self.publishDelaySec = max(0, min(600, delay))
+            } else if let delayNum = obj["publishDelaySec"] as? NSNumber {
+                self.publishDelaySec = max(0, min(600, delayNum.intValue))
+            }
+            if let fader = obj["minFaderLevel"] as? Double {
+                self.minFaderLevel = max(0.0, min(1.0, fader))
+            } else if let faderNum = obj["minFaderLevel"] as? NSNumber {
+                self.minFaderLevel = max(0.0, min(1.0, faderNum.doubleValue))
+            }
+            if let at = obj["airtableSyncEnabled"] as? Bool {
+                self.airtableSyncEnabled = at
+            }
         }
+    }
+
+    func saveFullSettings(
+        endpoint: String,
+        pushSecret: String,
+        braveApiKey: String,
+        spotifyClientId: String,
+        spotifyClientSecret: String,
+        beatportToken: String,
+        publishDelaySec: Int,
+        minFaderLevel: Double,
+        airtableSyncEnabled: Bool,
+        clearBraveKey: Bool = false
+    ) {
+        let path = configFilePath()
+        var obj: [String: Any] = [
+            "endpointUrl": endpointUrl,
+            "mode": pushMode,
+            "pushSecret": "",
+            "publishDelaySec": 120,
+            "airtableSyncEnabled": false,
+            "airtableTracklistTable": "Tracklists",
+            "braveSearchApiKey": "",
+            "spotifyClientId": "",
+            "spotifyClientSecret": "",
+            "beatportToken": "",
+            "minFaderLevel": 0.75
+        ]
+        if let data = FileManager.default.contents(atPath: path),
+           let existing = try? JSONSerialization.jsonObject(with: data) as? [String: Any] {
+            for (k, v) in existing { obj[k] = v }
+        }
+
+        let cleanEndpoint = endpoint.trimmingCharacters(in: .whitespacesAndNewlines).trimmingCharacters(in: CharacterSet(charactersIn: "/"))
+        if !cleanEndpoint.isEmpty { obj["endpointUrl"] = cleanEndpoint }
+        obj["publishDelaySec"] = max(0, min(600, publishDelaySec))
+        obj["minFaderLevel"] = (max(0.0, min(1.0, minFaderLevel)) * 100).rounded() / 100.0
+        obj["airtableSyncEnabled"] = airtableSyncEnabled
+
+        let cleanSecret = pushSecret.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !cleanSecret.isEmpty { obj["pushSecret"] = cleanSecret }
+
+        let cleanBrave = braveApiKey.trimmingCharacters(in: .whitespacesAndNewlines)
+        if clearBraveKey {
+            obj["braveSearchApiKey"] = ""
+        } else if !cleanBrave.isEmpty {
+            obj["braveSearchApiKey"] = cleanBrave
+        }
+
+        let cleanSpId = spotifyClientId.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !cleanSpId.isEmpty { obj["spotifyClientId"] = cleanSpId }
+        let cleanSpSec = spotifyClientSecret.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !cleanSpSec.isEmpty { obj["spotifyClientSecret"] = cleanSpSec }
+
+        let cleanBp = beatportToken.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !cleanBp.isEmpty { obj["beatportToken"] = cleanBp }
+
+        if let out = try? JSONSerialization.data(withJSONObject: obj, options: [.prettyPrinted, .sortedKeys]) {
+            try? out.write(to: URL(fileURLWithPath: path))
+        }
+
+        loadLocalConfig()
+
+        // Forward to local bridge (:8080) if running so Web Console & Bridge stay instantly synced
+        if VFXLauncherController.isPortOpen(port: 8080) {
+            var payload: [String: Any] = [
+                "endpointUrl": obj["endpointUrl"] ?? endpointUrl,
+                "publishDelaySec": obj["publishDelaySec"] ?? 120,
+                "minFaderLevel": obj["minFaderLevel"] ?? 0.75,
+                "airtableSyncEnabled": airtableSyncEnabled
+            ]
+            if !cleanSecret.isEmpty { payload["pushSecret"] = cleanSecret }
+            if clearBraveKey { payload["braveSearchApiKey"] = "" }
+            else if !cleanBrave.isEmpty { payload["braveSearchApiKey"] = cleanBrave }
+            if !cleanSpId.isEmpty { payload["spotifyClientId"] = cleanSpId }
+            if !cleanSpSec.isEmpty { payload["spotifyClientSecret"] = cleanSpSec }
+            if !cleanBp.isEmpty { payload["beatportToken"] = cleanBp }
+            postLocalBridge(path: "/api/website-live/config", payload: payload)
+        }
+
+        DispatchQueue.main.async {
+            self.settingsTestStatus = "✅ Saved to server/website-push-config.json"
+        }
+        checkWebsiteHealth(silent: true)
+    }
+
+    func testWebsiteConnectionDirect(endpointOverride: String? = nil, secretOverride: String? = nil) {
+        let ep = (endpointOverride?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false
+            ? endpointOverride!
+            : endpointUrl
+        ).trimmingCharacters(in: CharacterSet(charactersIn: "/"))
+
+        var secretToUse = (secretOverride ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        if secretToUse.isEmpty,
+           let data = FileManager.default.contents(atPath: configFilePath()),
+           let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+           let saved = obj["pushSecret"] as? String {
+            secretToUse = saved.trimmingCharacters(in: .whitespacesAndNewlines)
+        }
+
+        DispatchQueue.main.async {
+            self.settingsTestStatus = "⏳ Testing \(ep)..."
+        }
+
+        guard let healthURL = URL(string: "\(ep)/api/live/health") else {
+            DispatchQueue.main.async { self.settingsTestStatus = "❌ Invalid Endpoint URL" }
+            return
+        }
+
+        var healthReq = URLRequest(url: healthURL)
+        healthReq.timeoutInterval = 8
+        URLSession.shared.dataTask(with: healthReq) { [weak self] data, response, error in
+            guard let self = self else { return }
+            if let error = error {
+                DispatchQueue.main.async { self.settingsTestStatus = "❌ Unreachable: \(error.localizedDescription)" }
+                return
+            }
+            let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+            guard status == 200,
+                  let data = data,
+                  let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+                  (obj["d1Bound"] as? Bool) == true else {
+                DispatchQueue.main.async { self.settingsTestStatus = "⚠️ Connected (HTTP \(status)), but D1 not bound" }
+                return
+            }
+
+            if secretToUse.isEmpty {
+                DispatchQueue.main.async { self.settingsTestStatus = "⚠️ Website & D1 online — Live Push Secret not set" }
+                return
+            }
+
+            guard let authURL = URL(string: "\(ep)/api/live/auth/check") else { return }
+            var authReq = URLRequest(url: authURL)
+            authReq.httpMethod = "POST"
+            authReq.timeoutInterval = 8
+            authReq.setValue("Bearer \(secretToUse)", forHTTPHeaderField: "Authorization")
+            authReq.setValue("application/json", forHTTPHeaderField: "Content-Type")
+            authReq.httpBody = Data("{}".utf8)
+            URLSession.shared.dataTask(with: authReq) { _, authResp, _ in
+                let code = (authResp as? HTTPURLResponse)?.statusCode ?? 0
+                DispatchQueue.main.async {
+                    if code == 200 {
+                        self.settingsTestStatus = "✅ Connected! D1 Ready & Secret Verified"
+                    } else if code == 401 {
+                        self.settingsTestStatus = "❌ Website online, but Live Push Secret rejected (401)"
+                    } else {
+                        self.settingsTestStatus = "⚠️ Health OK, auth check returned HTTP \(code)"
+                    }
+                }
+            }.resume()
+        }.resume()
     }
 
     private func saveModeLocally(_ mode: String) {
@@ -3845,6 +4024,26 @@ struct TimeIsBannerView: View {
                     }
                     .buttonStyle(.plain)
                     .help("Open https://jkmclaren.com")
+
+                    Button(action: {
+                        webSync.loadLocalConfig()
+                        webSync.settingsTestStatus = ""
+                        webSync.showSettingsSheet = true
+                    }) {
+                        Text("⚙️")
+                            .font(.system(size: 10.5))
+                            .foregroundColor(Color(hex: "#7DF2FF"))
+                            .padding(.horizontal, 7)
+                            .padding(.vertical, 3.5)
+                            .background(Color(hex: "#00E1FF").opacity(0.12))
+                            .clipShape(RoundedRectangle(cornerRadius: 6))
+                            .overlay(
+                                RoundedRectangle(cornerRadius: 6)
+                                    .stroke(Color(hex: "#00E1FF").opacity(0.36), lineWidth: 1)
+                            )
+                    }
+                    .buttonStyle(.plain)
+                    .help("Configure Website Live Push Secret, Brave Search API Key & On-Air Gate Settings")
                 }
             }
             .padding(.top, 1)
@@ -3865,6 +4064,272 @@ struct TimeIsBannerView: View {
         )
         .sheet(isPresented: $webSync.showTracklistEditor) {
             WebsiteTracklistEditorSheet(webSync: webSync)
+        }
+        .sheet(isPresented: $webSync.showSettingsSheet) {
+            WebsitePushSettingsSheet(webSync: webSync)
+        }
+    }
+}
+
+struct WebsitePushSettingsSheet: View {
+    @ObservedObject var webSync: WebsiteLiveSyncService
+    @Environment(\.dismiss) private var dismiss
+
+    @State private var endpoint: String = ""
+    @State private var pushSecret: String = ""
+    @State private var braveApiKey: String = ""
+    @State private var spotifyClientId: String = ""
+    @State private var spotifyClientSecret: String = ""
+    @State private var beatportToken: String = ""
+    @State private var publishDelaySec: Int = 120
+    @State private var minFaderPct: Double = 75
+    @State private var airtableSyncEnabled: Bool = false
+
+    private func statusBadge(_ label: String, active: Bool) -> some View {
+        HStack(spacing: 4) {
+            Circle()
+                .fill(active ? Color(hex: "#00FF88") : Color(hex: "#64748B"))
+                .frame(width: 6, height: 6)
+            Text(label)
+                .font(.system(size: 9.5, weight: .bold, design: .monospaced))
+                .foregroundColor(active ? Color(hex: "#8AFFC8") : Color(hex: "#94A3B8"))
+        }
+        .padding(.horizontal, 7)
+        .padding(.vertical, 3)
+        .background((active ? Color(hex: "#00FF88") : Color.white).opacity(active ? 0.14 : 0.06))
+        .clipShape(Capsule())
+        .overlay(
+            Capsule().stroke((active ? Color(hex: "#00FF88") : Color.white).opacity(active ? 0.42 : 0.14), lineWidth: 1)
+        )
+    }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            // Header
+            HStack(spacing: 10) {
+                Text("⚙️ Website Live Push & API Keys")
+                    .font(.system(size: 14, weight: .heavy))
+                    .foregroundColor(.white)
+                Spacer()
+                HStack(spacing: 5) {
+                    statusBadge("Secret", active: webSync.secretConfigured)
+                    statusBadge("Brave", active: webSync.braveKeyConfigured)
+                    statusBadge("Spotify", active: webSync.spotifyConfigured)
+                }
+                Button("Close") { dismiss() }
+                    .buttonStyle(.bordered)
+            }
+            .padding(.horizontal, 18)
+            .padding(.vertical, 13)
+            .background(Color.white.opacity(0.04))
+
+            Divider().background(Color.white.opacity(0.1))
+
+            ScrollView {
+                VStack(alignment: .leading, spacing: 14) {
+                    // Section 1: Endpoint & Secret
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text("WEBSITE CONNECTION")
+                            .font(.system(size: 10, weight: .heavy, design: .monospaced))
+                            .foregroundColor(Color(hex: "#6CECFF"))
+
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text("Website Endpoint URL")
+                                .font(.system(size: 11, weight: .semibold))
+                                .foregroundColor(.white.opacity(0.85))
+                            TextField("https://jkmclaren.com", text: $endpoint)
+                                .textFieldStyle(.roundedBorder)
+                        }
+
+                        VStack(alignment: .leading, spacing: 4) {
+                            HStack {
+                                Text("Live Push Secret (LIVE_PUSH_SECRET)")
+                                    .font(.system(size: 11, weight: .semibold))
+                                    .foregroundColor(.white.opacity(0.85))
+                                Spacer()
+                                Text(webSync.secretConfigured ? "✓ Saved (leave blank to keep)" : "Not set")
+                                    .font(.system(size: 10, design: .monospaced))
+                                    .foregroundColor(webSync.secretConfigured ? Color(hex: "#8AFFC8") : Color(hex: "#FCD34D"))
+                            }
+                            SecureField("Leave blank to keep existing secret", text: $pushSecret)
+                                .textFieldStyle(.roundedBorder)
+                        }
+                    }
+                    .padding(12)
+                    .background(Color.white.opacity(0.035))
+                    .clipShape(RoundedRectangle(cornerRadius: 10))
+                    .overlay(RoundedRectangle(cornerRadius: 10).stroke(Color.white.opacity(0.09), lineWidth: 1))
+
+                    // Section 2: Store & Streaming API Keys
+                    VStack(alignment: .leading, spacing: 8) {
+                        HStack {
+                            Text("STORE & STREAMING LINK API KEYS")
+                                .font(.system(size: 10, weight: .heavy, design: .monospaced))
+                                .foregroundColor(Color(hex: "#6CECFF"))
+                            Spacer()
+                            Button("Brave Dashboard ↗") {
+                                if let url = URL(string: "https://api-dashboard.search.brave.com/") {
+                                    NSWorkspace.shared.open(url)
+                                }
+                            }
+                            .buttonStyle(.link)
+                            .font(.system(size: 10.5, weight: .semibold))
+                        }
+
+                        VStack(alignment: .leading, spacing: 4) {
+                            HStack {
+                                Text("Brave Search API Key (Traxsource, Beatport, Juno, Bandcamp & Spotify)")
+                                    .font(.system(size: 11, weight: .semibold))
+                                    .foregroundColor(.white.opacity(0.85))
+                                Spacer()
+                                Text(webSync.braveKeyConfigured ? "✓ Saved (leave blank to keep)" : "Not set")
+                                    .font(.system(size: 10, design: .monospaced))
+                                    .foregroundColor(webSync.braveKeyConfigured ? Color(hex: "#8AFFC8") : Color(hex: "#94A3B8"))
+                            }
+                            SecureField("Paste full bsk_... key (leave blank to keep existing)", text: $braveApiKey)
+                                .textFieldStyle(.roundedBorder)
+                            Text("Apple Music & Deezer work automatically. Brave Search free monthly credits ($5/mo = 1,000 searches) unlock Traxsource, Beatport, Juno, Bandcamp & Spotify links.")
+                                .font(.system(size: 10))
+                                .foregroundColor(.white.opacity(0.55))
+                        }
+
+                        HStack(spacing: 10) {
+                            VStack(alignment: .leading, spacing: 4) {
+                                Text("Spotify Client ID (Optional)")
+                                    .font(.system(size: 10.5, weight: .semibold))
+                                    .foregroundColor(.white.opacity(0.72))
+                                TextField("Optional — Brave handles Spotify", text: $spotifyClientId)
+                                    .textFieldStyle(.roundedBorder)
+                            }
+                            VStack(alignment: .leading, spacing: 4) {
+                                Text("Spotify Client Secret (Optional)")
+                                    .font(.system(size: 10.5, weight: .semibold))
+                                    .foregroundColor(.white.opacity(0.72))
+                                SecureField("Optional", text: $spotifyClientSecret)
+                                    .textFieldStyle(.roundedBorder)
+                            }
+                        }
+
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text("Beatport v4 API Token (Optional)")
+                                .font(.system(size: 10.5, weight: .semibold))
+                                .foregroundColor(.white.opacity(0.72))
+                            SecureField("Optional — Brave handles Beatport automatically", text: $beatportToken)
+                                .textFieldStyle(.roundedBorder)
+                        }
+                    }
+                    .padding(12)
+                    .background(Color.white.opacity(0.035))
+                    .clipShape(RoundedRectangle(cornerRadius: 10))
+                    .overlay(RoundedRectangle(cornerRadius: 10).stroke(Color.white.opacity(0.09), lineWidth: 1))
+
+                    // Section 3: On-Air Mixing Gate & Airtable
+                    VStack(alignment: .leading, spacing: 10) {
+                        Text("ON-AIR MIXING GATE & SYNC")
+                            .font(.system(size: 10, weight: .heavy, design: .monospaced))
+                            .foregroundColor(Color(hex: "#6CECFF"))
+
+                        HStack(spacing: 16) {
+                            VStack(alignment: .leading, spacing: 4) {
+                                Text("On-Air Dwell Delay: \(publishDelaySec)s")
+                                    .font(.system(size: 11, weight: .semibold))
+                                    .foregroundColor(.white.opacity(0.85))
+                                Stepper("Delay", value: $publishDelaySec, in: 15...300, step: 15)
+                                    .labelsHidden()
+                            }
+                            VStack(alignment: .leading, spacing: 4) {
+                                Text("Min Channel Fader: \(Int(minFaderPct))%")
+                                    .font(.system(size: 11, weight: .semibold))
+                                    .foregroundColor(.white.opacity(0.85))
+                                Slider(value: $minFaderPct, in: 0...100, step: 5)
+                                    .frame(width: 180)
+                            }
+                            Spacer()
+                        }
+
+                        Toggle(isOn: $airtableSyncEnabled) {
+                            Text("Mirror published tracks to Airtable Tracklists table")
+                                .font(.system(size: 11, weight: .semibold))
+                                .foregroundColor(.white.opacity(0.82))
+                        }
+                        .toggleStyle(.switch)
+
+                        Text("Settings save locally to server/website-push-config.json (gitignored — never pushed to GitHub) and sync immediately with the Web Console & Bridge (:8080).")
+                            .font(.system(size: 10))
+                            .foregroundColor(.white.opacity(0.5))
+                    }
+                    .padding(12)
+                    .background(Color.white.opacity(0.035))
+                    .clipShape(RoundedRectangle(cornerRadius: 10))
+                    .overlay(RoundedRectangle(cornerRadius: 10).stroke(Color.white.opacity(0.09), lineWidth: 1))
+                }
+                .padding(16)
+            }
+
+            Divider().background(Color.white.opacity(0.1))
+
+            // Footer actions
+            HStack(spacing: 10) {
+                Button("🔌 Test Connection") {
+                    webSync.testWebsiteConnectionDirect(endpointOverride: endpoint, secretOverride: pushSecret)
+                }
+                .buttonStyle(.bordered)
+
+                if !webSync.settingsTestStatus.isEmpty {
+                    Text(webSync.settingsTestStatus)
+                        .font(.system(size: 10.5, weight: .semibold, design: .monospaced))
+                        .foregroundColor(
+                            webSync.settingsTestStatus.hasPrefix("✅") ? Color(hex: "#8AFFC8") :
+                            webSync.settingsTestStatus.hasPrefix("❌") ? Color(hex: "#FF8C9A") : Color(hex: "#FCD34D")
+                        )
+                        .lineLimit(1)
+                }
+
+                Spacer()
+
+                Button("Cancel") { dismiss() }
+                    .buttonStyle(.bordered)
+
+                Button(action: {
+                    webSync.saveFullSettings(
+                        endpoint: endpoint,
+                        pushSecret: pushSecret,
+                        braveApiKey: braveApiKey,
+                        spotifyClientId: spotifyClientId,
+                        spotifyClientSecret: spotifyClientSecret,
+                        beatportToken: beatportToken,
+                        publishDelaySec: publishDelaySec,
+                        minFaderLevel: minFaderPct / 100.0,
+                        airtableSyncEnabled: airtableSyncEnabled
+                    )
+                    pushSecret = ""
+                    braveApiKey = ""
+                    spotifyClientSecret = ""
+                    beatportToken = ""
+                }) {
+                    Text("💾 Save Settings")
+                        .font(.system(size: 11.5, weight: .bold))
+                        .foregroundColor(Color(hex: "#041A12"))
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 6)
+                        .background(Color(hex: "#00FFAA"))
+                        .clipShape(RoundedRectangle(cornerRadius: 7))
+                }
+                .buttonStyle(.plain)
+            }
+            .padding(.horizontal, 18)
+            .padding(.vertical, 12)
+            .background(Color.white.opacity(0.035))
+        }
+        .frame(width: 620, height: 590)
+        .background(Color(hex: "#0B0F1A"))
+        .preferredColorScheme(.dark)
+        .onAppear {
+            webSync.loadLocalConfig()
+            endpoint = webSync.endpointUrl
+            publishDelaySec = webSync.publishDelaySec
+            minFaderPct = (webSync.minFaderLevel * 100).rounded()
+            airtableSyncEnabled = webSync.airtableSyncEnabled
         }
     }
 }
