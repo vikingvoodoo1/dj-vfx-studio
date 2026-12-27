@@ -522,11 +522,14 @@ export async function resolveTrackStoreLinks(artist = '', title = '', credential
 
     if (!artworkUrl) artworkUrl = amMatch.artworkUrl || spMatch.artworkUrl || dzMatch.artworkUrl || '';
     if (!durationSec) durationSec = amMatch.durationSec || spMatch.durationSec || dzMatch.durationSec || 0;
-  } else if (!artworkUrl) {
-    // Still enrich cover art & duration via iTunes when DJ store links were found
+  } else {
+    // Also retain free Apple Music URL (plus cover art & duration) with zero extra API keys
     const amArt = await searchAppleMusicApi(rawArtist, rawTitle);
-    if (amArt.artworkUrl) artworkUrl = amArt.artworkUrl;
-    if (amArt.durationSec) durationSec = amArt.durationSec;
+    appleMusic = amArt.url || mbRels.appleMusic || '';
+    spotify = mbRels.spotify || '';
+    deezer = mbRels.deezer || '';
+    if (!artworkUrl && amArt.artworkUrl) artworkUrl = amArt.artworkUrl;
+    if (!durationSec && amArt.durationSec) durationSec = amArt.durationSec;
   }
 
   const result = {
