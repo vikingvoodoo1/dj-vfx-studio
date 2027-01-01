@@ -1101,7 +1101,7 @@ const server = http.createServer(async (req, res) => {
         return;
     }
 
-    // Handle Live macOS Network Routing & Telemetry Endpoint (Cached for 60s to prevent blocking execSync)
+    // Handle Live macOS Network Routing & Telemetry Endpoint (Cached for 60s to prevent blocking execSync; zero outbound packets)
     if (reqUrl.pathname === '/api/network-status') {
         if (req.method === 'OPTIONS') {
             res.writeHead(204, {
@@ -1113,8 +1113,9 @@ const server = http.createServer(async (req, res) => {
             return;
         }
 
+        const forceRefresh = reqUrl.searchParams.get('force') === '1';
         const nowNetTime = Date.now();
-        if (global._cachedNetworkStatus && (nowNetTime - (global._lastNetworkStatusTime || 0) < 60000)) {
+        if (!forceRefresh && global._cachedNetworkStatus && (nowNetTime - (global._lastNetworkStatusTime || 0) < 60000)) {
             res.writeHead(200, {
                 'Content-Type': 'application/json',
                 'Access-Control-Allow-Origin': '*'
@@ -1123,13 +1124,17 @@ const server = http.createServer(async (req, res) => {
             return;
         }
 
+        let isOnline = false;
         let isWired = false;
-        let activeInterface = 'en13';
-        let hardwarePort = 'Wired Ethernet';
+        let connectionType = 'offline'; // 'wired' | 'wifi' | 'offline'
+        let activeInterface = '';
+        let hardwarePort = '';
         let activeIp = '';
         let gateway = '';
         let wifiSsid = '';
         let wifiIp = '';
+        let linkSpeedMbps = 0;
+        let linkSpeedLabel = '';
 
         try {
             const routeOut = execSync('route -n get default 2>/dev/null || true').toString();
@@ -1138,25 +1143,41 @@ const server = http.createServer(async (req, res) => {
             if (ifaceMatch) activeInterface = ifaceMatch[1].trim();
             if (gwMatch) gateway = gwMatch[1].trim();
 
-            const portsOut = execSync('networksetup -listallhardwareports 2>/dev/null || true').toString();
-            const portBlocks = portsOut.split('Hardware Port: ');
-            for (const block of portBlocks) {
-                if (block.includes(`Device: ${activeInterface}`)) {
-                    hardwarePort = block.split('\n')[0].trim();
-                    break;
-                }
-            }
-
-            const lowerPort = hardwarePort.toLowerCase();
-            isWired = activeInterface.startsWith('en') && !lowerPort.includes('wi-fi') && !lowerPort.includes('wireless') && !lowerPort.includes('bluetooth');
             if (activeInterface) {
+                const portsOut = execSync('networksetup -listallhardwareports 2>/dev/null || true').toString();
+                const portBlocks = portsOut.split('Hardware Port: ');
+                for (const block of portBlocks) {
+                    if (block.includes(`Device: ${activeInterface}`)) {
+                        hardwarePort = block.split('\n')[0].trim();
+                        break;
+                    }
+                }
+
+                const lowerPort = hardwarePort.toLowerCase();
+                isWired = activeInterface.startsWith('en') && !lowerPort.includes('wi-fi') && !lowerPort.includes('wireless') && !lowerPort.includes('bluetooth');
                 activeIp = execSync(`ipconfig getifaddr ${activeInterface} 2>/dev/null || true`).toString().trim();
+                isOnline = Boolean(activeIp || gateway);
+                if (isOnline) {
+                    connectionType = isWired ? 'wired' : 'wifi';
+                }
+
+                // Read negotiated NIC link speed directly from OS driver (zero network traffic)
+                if (isWired) {
+                    const ifOut = execSync(`ifconfig ${activeInterface} 2>/dev/null || true`).toString();
+                    const mediaLine = (ifOut.match(/media:\s*([^\n]+)/i) || [])[1] || '';
+                    if (/10Gbase/i.test(mediaLine)) { linkSpeedMbps = 10000; linkSpeedLabel = '10 Gbps'; }
+                    else if (/5000Base|5Gbase/i.test(mediaLine)) { linkSpeedMbps = 5000; linkSpeedLabel = '5 Gbps'; }
+                    else if (/2500Base|2\.5Gbase/i.test(mediaLine)) { linkSpeedMbps = 2500; linkSpeedLabel = '2.5 Gbps'; }
+                    else if (/1000base/i.test(mediaLine)) { linkSpeedMbps = 1000; linkSpeedLabel = '1 Gbps'; }
+                    else if (/100base/i.test(mediaLine)) { linkSpeedMbps = 100; linkSpeedLabel = '100 Mbps'; }
+                    else if (/10base/i.test(mediaLine)) { linkSpeedMbps = 10; linkSpeedLabel = '10 Mbps'; }
+                }
             }
 
             // Wi-Fi SSID and IP from en0
             const wifiSummary = execSync('ipconfig getsummary en0 2>/dev/null || true').toString();
             const ssidMatch = wifiSummary.match(/^\s*SSID\s*:\s*(.+)$/m);
-            if (ssidMatch) wifiSsid = ssidMatch[1].trim();
+            if (ssidMatch && !/redacted/i.test(ssidMatch[1])) wifiSsid = ssidMatch[1].trim();
             wifiIp = execSync('ipconfig getifaddr en0 2>/dev/null || true').toString().trim();
         } catch (e) {
             console.warn('[Network Telemetry Error]', e.message);
@@ -1164,13 +1185,17 @@ const server = http.createServer(async (req, res) => {
 
         global._cachedNetworkStatus = {
             success: true,
+            isOnline,
             isWired,
+            connectionType,
             activeInterface,
-            hardwarePort,
+            hardwarePort: hardwarePort || (isWired ? 'Wired Ethernet' : (isOnline ? 'Wi-Fi' : 'No Network')),
             activeIp,
             gateway,
             wifiSsid,
-            wifiIp
+            wifiIp,
+            linkSpeedMbps,
+            linkSpeedLabel
         };
         global._lastNetworkStatusTime = nowNetTime;
 

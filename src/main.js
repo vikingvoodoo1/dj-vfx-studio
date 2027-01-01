@@ -9313,11 +9313,12 @@ async function init() {
 
     // Network Hardware Routing State (queried from local bridge - initialized at top of module)
 
-    // Non-intrusive network latency and hardware route test
-    async function measureNetworkPing() {
+    // Non-intrusive network latency and hardware route check (low-chatter 45s interval + OS online/offline events)
+    async function measureNetworkPing(force = false) {
         if (typeof navigator !== 'undefined' && !navigator.onLine) {
             networkPingMs = 0;
             networkPingState = 'red';
+            networkHardwareStatus = { ...networkHardwareStatus, isOnline: false, isWired: false, connectionType: 'offline' };
             if (typeof updateConsoleHealthMiniStrip === 'function') updateConsoleHealthMiniStrip();
             return;
         }
@@ -9352,9 +9353,10 @@ async function init() {
             }
         }
 
-        // Query local bridge for exact macOS routing table (en13 Wired Gigabit vs en0 Wi-Fi SSID)
+        // Query local bridge for exact macOS routing table & NIC link speed (cached 60s server-side, zero outbound packets)
         try {
-            const netRes = await fetch('http://localhost:8080/api/network-status', { signal: AbortSignal.timeout(1200) });
+            const netUrl = force ? 'http://localhost:8080/api/network-status?force=1' : 'http://localhost:8080/api/network-status';
+            const netRes = await fetch(netUrl, { signal: AbortSignal.timeout(1200) });
             if (netRes.ok) {
                 const netData = await netRes.json();
                 if (netData && netData.success) {
@@ -9371,9 +9373,13 @@ async function init() {
         }
     }
 
-    // Measure network ping periodically every 15s without choking audio/network
-    setInterval(measureNetworkPing, 15000);
-    measureNetworkPing();
+    // Low-chatter periodic check every 45s + instant OS online/offline listeners
+    setInterval(() => measureNetworkPing(false), 45000);
+    if (typeof window !== 'undefined') {
+        window.addEventListener('online', () => measureNetworkPing(true));
+        window.addEventListener('offline', () => measureNetworkPing(true));
+    }
+    measureNetworkPing(false);
 
     function getAudioHealthSnapshot() {
         if (!audioProcessor || !audioProcessor.isConnected()) {
@@ -9478,15 +9484,17 @@ async function init() {
     }
 
     function getNetworkHealthSnapshot() {
-        const isOnline = (typeof navigator !== 'undefined') ? navigator.onLine : true;
-        if (!isOnline) {
+        const navOnline = (typeof navigator !== 'undefined') ? navigator.onLine : true;
+        const bridgeOfflineNet = Boolean(networkHardwareStatus && (networkHardwareStatus.connectionType === 'offline' || networkHardwareStatus.isOnline === false));
+        if (!navOnline || bridgeOfflineNet) {
             return {
                 status: 'red',
                 badgeClass: 'status-red',
-                icon: '❌',
-                label: 'NET: OFFLINE',
-                medium: 'Disconnected (No Connection)',
-                rttText: 'Offline (No Internet)',
+                badgeText: 'NO NETWORK',
+                icon: '🔴',
+                label: 'NO NETWORK',
+                medium: 'Disconnected (No Network)',
+                rttText: 'Offline (No Connection)',
                 speedText: '0 Mbps',
                 timeisText: 'Offline (Internal OS Clock)',
                 meterPct: 0
@@ -9494,46 +9502,58 @@ async function init() {
         }
 
         const isWired = Boolean(networkHardwareStatus && networkHardwareStatus.isWired);
-        let status = 'green';
+        const linkSpeed = (networkHardwareStatus && networkHardwareStatus.linkSpeedLabel) ? networkHardwareStatus.linkSpeedLabel : '';
+        // Preferred policy: Wired Ethernet = Green, Wi-Fi Only = Orange/Amber, No Network = Red
+        let status = isWired ? 'green' : 'amber';
         let rttLabel = `${networkPingMs}ms`;
         if (networkPingMs >= 350 || networkPingState === 'red') {
             status = 'red';
             rttLabel = `${networkPingMs}ms HIGH`;
-        } else if (!isWired && (networkPingMs >= 100 || networkPingState === 'amber')) {
-            status = 'amber';
-            rttLabel = `${networkPingMs}ms`;
         }
 
-        let mediumIcon = '🔌';
-        let mediumText = 'Wired Gigabit Ethernet (en14 • USB LAN)';
-        let speedText = '1000 Mbps Full Duplex (IP: 192.168.1.167)';
+        let mediumIcon = isWired ? '🔌' : '📶';
+        let mediumText = '';
+        let speedText = '';
         let timeisText = '±0.002s (NIST Synchronized)';
+        let badgeText = isWired ? (linkSpeed ? `WIRED • ${linkSpeed}` : 'WIRED LAN') : 'WI-FI ONLY';
 
-        if (networkHardwareStatus && networkHardwareStatus.isWired) {
-            mediumIcon = '🔌';
-            mediumText = `Wired Gigabit Ethernet (${networkHardwareStatus.activeInterface} • ${networkHardwareStatus.hardwarePort || 'USB LAN'})`;
-            speedText = `1000 Mbps Full Duplex (IP: ${networkHardwareStatus.activeIp || '192.168.1.167'})`;
-            const wifiNotice = networkHardwareStatus.wifiSsid ? `Wi-Fi: "${networkHardwareStatus.wifiSsid}" (${networkHardwareStatus.wifiIp || 'en0'})` : 'Wi-Fi Secondary';
+        if (isWired) {
+            const iface = networkHardwareStatus.activeInterface || 'LAN';
+            const port = networkHardwareStatus.hardwarePort || 'USB LAN';
+            const ip = networkHardwareStatus.activeIp || '';
+            const speedDesc = linkSpeed || 'Negotiated LAN';
+            mediumText = `Wired Ethernet (${iface} • ${port})`;
+            speedText = `${speedDesc} Full Duplex${ip ? ` (IP: ${ip})` : ''}`;
+            const wifiNotice = networkHardwareStatus.wifiSsid ? `Wi-Fi Backup: "${networkHardwareStatus.wifiSsid}"` : 'Wi-Fi Secondary';
             timeisText = `±0.002s (NIST) • ${wifiNotice}`;
-        } else if (networkHardwareStatus && networkHardwareStatus.wifiSsid) {
-            mediumIcon = '📶';
-            mediumText = `Wi-Fi: "${networkHardwareStatus.wifiSsid}" (${networkHardwareStatus.activeInterface || 'en0'})`;
-            speedText = `~54.0+ Mbps (802.11ax) • IP: ${networkHardwareStatus.activeIp || networkHardwareStatus.wifiIp || '192.168.1.160'}`;
-            timeisText = '±0.002s (Synchronized NIST)';
+        } else {
+            const iface = (networkHardwareStatus && networkHardwareStatus.activeInterface) || 'en0';
+            const ssid = (networkHardwareStatus && networkHardwareStatus.wifiSsid) ? `"${networkHardwareStatus.wifiSsid}"` : 'Wi-Fi Only';
+            const ip = (networkHardwareStatus && (networkHardwareStatus.activeIp || networkHardwareStatus.wifiIp)) || '';
+            const downEst = (typeof navigator !== 'undefined' && navigator.connection && navigator.connection.downlink)
+                ? `${navigator.connection.downlink} Mbps est.`
+                : '';
+            const speedDesc = linkSpeed || downEst || 'Wireless Link';
+            mediumText = `Wi-Fi Only: ${ssid} (${iface}) — Plug Ethernet`;
+            speedText = `${speedDesc}${ip ? ` • IP: ${ip}` : ''}`;
+            timeisText = '±0.002s (NIST) • Wired Ethernet Recommended';
         }
 
-        const miniLabel = isWired ? `Wired (${networkHardwareStatus ? networkHardwareStatus.activeInterface : 'LAN'}) • ${rttLabel}` : `NET: ${rttLabel}`;
+        const miniLabel = isWired
+            ? `Wired (${networkHardwareStatus.activeInterface || 'LAN'})${linkSpeed ? ` • ${linkSpeed}` : ` • ${rttLabel}`}`
+            : `Wi-Fi Only${linkSpeed ? ` • ${linkSpeed}` : ''}`;
 
         return {
             status,
             badgeClass: `status-${status}`,
+            badgeText,
             icon: mediumIcon,
             label: miniLabel,
             medium: `${mediumIcon} ${mediumText}`,
-            rttText: `${networkPingMs} ms (${status === 'green' ? 'Excellent Latency' : status === 'amber' ? 'Moderate' : 'High Latency'})`,
+            rttText: `${networkPingMs} ms (${isWired ? 'Wired Preferred' : 'Wi-Fi Only Warning'})`,
             speedText,
             timeisText,
-            meterPct: Math.max(20, Math.min(100, Math.round(100 - (networkPingMs * 0.35))))
+            meterPct: isWired ? 100 : 55
         };
     }
 
@@ -9892,7 +9912,7 @@ async function init() {
         // 3. Wired Network & Route
         if (notchBadgeNet) {
             notchBadgeNet.className = 'notch-card-badge ' + netH.badgeClass;
-            notchBadgeNet.textContent = netH.status === 'green' ? (networkHardwareStatus.isWired ? 'WIRED GBE' : 'ONLINE') : 'OFFLINE';
+            notchBadgeNet.textContent = netH.badgeText || (netH.status === 'green' ? 'WIRED LAN' : netH.status === 'amber' ? 'WI-FI ONLY' : 'NO NETWORK');
         }
         if (notchValNet) notchValNet.textContent = netH.medium;
         if (notchSubNet) notchSubNet.textContent = `${netH.speedText} • Ping: ${netH.rttText}`;
@@ -9998,7 +10018,7 @@ async function init() {
         // 3. Network & Internet
         if (diagNetStatusBadge) {
             diagNetStatusBadge.className = 'health-card-status-badge ' + (netH.status === 'green' ? 'green' : netH.status === 'amber' ? 'amber' : 'red');
-            diagNetStatusBadge.textContent = netH.status === 'green' ? (networkHardwareStatus.isWired ? 'WIRED GIGABIT' : 'ONLINE') : netH.status === 'amber' ? 'SLOW RTT' : 'OFFLINE';
+            diagNetStatusBadge.textContent = netH.badgeText || (netH.status === 'green' ? 'WIRED LAN' : netH.status === 'amber' ? 'WI-FI ONLY' : 'NO NETWORK');
         }
         if (diagNetMedium) diagNetMedium.textContent = netH.medium;
         if (diagNetRtt) diagNetRtt.textContent = netH.rttText;
@@ -10121,6 +10141,7 @@ async function init() {
             if (typeof rescanAudioDevices === 'function') {
                 rescanAudioDevices();
             }
+            measureNetworkPing(true);
             if (lightingRescanCtrl) {
                 lightingRescanCtrl.rescanHue({ notify: false });
                 lightingRescanCtrl.rescanDmx({ notify: false });

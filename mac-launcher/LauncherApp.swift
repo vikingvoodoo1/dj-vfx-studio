@@ -1,6 +1,7 @@
 import Cocoa
 import SwiftUI
 import Network
+import CoreWLAN
 import WebKit
 import ApplicationServices
 import CoreAudio
@@ -219,6 +220,11 @@ final class VFXLauncherController: ObservableObject {
     @Published var preferredAudioOnline: Bool = false
     @Published var preferredAudioName: String = "UMC404HD"
     @Published var preferredAudioFullName: String = "Behringer UMC404HD"
+    @Published var networkState: String = "checking" // "wired" | "wifi" | "offline"
+    @Published var networkSpeedLabel: String = ""
+    @Published var networkInterface: String = ""
+    @Published var networkPortName: String = ""
+    @Published var networkIpAddress: String = ""
     @Published var lightingEnabled: Bool = false
     @Published var huePaired: Bool = false
     @Published var hueBridgeIp: String = ""
@@ -271,6 +277,9 @@ final class VFXLauncherController: ObservableObject {
     private var bridgeProcess: Process?
     private var electronProcess: Process?
     private var pollTimer: Timer?
+    private var networkPathMonitor: NWPathMonitor?
+    private let networkMonitorQueue = DispatchQueue(label: "com.djvfx.launcher.netmonitor", qos: .utility)
+    private var lastNetworkProbeAt: Date = .distantPast
     private var screenObserver: NSObjectProtocol?
     private var appActiveObserver: NSObjectProtocol?
 
@@ -285,6 +294,7 @@ final class VFXLauncherController: ObservableObject {
         detectProjectDirectory()
         detectHostHardwareProfile()
         refreshConnectedDisplays(announce: false)
+        startNetworkPathMonitor()
         screenObserver = NotificationCenter.default.addObserver(
             forName: NSApplication.didChangeScreenParametersNotification,
             object: nil,
@@ -1172,6 +1182,133 @@ final class VFXLauncherController: ObservableObject {
             label = "Art-Net Univ 1"
         }
         return (connected, ssRunning, label)
+    }
+
+    func startNetworkPathMonitor() {
+        refreshNetworkStatus(announce: false)
+        let monitor = NWPathMonitor()
+        monitor.pathUpdateHandler = { [weak self] _ in
+            Task { @MainActor [weak self] in
+                guard let self = self else { return }
+                // Event-driven OS link change (cable plug/unplug, Wi-Fi switch) — zero periodic network chatter
+                self.refreshNetworkStatus(announce: false)
+            }
+        }
+        monitor.start(queue: networkMonitorQueue)
+        networkPathMonitor = monitor
+    }
+
+    nonisolated static func probeNetworkInterface() -> (state: String, speedLabel: String, iface: String, portName: String, ip: String) {
+        func runCmd(_ path: String, _ args: [String]) -> String {
+            let p = Process()
+            let pipe = Pipe()
+            p.executableURL = URL(fileURLWithPath: path)
+            p.arguments = args
+            p.standardOutput = pipe
+            p.standardError = FileHandle.nullDevice
+            guard (try? p.run()) != nil else { return "" }
+            let data = pipe.fileHandleForReading.readDataToEndOfFile()
+            p.waitUntilExit()
+            return String(data: data, encoding: .utf8) ?? ""
+        }
+
+        let routeOut = runCmd("/sbin/route", ["-n", "get", "default"])
+        var activeIface = ""
+        var gateway = ""
+        for rawLine in routeOut.split(separator: "\n") {
+            let trimmed = rawLine.trimmingCharacters(in: .whitespaces)
+            if trimmed.hasPrefix("interface:") {
+                activeIface = trimmed.replacingOccurrences(of: "interface:", with: "").trimmingCharacters(in: .whitespaces)
+            } else if trimmed.hasPrefix("gateway:") {
+                gateway = trimmed.replacingOccurrences(of: "gateway:", with: "").trimmingCharacters(in: .whitespaces)
+            }
+        }
+
+        guard !activeIface.isEmpty else {
+            return ("offline", "", "", "No Network", "")
+        }
+
+        let portsOut = runCmd("/usr/sbin/networksetup", ["-listallhardwareports"])
+        var portName = ""
+        let blocks = portsOut.components(separatedBy: "Hardware Port: ")
+        for block in blocks {
+            if block.contains("Device: \(activeIface)") {
+                portName = block.components(separatedBy: "\n").first?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+                break
+            }
+        }
+
+        let ip = runCmd("/usr/sbin/ipconfig", ["getifaddr", activeIface]).trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !ip.isEmpty || !gateway.isEmpty else {
+            return ("offline", "", activeIface, portName.isEmpty ? "No Network" : portName, "")
+        }
+
+        let lowerPort = portName.lowercased()
+        let isWired = activeIface.hasPrefix("en")
+            && !lowerPort.contains("wi-fi")
+            && !lowerPort.contains("wifi")
+            && !lowerPort.contains("airport")
+            && !lowerPort.contains("wireless")
+            && !lowerPort.contains("bluetooth")
+
+        if isWired {
+            let ifOut = runCmd("/sbin/ifconfig", [activeIface])
+            let lowerIf = ifOut.lowercased()
+            let speed: String
+            if lowerIf.contains("10gbase") { speed = "10 Gbps" }
+            else if lowerIf.contains("5000base") || lowerIf.contains("5gbase") { speed = "5 Gbps" }
+            else if lowerIf.contains("2500base") || lowerIf.contains("2.5gbase") { speed = "2.5 Gbps" }
+            else if lowerIf.contains("1000base") { speed = "1 Gbps" }
+            else if lowerIf.contains("100base") { speed = "100 Mbps" }
+            else if lowerIf.contains("10base") { speed = "10 Mbps" }
+            else { speed = "LAN" }
+            return ("wired", speed, activeIface, portName.isEmpty ? "Wired Ethernet" : portName, ip)
+        } else {
+            var wifiSpeed = ""
+            if let wifiIface = CWWiFiClient.shared().interface() {
+                let tx = wifiIface.transmitRate()
+                if tx > 0 {
+                    wifiSpeed = "\(Int(tx.rounded())) Mbps"
+                }
+            }
+            return ("wifi", wifiSpeed, activeIface, portName.isEmpty ? "Wi-Fi" : portName, ip)
+        }
+    }
+
+    func refreshNetworkStatus(announce: Bool) {
+        lastNetworkProbeAt = Date()
+        Task.detached(priority: .utility) {
+            let probe = Self.probeNetworkInterface()
+            await MainActor.run {
+                let changed = (self.networkState != probe.state) || (self.networkSpeedLabel != probe.speedLabel)
+                self.networkState = probe.state
+                self.networkSpeedLabel = probe.speedLabel
+                self.networkInterface = probe.iface
+                self.networkPortName = probe.portName
+                self.networkIpAddress = probe.ip
+                if announce {
+                    switch probe.state {
+                    case "wired":
+                        let spd = probe.speedLabel.isEmpty ? "" : " • \(probe.speedLabel)"
+                        let ipTxt = probe.ip.isEmpty ? "" : " • \(probe.ip)"
+                        self.statusBanner = "✅ Network: Wired Ethernet (\(probe.iface)\(spd)\(ipTxt))"
+                    case "wifi":
+                        let spd = probe.speedLabel.isEmpty ? "" : " • \(probe.speedLabel)"
+                        self.statusBanner = "⚠️ Network: Wi-Fi Only (\(probe.iface)\(spd)) — Wired Ethernet recommended for DJ sets"
+                    default:
+                        self.statusBanner = "🔴 Network: NO NETWORK DETECTED — Check Ethernet cable or Wi-Fi"
+                    }
+                }
+                if changed {
+                    self.onMenuBarPreferenceChanged?()
+                }
+            }
+        }
+    }
+
+    func rescanNetwork() {
+        statusBanner = "🔄 Checking local network interface & link speed..."
+        refreshNetworkStatus(announce: true)
     }
 
     func toggleMasterLighting() {
@@ -2806,8 +2943,9 @@ final class VFXLauncherController: ObservableObject {
     }
 
     func rescanAllStatuses() {
-        statusBanner = "🔄 Rescanning Visuals, Decks Bridge, Audio, Hue, DMX/SoundSwitch & Website..."
+        statusBanner = "🔄 Rescanning Visuals, Bridge, Audio, Network, Hue, DMX/SoundSwitch & Website..."
         checkPorts()
+        refreshNetworkStatus(announce: false)
         if bridgeOnline || Self.isPortOpen(port: 8080) {
             triggerBridgeDeckScan()
         }
@@ -2816,7 +2954,7 @@ final class VFXLauncherController: ObservableObject {
         WebsiteLiveSyncService.shared.rescanWebsite()
         DispatchQueue.main.asyncAfter(deadline: .now() + 1.4) {
             self.checkPorts()
-            self.statusBanner = "✅ Full hardware, bridge, Hue, DMX/SoundSwitch & website rescan complete."
+            self.statusBanner = "✅ Full hardware, network, bridge, Hue, DMX/SoundSwitch & website rescan complete."
         }
     }
 
@@ -7411,38 +7549,40 @@ struct LauncherRootView: View {
         rescanHelp: String = "Rescan / Restart"
     ) -> some View {
         let dotColor = isOnline ? onlineColor : offlineColor
-        let mainContent = HStack(spacing: 7) {
+        let mainContent = HStack(spacing: 6) {
             ZStack {
                 Circle()
-                    .fill(dotColor.opacity(isOnline ? 0.28 : 0.12))
-                    .frame(width: 18, height: 18)
+                    .fill(dotColor.opacity(isOnline ? 0.28 : 0.16))
+                    .frame(width: 16, height: 16)
                 Circle()
                     .fill(dotColor)
-                    .frame(width: 7.5, height: 7.5)
-                    .shadow(color: isOnline ? dotColor.opacity(0.85) : Color.clear, radius: 5)
+                    .frame(width: 7, height: 7)
+                    .shadow(color: dotColor.opacity(isOnline ? 0.85 : 0.45), radius: 5)
             }
 
             VStack(alignment: .leading, spacing: 1.5) {
                 Text(title)
-                    .font(.system(size: 8.4, weight: .bold, design: .monospaced))
-                    .tracking(0.25)
+                    .font(.system(size: 8.1, weight: .bold, design: .monospaced))
+                    .tracking(0.2)
                     .foregroundColor(Color.white.opacity(0.54))
                     .lineLimit(1)
+                    .minimumScaleFactor(0.78)
                 Text(value)
-                    .font(.system(size: 11.2, weight: .black, design: .rounded))
+                    .font(.system(size: 10.6, weight: .black, design: .rounded))
                     .foregroundColor(isOnline ? onlineColor : (offlineColor == Color.gray.opacity(0.55) ? Color.white.opacity(0.55) : offlineColor))
                     .lineLimit(1)
+                    .minimumScaleFactor(0.78)
                 Text(subtitle)
-                    .font(.system(size: 8.6, weight: .medium))
+                    .font(.system(size: 8.3, weight: .medium))
                     .foregroundColor(Color.white.opacity(0.46))
                     .lineLimit(1)
             }
 
-            Spacer(minLength: 2)
+            Spacer(minLength: 1)
         }
         .contentShape(Rectangle())
 
-        return HStack(spacing: 6) {
+        return HStack(spacing: 5) {
             if let onTap = onTap {
                 Button(action: onTap) {
                     mainContent
@@ -7456,9 +7596,9 @@ struct LauncherRootView: View {
             if let onRescan = onRescan {
                 Button(action: onRescan) {
                     Text("↻")
-                        .font(.system(size: 11, weight: .bold))
+                        .font(.system(size: 10.5, weight: .bold))
                         .foregroundColor(Color.white.opacity(0.78))
-                        .frame(width: 21, height: 21)
+                        .frame(width: 20, height: 20)
                         .background(Color.white.opacity(0.08))
                         .clipShape(RoundedRectangle(cornerRadius: 6))
                         .overlay(
@@ -7470,22 +7610,27 @@ struct LauncherRootView: View {
                 .help(rescanHelp)
             }
         }
-        .padding(.horizontal, 8.5)
-        .padding(.vertical, 8)
+        .padding(.horizontal, 7.5)
+        .padding(.vertical, 7.5)
         .background(
             RoundedRectangle(cornerRadius: 11)
                 .fill(Color(hex: "#0E1426").opacity(0.92))
         )
         .overlay(
             RoundedRectangle(cornerRadius: 11)
-                .stroke(isOnline ? dotColor.opacity(0.38) : Color.white.opacity(0.08), lineWidth: 1)
+                .stroke(
+                    isOnline
+                        ? dotColor.opacity(0.38)
+                        : (offlineColor == Color.gray.opacity(0.55) ? Color.white.opacity(0.08) : offlineColor.opacity(0.42)),
+                    lineWidth: 1
+                )
         )
     }
 
     private var telemetryBar: some View {
         VStack(spacing: 8) {
-            // 6-Tile Live Hardware, Bridge, Hue, DMX/SoundSwitch & Website Status Deck (each with its own ↻ Rescan button)
-            HStack(spacing: 6) {
+            // 7-Tile Live Hardware, Bridge, Audio, Network, Hue, DMX/SoundSwitch & Website Status Deck
+            HStack(spacing: 5) {
                 let fpsColor: Color = controller.liveFpsFresh
                     ? (controller.liveFps >= 55 ? Color(hex: "#22C55E") : (controller.liveFps >= 40 ? Color(hex: "#F59E0B") : Color(hex: "#EF4444")))
                     : Color(hex: "#22C55E")
@@ -7526,6 +7671,33 @@ struct LauncherRootView: View {
                     offlineColor: Color(hex: "#F59E0B"),
                     onRescan: { controller.rescanAudioInterface() },
                     rescanHelp: "Rescan USB CoreAudio devices"
+                )
+
+                let netIsWired = (controller.networkState == "wired")
+                let netIsWifi = (controller.networkState == "wifi")
+                let netValue: String = netIsWired
+                    ? (controller.networkSpeedLabel.isEmpty ? "WIRED LAN" : "WIRED • \(controller.networkSpeedLabel)")
+                    : (netIsWifi
+                        ? (controller.networkSpeedLabel.isEmpty ? "WI-FI ONLY" : "WI-FI • \(controller.networkSpeedLabel)")
+                        : (controller.networkState == "checking" ? "CHECKING..." : "NO NETWORK"))
+                let netSubtitle: String = netIsWired
+                    ? "\(controller.networkInterface)\(controller.networkIpAddress.isEmpty ? "" : " • \(controller.networkIpAddress)")"
+                    : (netIsWifi
+                        ? "Use Ethernet • \(controller.networkInterface)"
+                        : "Check cable or Wi-Fi")
+                let netColor: Color = netIsWired
+                    ? Color(hex: "#22C55E")
+                    : (netIsWifi ? Color(hex: "#F59E0B") : Color(hex: "#EF4444"))
+
+                statusDeckTile(
+                    title: "NETWORK",
+                    value: netValue,
+                    subtitle: netSubtitle,
+                    isOnline: netIsWired,
+                    onlineColor: Color(hex: "#22C55E"),
+                    offlineColor: netColor,
+                    onRescan: { controller.rescanNetwork() },
+                    rescanHelp: "Check active network interface & link speed (Green = Wired Ethernet, Orange = Wi-Fi Only, Red = Offline)"
                 )
 
                 let hueActive = controller.hueLightsOn || controller.lightingEnabled
@@ -7721,7 +7893,7 @@ struct LauncherRootView: View {
                     )
                 }
                 .buttonStyle(.plain)
-                .help("Rescan Visuals, Decks Bridge, Audio Interface, Philips Hue, DMX / SoundSwitch & jkmclaren.com status")
+                .help("Rescan Visuals, Bridge, Audio, Network, Philips Hue, DMX / SoundSwitch & jkmclaren.com status")
 
                 Button(action: {
                     controller.runPreGigCheck()

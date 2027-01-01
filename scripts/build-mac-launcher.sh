@@ -153,6 +153,7 @@ swiftc -O \
     -framework Cocoa \
     -framework SwiftUI \
     -framework Network \
+    -framework CoreWLAN \
     -framework WebKit \
     -framework CoreAudio \
     -framework AVFoundation \
