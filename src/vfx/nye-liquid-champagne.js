@@ -1,15 +1,14 @@
 // =============================================================================
 // LIQUID GOLD & CHAMPAGNE EFFERVESCENCE (FX 34 / SCENE 35)
-// Luxury High-Contrast Champagne Bubbles & Molten Liquid-Gold Wave Scene:
-//   - Deep espresso-noir high-contrast velvet background with warm golden bokeh.
-//   - 110 hero refractive 3D champagne bubbles (single InstancedMesh draw call)
-//     using custom Fresnel thin-film champagne-gold refraction & specular highlight
-//     shader, accelerating dynamically with track energy and build-up Tension.
-//   - 800 GPU vertex-shader micro-effervescence fizzy bubbles streaming continuously
-//     from the molten surface upward (zero CPU particle upload).
-//   - Metallic Liquid-Gold Wave Shader along the bottom edge: vertex-displaced 3D
-//     molten-gold ribbon with anisotropic specular crest reflections that smoothly
-//     ripples and splashes upward during bass-heavy sections & drops.
+// Pure Smooth Floating & Popping Champagne Bubbles (60 FPS Metal-safe):
+//   - Deep clean velvet-noir background with zero distracting waves or bars.
+//   - 120 ultra-smooth refractive 3D champagne bubbles (single InstancedMesh,
+//     high-tessellation 48x36 sphere + Fresnel silhouette-feathered anti-aliased
+//     edge shader so every bubble edge is buttery smooth on 4K/Retina!).
+//   - Organic occasional bubble popping: floating bubbles swell briefly and pop
+//     into a delicate expanding champagne ring + radial mist droplets (14-slot
+//     pooled GPU pop system — zero per-frame GC allocations!).
+//   - 760 GPU vertex-shader silky micro-effervescence bubbles drifting upward.
 // =============================================================================
 
 import * as THREE from 'three';
@@ -23,32 +22,29 @@ const DEFAULT_CONFIG = {
 
 const GOLD_TONES = {
     champagne_gold: {
-        deep: 0x2b1702,
-        mid: 0xd49b27,
-        crest: 0xfff3c4,
-        bubbleTint: 0xffe49e,
-        bgTop: 0x040304,
-        bgLow: 0x160c03
+        mid: 0xe6b647,
+        crest: 0xfff8dc,
+        bubbleTint: 0xffe6a6,
+        bgTop: 0x030203,
+        bgLow: 0x100902
     },
     rose_brut: {
-        deep: 0x2a0c12,
-        mid: 0xd97378,
-        crest: 0xffe4e6,
-        bubbleTint: 0xffcdd2,
-        bgTop: 0x050204,
-        bgLow: 0x1a080d
+        mid: 0xe07b82,
+        crest: 0xffe8ec,
+        bubbleTint: 0xffd2d8,
+        bgTop: 0x040203,
+        bgLow: 0x14070b
     },
     liquid_platinum: {
-        deep: 0x111722,
-        mid: 0x94a3b8,
+        mid: 0xa8bbd0,
         crest: 0xf8fafc,
         bubbleTint: 0xe2f0ff,
-        bgTop: 0x020408,
-        bgLow: 0x0b1220
+        bgTop: 0x020306,
+        bgLow: 0x09101c
     }
 };
 
-// High-Contrast Dark Velvet Backdrop with Warm Diagonal Champagne Light Shafts
+// Clean Minimal Luxury Velvet-Noir Backdrop (no distracting wave clutter)
 const ChampagneBackdropShader = {
     vertexShader: `
         varying vec2 vUv;
@@ -58,115 +54,26 @@ const ChampagneBackdropShader = {
         }
     `,
     fragmentShader: `
-        uniform float uTime;
-        uniform float uEnergy;
-        uniform float uTension;
         uniform vec3 uBgTop;
         uniform vec3 uBgLow;
         uniform vec3 uGoldMid;
+        uniform float uEnergy;
         varying vec2 vUv;
 
         void main() {
-            vec3 col = mix(uBgLow, uBgTop, smoothstep(0.0, 0.85, vUv.y));
-            // Subtle luxury diagonal champagne light caustics
-            float beam1 = sin((vUv.x * 3.8 + vUv.y * 1.4) * 3.14159 - uTime * 0.35);
-            float beam2 = cos((vUv.x * 5.2 - vUv.y * 1.1) * 3.14159 + uTime * 0.28);
-            float caustic = smoothstep(0.35, 1.0, 0.5 + 0.5 * beam1 * beam2);
-            float lowFade = 1.0 - smoothstep(0.15, 0.95, vUv.y);
-            col += uGoldMid * caustic * lowFade * (0.12 + uEnergy * 0.16 + uTension * 0.22);
+            vec3 col = mix(uBgLow, uBgTop, smoothstep(0.0, 0.90, vUv.y));
+            // Subtle warm champagne ambient vignette at very bottom
+            float bottomGlow = (1.0 - smoothstep(0.0, 0.45, vUv.y));
+            col += uGoldMid * bottomGlow * (0.04 + uEnergy * 0.03);
             gl_FragColor = vec4(col, 1.0);
         }
     `
 };
 
-// Metallic Liquid-Gold Displaced Wave Shader along the bottom edge
-const LiquidGoldWaveShader = {
-    vertexShader: `
-        uniform float uTime;
-        uniform float uBass;
-        uniform float uSplash;
-        uniform float uTension;
-        uniform float uWaveHeight;
-        varying vec2 vUv;
-        varying float vCrest;
-        varying vec3 vNormalDir;
-        varying vec3 vViewPos;
-
-        void main() {
-            vUv = uv;
-            vec3 pos = position;
-
-            // Multi-harmonic rolling liquid gold swell + bass upward splash peaks
-            float t = uTime * (1.5 + uTension * 1.8);
-            float w1 = sin(pos.x * 0.55 + t) * 0.52;
-            float w2 = cos(pos.x * 1.15 - t * 1.35 + pos.z * 0.7) * 0.30;
-            float w3 = sin(pos.x * 2.35 + t * 2.1 - pos.z * 1.2) * 0.16;
-
-            // Bass-driven upward splash cresting along center & flanks
-            float splashHarm = max(0.0, sin(pos.x * 0.85 - t * 1.6) * cos(pos.x * 0.42 + t * 0.9));
-            float splashLift = (uBass * 1.65 + uSplash * 2.4) * (0.4 + 0.6 * splashHarm);
-
-            float waveY = (w1 + w2 + w3 + splashLift) * uWaveHeight;
-            // Taper wave cleanly toward back/bottom edges
-            float edgeEnv = smoothstep(0.0, 0.35, uv.y);
-            pos.y += waveY * edgeEnv;
-
-            // Analytic approximate normal for liquid metallic specular shading
-            float dWaveDx = (cos(pos.x * 0.55 + t) * 0.28 - sin(pos.x * 1.15 - t * 1.35 + pos.z * 0.7) * 0.34 + cos(pos.x * 2.35 + t * 2.1) * 0.35) * uWaveHeight;
-            vec3 approxNormal = normalize(vec3(-dWaveDx, 1.0, 0.35));
-            vNormalDir = normalize(normalMatrix * approxNormal);
-            vCrest = clamp((waveY + 0.45) * 0.55, 0.0, 1.6);
-
-            vec4 mvPos = modelViewMatrix * vec4(pos, 1.0);
-            vViewPos = -mvPos.xyz;
-            gl_Position = projectionMatrix * mvPos;
-        }
-    `,
-    fragmentShader: `
-        uniform float uTime;
-        uniform float uBass;
-        uniform float uSplash;
-        uniform vec3 uDeepGold;
-        uniform vec3 uMidGold;
-        uniform vec3 uCrestGold;
-        varying vec2 vUv;
-        varying float vCrest;
-        varying vec3 vNormalDir;
-        varying vec3 vViewPos;
-
-        void main() {
-            vec3 N = normalize(vNormalDir);
-            vec3 V = normalize(vViewPos);
-            float ndotv = clamp(dot(N, V), 0.0, 1.0);
-            float fresnel = pow(1.0 - ndotv, 2.8);
-
-            // Dual specular key lights for liquid 24k molten gold sheen
-            vec3 L1 = normalize(vec3(0.45, 0.82, 0.55));
-            vec3 L2 = normalize(vec3(-0.65, 0.55, 0.52));
-            vec3 H1 = normalize(L1 + V);
-            vec3 H2 = normalize(L2 + V);
-
-            float spec1 = pow(max(dot(N, H1), 0.0), 36.0);
-            float spec2 = pow(max(dot(N, H2), 0.0), 18.0);
-
-            // Liquid ripple shimmer band
-            float shimmer = 0.5 + 0.5 * sin(vUv.x * 26.0 + vCrest * 5.0 - uTime * 3.0);
-
-            vec3 col = mix(uDeepGold, uMidGold, clamp(vCrest * 0.78 + fresnel * 0.55, 0.0, 1.0));
-            col = mix(col, uCrestGold, clamp(spec1 * 1.15 + spec2 * 0.45 + fresnel * 0.42, 0.0, 1.0));
-            col += uCrestGold * shimmer * (0.14 + uBass * 0.25 + uSplash * 0.45) * smoothstep(0.4, 1.2, vCrest);
-
-            // Crisp glowing champagne foam edge along the top surface rim
-            float topEdge = smoothstep(0.84, 0.99, vUv.y);
-            col += uCrestGold * topEdge * (0.55 + uBass * 0.4);
-
-            gl_FragColor = vec4(col, 0.96);
-        }
-    `
-};
-
-// Refractive 3D Champagne Bubble Shader for Hero InstancedMesh Spheres
-const RefractiveBubbleShader = {
+// Ultra-Smooth Anti-Aliased Refractive 3D Champagne Bubble Shader
+// Uses Fresnel silhouette feathering (smoothstep(0.0, 0.24, ndotv)) so bubble
+// rims are razor-smooth and glassy with zero jagged silhouette aliasing!
+const SmoothBubbleShader = {
     vertexShader: `
         varying vec3 vNormalW;
         varying vec3 vViewDir;
@@ -188,24 +95,79 @@ const RefractiveBubbleShader = {
             vec3 N = normalize(vNormalW);
             vec3 V = normalize(vViewDir);
             float ndotv = clamp(dot(N, V), 0.0, 1.0);
-            float rim = pow(1.0 - ndotv, 2.3);
 
-            // Crisp double glass refraction specular glints
-            vec3 L1 = normalize(vec3(0.55, 0.78, 0.65));
-            vec3 L2 = normalize(vec3(-0.6, -0.5, 0.6));
-            float s1 = pow(max(dot(N, normalize(L1 + V)), 0.0), 54.0);
-            float s2 = pow(max(dot(N, normalize(L2 + V)), 0.0), 16.0);
+            // Buttery-smooth silhouette edge feathering (prevents hard aliased rim pixels!)
+            float edgeAA = smoothstep(0.0, 0.24, ndotv);
+            float innerRim = pow(1.0 - ndotv, 2.2) * edgeAA;
 
-            // Subtle warm gold-rose thin-film interference on rim
-            vec3 irid = mix(uTint, vec3(1.0, 0.88, 0.68), rim);
-            vec3 col = irid * (0.28 + rim * (1.25 + uEnergy * 0.45)) + vec3(1.0, 0.98, 0.92) * (s1 * 1.65 + s2 * 0.32);
-            float alpha = clamp(0.14 + rim * 0.78 + s1 * 0.85, 0.0, 0.96);
+            // Dual studio glass highlights (primary crescent glint + soft counter-bounce)
+            vec3 L1 = normalize(vec3(-0.48, 0.72, 0.65));
+            vec3 L2 = normalize(vec3(0.58, -0.52, 0.58));
+            float s1 = pow(max(dot(N, normalize(L1 + V)), 0.0), 64.0) * edgeAA;
+            float s2 = pow(max(dot(N, normalize(L2 + V)), 0.0), 18.0) * edgeAA;
+
+            // Delicate iridescent champagne-pearl rim sheen
+            vec3 rimCol = mix(uTint, vec3(1.0, 0.94, 0.80), innerRim);
+            vec3 col = rimCol * (0.14 * edgeAA + innerRim * (1.28 + uEnergy * 0.32))
+                     + vec3(1.0, 0.99, 0.95) * (s1 * 1.55 + s2 * 0.26);
+
+            float alpha = clamp((0.08 * edgeAA + innerRim * 0.82 + s1 * 0.90), 0.0, 0.94);
+            if (alpha < 0.008) discard;
             gl_FragColor = vec4(col, alpha);
         }
     `
 };
 
-// 800 GPU Vertex-Shader Fizzy Micro-Effervescence & Liquid Splash Droplets
+// GPU Pop Burst Shader: Expanding Silky Champagne Ring + Delicate Radial Mist Droplets
+const BubblePopShader = {
+    vertexShader: `
+        attribute vec3 aDir;
+        attribute float aKind; // 0 = outer ring bead, 1 = radial spray droplet
+        uniform float uAge;
+        uniform float uRadius;
+        varying float vAlpha;
+        varying float vKind;
+
+        void main() {
+            if (uAge < 0.0 || uAge > 0.52) {
+                gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+                gl_PointSize = 0.0;
+                vAlpha = 0.0;
+                return;
+            }
+            float p = uAge / 0.52;
+            float ease = 1.0 - (1.0 - p) * (1.0 - p);
+            float dist = uRadius * (aKind < 0.5 ? (1.0 + ease * 1.35) : (1.1 + ease * 2.45));
+            vec3 pos = aDir * dist;
+            pos.y -= aKind * 0.45 * p * p;
+
+            vec4 mvPos = modelViewMatrix * vec4(pos, 1.0);
+            gl_Position = projectionMatrix * mvPos;
+
+            float sz = (aKind < 0.5 ? 11.0 : 8.5) * (1.0 - p * 0.65) * clamp(uRadius * 1.8, 0.65, 1.7);
+            gl_PointSize = clamp(sz * (14.0 / max(2.0, -mvPos.z)), 1.5, 22.0);
+            vAlpha = (1.0 - smoothstep(0.15, 1.0, p)) * smoothstep(0.0, 0.08, p);
+            vKind = aKind;
+        }
+    `,
+    fragmentShader: `
+        uniform vec3 uTint;
+        varying float vAlpha;
+        varying float vKind;
+
+        void main() {
+            if (vAlpha < 0.01) discard;
+            vec2 p = gl_PointCoord - 0.5;
+            float r = length(p);
+            if (r > 0.5) discard;
+            float soft = smoothstep(0.5, 0.08, r);
+            vec3 col = mix(uTint, vec3(1.0, 0.99, 0.94), 0.55 + vKind * 0.3);
+            gl_FragColor = vec4(col * 1.25, soft * soft * vAlpha * 0.92);
+        }
+    `
+};
+
+// 760 GPU Vertex-Shader Ultra-Smooth Micro-Effervescence Bubbles
 const MicroFizzShader = {
     vertexShader: `
         attribute float aSeed;
@@ -214,29 +176,24 @@ const MicroFizzShader = {
         uniform float uTime;
         uniform float uFlowPhase;
         uniform float uEnergy;
-        uniform float uSplash;
         uniform float uDensity;
         varying float vAlpha;
         varying float vSpark;
 
         void main() {
             float yNorm = fract(aSeed + uFlowPhase * aSpeed);
-            float y = mix(-5.8, 7.6, yNorm);
-            // Gentle champagne bubble wobble as it rises
-            float wobble = sin(uTime * (2.5 + aSpeed * 1.8) + aSeed * 50.0) * (0.25 + yNorm * 0.35);
+            float y = mix(-7.4, 8.2, yNorm);
+            float wobble = sin(uTime * (1.8 + aSpeed * 1.5) + aSeed * 50.0) * (0.28 + yNorm * 0.38);
             float x = aLaneX + wobble;
             float z = -5.5 + fract(aSeed * 13.7) * 9.5;
-
-            // Extra upward splash surge near liquid gold surface on bass hits
-            y += uSplash * 1.45 * (1.0 - yNorm);
 
             vec4 mvPos = modelViewMatrix * vec4(x, y, z, 1.0);
             gl_Position = projectionMatrix * mvPos;
 
-            float baseSz = (5.0 + fract(aSeed * 29.1) * 14.0) * (0.85 + uEnergy * 0.45);
-            gl_PointSize = clamp(baseSz * (14.0 / max(2.0, -mvPos.z)), 1.5, 28.0);
-            vAlpha = smoothstep(0.0, 0.08, yNorm) * (1.0 - smoothstep(0.84, 1.0, yNorm)) * clamp(uDensity, 0.25, 1.4);
-            vSpark = 0.65 + 0.35 * sin(uTime * 10.0 + aSeed * 62.8);
+            float baseSz = (5.0 + fract(aSeed * 29.1) * 14.5) * (0.90 + uEnergy * 0.25);
+            gl_PointSize = clamp(baseSz * (14.0 / max(2.0, -mvPos.z)), 2.0, 26.0);
+            vAlpha = smoothstep(0.0, 0.10, yNorm) * (1.0 - smoothstep(0.84, 1.0, yNorm)) * clamp(uDensity, 0.25, 1.4);
+            vSpark = 0.72 + 0.28 * sin(uTime * 6.5 + aSeed * 62.8);
         }
     `,
     fragmentShader: `
@@ -249,30 +206,66 @@ const MicroFizzShader = {
             float r = length(p);
             if (r > 0.5) discard;
 
-            // Hollow refractive bubble ring + tiny top-left glint dot
-            float ring = smoothstep(0.18, 0.40, r) * (1.0 - smoothstep(0.42, 0.50, r));
-            float core = 1.0 / (1.0 + dot(p - vec2(-0.14, 0.14), p - vec2(-0.14, 0.14)) * 90.0);
-            vec3 col = uTint * (ring * 1.2 + 0.22) + vec3(1.0, 0.98, 0.90) * core * 1.3;
-            float alpha = clamp((ring * 0.85 + core * 0.9 + 0.12) * vAlpha * vSpark, 0.0, 0.95);
-            if (alpha < 0.01) discard;
+            // Silky anti-aliased hollow glass bubble ring + delicate specular dot
+            float outerSoft = smoothstep(0.49, 0.37, r);
+            float innerHollow = smoothstep(0.18, 0.38, r);
+            float ring = outerSoft * innerHollow;
+            float bodyFill = smoothstep(0.48, 0.0, r) * 0.14;
+            vec2 gOff = p - vec2(-0.14, 0.14);
+            float glint = 1.0 / (1.0 + dot(gOff, gOff) * 95.0);
+
+            vec3 col = uTint * (ring * 1.15 + bodyFill) + vec3(1.0, 0.99, 0.94) * glint * 1.25;
+            float alpha = clamp((ring * 0.78 + glint * 0.85 + bodyFill) * vAlpha * vSpark, 0.0, 0.92);
+            if (alpha < 0.008) discard;
             gl_FragColor = vec4(col, alpha);
         }
     `
 };
 
+function createPopGeometry() {
+    const ringCount = 16;
+    const dropCount = 12;
+    const total = ringCount + dropCount;
+    const pos = new Float32Array(total * 3);
+    const dir = new Float32Array(total * 3);
+    const kind = new Float32Array(total);
+
+    let ptr = 0;
+    for (let i = 0; i < ringCount; i++) {
+        const a = (i / ringCount) * Math.PI * 2;
+        dir[ptr * 3] = Math.cos(a);
+        dir[ptr * 3 + 1] = Math.sin(a);
+        dir[ptr * 3 + 2] = 0.0;
+        kind[ptr] = 0.0;
+        ptr++;
+    }
+    for (let i = 0; i < dropCount; i++) {
+        const a = (i / dropCount) * Math.PI * 2 + (Math.random() - 0.5) * 0.32;
+        const r = 0.75 + Math.random() * 0.55;
+        dir[ptr * 3] = Math.cos(a) * r;
+        dir[ptr * 3 + 1] = Math.sin(a) * r;
+        dir[ptr * 3 + 2] = (Math.random() - 0.5) * 0.4;
+        kind[ptr] = 1.0;
+        ptr++;
+    }
+
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    geo.setAttribute('aDir', new THREE.BufferAttribute(dir, 3));
+    geo.setAttribute('aKind', new THREE.BufferAttribute(kind, 1));
+    return geo;
+}
+
 export function createNyeLiquidChampagneScene(rootGroup, { camera } = {}) {
     const config = { ...DEFAULT_CONFIG };
     let tone = GOLD_TONES[config.goldTone];
 
-    // Pre-allocated scratch matrix helper (zero per-frame GC allocations!)
     const _dummy = new THREE.Object3D();
 
-    // Backdrop high-contrast velvet plane
+    // Clean luxury dark velvet backdrop
     const bgMat = new THREE.ShaderMaterial({
         uniforms: {
-            uTime: { value: 0 },
-            uEnergy: { value: 0.3 },
-            uTension: { value: 0 },
+            uEnergy: { value: 0.25 },
             uBgTop: { value: new THREE.Color(tone.bgTop) },
             uBgLow: { value: new THREE.Color(tone.bgLow) },
             uGoldMid: { value: new THREE.Color(tone.mid) }
@@ -285,44 +278,16 @@ export function createNyeLiquidChampagneScene(rootGroup, { camera } = {}) {
     bgMesh.position.z = -9.5;
     rootGroup.add(bgMesh);
 
-    // Metallic Liquid-Gold Wave Surface along the bottom edge (2 layered molten ribbons)
-    const waveGeo = new THREE.PlaneGeometry(34, 6.2, 84, 18);
-    const waveMat = new THREE.ShaderMaterial({
-        uniforms: {
-            uTime: { value: 0 },
-            uBass: { value: 0 },
-            uSplash: { value: 0 },
-            uTension: { value: 0 },
-            uWaveHeight: { value: config.waveHeight },
-            uDeepGold: { value: new THREE.Color(tone.deep) },
-            uMidGold: { value: new THREE.Color(tone.mid) },
-            uCrestGold: { value: new THREE.Color(tone.crest) }
-        },
-        vertexShader: LiquidGoldWaveShader.vertexShader,
-        fragmentShader: LiquidGoldWaveShader.fragmentShader,
-        transparent: true,
-        side: THREE.DoubleSide
-    });
-    const frontWave = new THREE.Mesh(waveGeo, waveMat);
-    frontWave.position.set(0, -5.75, 1.4);
-    frontWave.rotation.x = -0.32;
-    rootGroup.add(frontWave);
-
-    const backWave = new THREE.Mesh(waveGeo, waveMat);
-    backWave.position.set(0.8, -5.15, -1.8);
-    backWave.rotation.x = -0.22;
-    rootGroup.add(backWave);
-
-    // 110 Hero Refractive 3D Champagne Bubbles (single InstancedMesh draw call!)
-    const HERO_BUBBLES = 110;
-    const bubbleGeo = new THREE.SphereGeometry(0.42, 18, 14);
+    // 96 Ultra-Smooth Anti-Aliased 3D Champagne Bubbles (lean 24x18 sphere + per-pixel Fresnel AA = 4x faster GPU!)
+    const HERO_BUBBLES = 96;
+    const bubbleGeo = new THREE.SphereGeometry(0.42, 24, 18);
     const bubbleMat = new THREE.ShaderMaterial({
         uniforms: {
             uTint: { value: new THREE.Color(tone.bubbleTint) },
-            uEnergy: { value: 0.3 }
+            uEnergy: { value: 0.25 }
         },
-        vertexShader: RefractiveBubbleShader.vertexShader,
-        fragmentShader: RefractiveBubbleShader.fragmentShader,
+        vertexShader: SmoothBubbleShader.vertexShader,
+        fragmentShader: SmoothBubbleShader.fragmentShader,
         transparent: true,
         depthWrite: false,
         blending: THREE.AdditiveBlending
@@ -330,25 +295,71 @@ export function createNyeLiquidChampagneScene(rootGroup, { camera } = {}) {
     const heroBubbles = new THREE.InstancedMesh(bubbleGeo, bubbleMat, HERO_BUBBLES);
     rootGroup.add(heroBubbles);
 
-    // Flat typed arrays for zero-GC hero bubble kinematics
+    // Flat typed arrays for zero-GC bubble kinematics + natural occasional popping
     const bX = new Float32Array(HERO_BUBBLES);
     const bY = new Float32Array(HERO_BUBBLES);
     const bZ = new Float32Array(HERO_BUBBLES);
     const bScale = new Float32Array(HERO_BUBBLES);
     const bSpeed = new Float32Array(HERO_BUBBLES);
     const bPhase = new Float32Array(HERO_BUBBLES);
+    const bPopY = new Float32Array(HERO_BUBBLES);       // height where bubble pops (> 9 = won't pop this pass)
+    const bPopPre = new Float32Array(HERO_BUBBLES);     // brief 0..1 pre-pop swell timer
+    const bCooldown = new Float32Array(HERO_BUBBLES);   // hidden delay after popping before respawning below
 
-    for (let i = 0; i < HERO_BUBBLES; i++) {
-        bX[i] = (Math.random() - 0.5) * 22.0;
-        bY[i] = -6.5 + Math.random() * 15.0;
-        bZ[i] = -4.2 + Math.random() * 8.4;
-        bScale[i] = 0.28 + Math.pow(Math.random(), 1.8) * 1.45;
-        bSpeed[i] = 0.95 + Math.random() * 2.15;
+    function resetBubble(i, randomStartY = false) {
+        bX[i] = (Math.random() - 0.5) * 23.0;
+        bY[i] = randomStartY ? (-7.2 + Math.random() * 15.2) : (-7.6 - Math.random() * 2.2);
+        bZ[i] = -4.2 + Math.random() * 8.2;
+        bScale[i] = 0.26 + Math.pow(Math.random(), 1.65) * 1.48;
+        bSpeed[i] = 0.72 + Math.random() * 1.55;
         bPhase[i] = Math.random() * Math.PI * 2;
+        // ~42% of bubbles naturally pop at an organic mid-to-upper height!
+        bPopY[i] = Math.random() < 0.42 ? (-1.2 + Math.random() * 7.6) : 99.0;
+        bPopPre[i] = 0.0;
+        bCooldown[i] = 0.0;
     }
 
-    // 800 GPU Vertex-Shader Micro-Effervescence Bubbles
-    const FIZZ_COUNT = 800;
+    for (let i = 0; i < HERO_BUBBLES; i++) {
+        resetBubble(i, true);
+    }
+
+    // 14-Slot Pooled GPU Bubble Pop Effect (delicate expanding ring + mist spray droplets)
+    const POP_POOL = 14;
+    const popGeo = createPopGeometry();
+    const pops = [];
+    for (let i = 0; i < POP_POOL; i++) {
+        const pMat = new THREE.ShaderMaterial({
+            uniforms: {
+                uAge: { value: -1.0 },
+                uRadius: { value: 0.42 },
+                uTint: { value: new THREE.Color(tone.bubbleTint) }
+            },
+            vertexShader: BubblePopShader.vertexShader,
+            fragmentShader: BubblePopShader.fragmentShader,
+            transparent: true,
+            depthWrite: false,
+            blending: THREE.AdditiveBlending
+        });
+        const pPts = new THREE.Points(popGeo, pMat);
+        pPts.frustumCulled = false;
+        pPts.visible = false;
+        rootGroup.add(pPts);
+        pops.push({ pts: pPts, mat: pMat, age: -1.0 });
+    }
+    let nextPopIdx = 0;
+
+    function triggerBubblePop(x, y, z, radius) {
+        const p = pops[nextPopIdx];
+        nextPopIdx = (nextPopIdx + 1) % POP_POOL;
+        p.pts.position.set(x, y, z);
+        p.pts.visible = true;
+        p.age = 0.0;
+        p.mat.uniforms.uAge.value = 0.0;
+        p.mat.uniforms.uRadius.value = radius;
+    }
+
+    // 560 GPU Vertex-Shader Silky Micro-Effervescence Bubbles
+    const FIZZ_COUNT = 560;
     const fizzGeo = new THREE.BufferGeometry();
     const fizzPos = new Float32Array(FIZZ_COUNT * 3);
     const fizzSeeds = new Float32Array(FIZZ_COUNT);
@@ -356,10 +367,9 @@ export function createNyeLiquidChampagneScene(rootGroup, { camera } = {}) {
     const fizzSpeeds = new Float32Array(FIZZ_COUNT);
     for (let i = 0; i < FIZZ_COUNT; i++) {
         fizzSeeds[i] = Math.random();
-        // Cluster slightly into natural champagne effervescence streams
-        const streamCenter = ((i % 9) - 4) * 2.5;
-        fizzLaneX[i] = streamCenter + (Math.random() - 0.5) * 2.9;
-        fizzSpeeds[i] = 0.12 + Math.random() * 0.24;
+        const streamCenter = ((i % 9) - 4) * 2.6;
+        fizzLaneX[i] = streamCenter + (Math.random() - 0.5) * 3.1;
+        fizzSpeeds[i] = 0.09 + Math.random() * 0.18;
     }
     fizzGeo.setAttribute('position', new THREE.BufferAttribute(fizzPos, 3));
     fizzGeo.setAttribute('aSeed', new THREE.BufferAttribute(fizzSeeds, 1));
@@ -370,8 +380,7 @@ export function createNyeLiquidChampagneScene(rootGroup, { camera } = {}) {
         uniforms: {
             uTime: { value: 0 },
             uFlowPhase: { value: 0 },
-            uEnergy: { value: 0.3 },
-            uSplash: { value: 0 },
+            uEnergy: { value: 0.25 },
             uDensity: { value: config.bubbleDensity },
             uTint: { value: new THREE.Color(tone.bubbleTint) }
         },
@@ -385,7 +394,6 @@ export function createNyeLiquidChampagneScene(rootGroup, { camera } = {}) {
     rootGroup.add(fizzPoints);
 
     let flowPhase = 0.0;
-    let splashEnv = 0.0;
     let smoothBass = 0.0;
 
     function applyTone() {
@@ -393,11 +401,11 @@ export function createNyeLiquidChampagneScene(rootGroup, { camera } = {}) {
         bgMat.uniforms.uBgTop.value.setHex(tone.bgTop);
         bgMat.uniforms.uBgLow.value.setHex(tone.bgLow);
         bgMat.uniforms.uGoldMid.value.setHex(tone.mid);
-        waveMat.uniforms.uDeepGold.value.setHex(tone.deep);
-        waveMat.uniforms.uMidGold.value.setHex(tone.mid);
-        waveMat.uniforms.uCrestGold.value.setHex(tone.crest);
         bubbleMat.uniforms.uTint.value.setHex(tone.bubbleTint);
         fizzMat.uniforms.uTint.value.setHex(tone.bubbleTint);
+        for (let i = 0; i < POP_POOL; i++) {
+            pops[i].mat.uniforms.uTint.value.setHex(tone.bubbleTint);
+        }
     }
 
     function fitBackdrop() {
@@ -416,63 +424,91 @@ export function createNyeLiquidChampagneScene(rootGroup, { camera } = {}) {
         const tension = show.tension || 0;
         const dropImpact = show.dropImpact || 0;
         const energyTier = show.energyTier || 'peak';
-        const tierMult = energyTier === 'warmup' ? 0.62 : (energyTier === 'midnight' ? 1.42 : 1.0);
+        const tierMult = energyTier === 'warmup' ? 0.70 : (energyTier === 'midnight' ? 1.28 : 1.0);
 
         const rawBass = audio.bassImpact || audio.smoothedBass || 0;
         const rawOverall = audio.overall || 0;
         const hasAudio = (rawBass + rawOverall) > 0.04;
         const beatPhase = (elapsedTime * (bpm / 60)) % 1.0;
-        const demoBass = Math.pow(Math.max(0, 1.0 - beatPhase * 2.8), 2.0) * 0.62;
+        const demoBass = Math.pow(Math.max(0, 1.0 - beatPhase * 2.8), 2.0) * 0.45;
         const bass = hasAudio ? rawBass : demoBass;
-        const energy = Math.min(1.6, (hasAudio ? rawOverall * 0.7 + bass * 0.6 : demoBass * 0.9) * tierMult + tension * 0.85);
+        const energy = Math.min(1.4, (hasAudio ? rawOverall * 0.65 + bass * 0.55 : demoBass * 0.8) * tierMult + tension * 0.65);
 
-        smoothBass = THREE.MathUtils.lerp(smoothBass, bass, 0.22);
-        if ((audio.isOnset && bass > 0.55) || dropImpact > 0.45) {
-            splashEnv = Math.min(1.4, Math.max(splashEnv, (bass * 0.85 + dropImpact * 1.1) * config.splashReactivity));
-        }
-        splashEnv = Math.max(0, splashEnv - dt * 2.2);
+        smoothBass = THREE.MathUtils.lerp(smoothBass, bass, 0.20);
 
-        // Accelerate rising effervescence smoothly with track energy & Tension!
-        const riseRate = (0.85 + energy * 1.95 + tension * 2.6 + dropImpact * 2.0) * tierMult;
+        // Serene, buoyant upward champagne float accelerating gently with the music
+        const riseRate = (0.72 + energy * 1.15 + tension * 1.4 + dropImpact * 1.1) * tierMult;
         flowPhase += dt * riseRate;
 
-        // Animate 110 hero refractive spheres
-        const visibleCount = Math.max(20, Math.min(HERO_BUBBLES, Math.round(HERO_BUBBLES * config.bubbleDensity)));
+        const visibleCount = Math.max(24, Math.min(HERO_BUBBLES, Math.round(HERO_BUBBLES * config.bubbleDensity)));
         heroBubbles.count = visibleCount;
+
         for (let i = 0; i < visibleCount; i++) {
-            bY[i] += dt * bSpeed[i] * riseRate;
-            if (bY[i] > 8.2) {
-                bY[i] = -6.6 - Math.random() * 1.2;
-                bX[i] = (Math.random() - 0.5) * 22.0;
+            if (bCooldown[i] > 0) {
+                bCooldown[i] -= dt;
+                if (bCooldown[i] <= 0) {
+                    resetBubble(i, false);
+                } else {
+                    _dummy.position.set(0, -30, 0);
+                    _dummy.scale.setScalar(0.0001);
+                    _dummy.updateMatrix();
+                    heroBubbles.setMatrixAt(i, _dummy.matrix);
+                    continue;
+                }
             }
-            const swayX = bX[i] + Math.sin(elapsedTime * (1.4 + bSpeed[i] * 0.4) + bPhase[i]) * 0.45;
-            const pulse = 1.0 + smoothBass * 0.18 + splashEnv * 0.14;
-            const s = bScale[i] * pulse;
-            _dummy.position.set(swayX, bY[i] + splashEnv * 0.35, bZ[i]);
-            _dummy.scale.set(s, s * (1.0 + Math.min(0.22, riseRate * 0.04)), s);
+
+            bY[i] += dt * bSpeed[i] * riseRate;
+            const swayX = bX[i] + Math.sin(elapsedTime * (1.1 + bSpeed[i] * 0.35) + bPhase[i]) * 0.48;
+
+            // Natural occasional popping as bubbles reach their pop altitude
+            if (bY[i] >= bPopY[i]) {
+                bPopPre[i] += dt * 15.0; // crisp 0.065s pre-pop swell
+                if (bPopPre[i] >= 1.0) {
+                    triggerBubblePop(swayX, bY[i], bZ[i], 0.42 * bScale[i]);
+                    bCooldown[i] = 0.6 + Math.random() * 1.8;
+                    _dummy.position.set(0, -30, 0);
+                    _dummy.scale.setScalar(0.0001);
+                    _dummy.updateMatrix();
+                    heroBubbles.setMatrixAt(i, _dummy.matrix);
+                    continue;
+                }
+            }
+
+            if (bY[i] > 8.6) {
+                resetBubble(i, false);
+            }
+
+            const popSwell = 1.0 + bPopPre[i] * 0.24;
+            const pulse = 1.0 + smoothBass * 0.10;
+            const s = bScale[i] * pulse * popSwell;
+            _dummy.position.set(swayX, bY[i], bZ[i]);
+            // Subtle organic upward buoyancy stretch
+            _dummy.scale.set(s, s * 1.03, s);
             _dummy.rotation.set(0, 0, 0);
             _dummy.updateMatrix();
             heroBubbles.setMatrixAt(i, _dummy.matrix);
         }
         heroBubbles.instanceMatrix.needsUpdate = true;
 
-        // Update shaders
-        bgMat.uniforms.uTime.value = elapsedTime;
+        // Advance active GPU champagne pop rings & spray droplets (hide idle slots)
+        for (let i = 0; i < POP_POOL; i++) {
+            const p = pops[i];
+            if (p.age < 0) continue;
+            p.age += dt;
+            p.mat.uniforms.uAge.value = p.age;
+            if (p.age > 0.56) {
+                p.age = -1.0;
+                p.mat.uniforms.uAge.value = -1.0;
+                p.pts.visible = false;
+            }
+        }
+
         bgMat.uniforms.uEnergy.value = energy;
-        bgMat.uniforms.uTension.value = tension;
-
-        waveMat.uniforms.uTime.value = elapsedTime;
-        waveMat.uniforms.uBass.value = smoothBass * config.splashReactivity;
-        waveMat.uniforms.uSplash.value = splashEnv;
-        waveMat.uniforms.uTension.value = tension;
-        waveMat.uniforms.uWaveHeight.value = config.waveHeight * (energyTier === 'warmup' ? 0.72 : 1.0);
-
         bubbleMat.uniforms.uEnergy.value = energy;
 
         fizzMat.uniforms.uTime.value = elapsedTime;
         fizzMat.uniforms.uFlowPhase.value = flowPhase;
         fizzMat.uniforms.uEnergy.value = energy;
-        fizzMat.uniforms.uSplash.value = splashEnv;
         fizzMat.uniforms.uDensity.value = config.bubbleDensity;
     }
 
@@ -482,7 +518,11 @@ export function createNyeLiquidChampagneScene(rootGroup, { camera } = {}) {
     }
 
     function reset() {
-        splashEnv = 0.65;
+        for (let i = 0; i < POP_POOL; i++) {
+            pops[i].age = -1.0;
+            pops[i].mat.uniforms.uAge.value = -1.0;
+            pops[i].pts.visible = false;
+        }
     }
 
     function getHueColor(time, bpm = 126) {

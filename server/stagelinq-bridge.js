@@ -5,6 +5,7 @@ import path from 'path';
 import fs from 'fs';
 import { fileURLToPath } from 'url';
 import { PhilipsHueService } from './hue-service.js';
+import { DmxSoundSwitchService } from './dmx-service.js';
 import { PioneerDJService } from './pioneer-service.js';
 import { TraktorService } from './traktor-service.js';
 import { NowPlayingService } from './nowplaying-api.js';
@@ -87,9 +88,11 @@ function saveBridgeState() {
     } catch (e) {}
 }
 
-// Initialize Philips Hue Lighting Service
+// Initialize Philips Hue Lighting Service & DMX / SoundSwitch Stage Service
 const hueService = new PhilipsHueService();
 hueService.init().catch(err => console.error('[Philips Hue] Init error:', err));
+const dmxService = new DmxSoundSwitchService();
+dmxService.init().catch(err => console.error('[DMX/SoundSwitch] Init error:', err));
 
 // Broadcast helper functions
 function broadcast(messageObj) {
@@ -453,6 +456,9 @@ import { searchAlbumArt } from './artwork-service.js';
 import { FlightDeckService } from './flight-deck-service.js';
 import { createPadDeckService } from './pad-deck-routes.js';
 import { WebsiteLivePushService } from './website-live-push.js';
+import { WebsiteStatsService } from './website-stats-service.js';
+
+const websiteStatsService = new WebsiteStatsService();
 
 const flightDeckService = new FlightDeckService();
 const websiteLivePushService = new WebsiteLivePushService({
@@ -532,7 +538,8 @@ const server = http.createServer(async (req, res) => {
         return;
     }
 
-    // Handle Master Lighting REST API (/api/lighting/status|on|off|toggle) for Launcher, Pad Deck & Stream Deck
+    // Handle Studio Lighting REST API (/api/lighting/*, /api/lighting/hue/*, /api/lighting/dmx/*)
+    // Supports independent Philips Hue and DMX / SoundSwitch status, toggle, and hardware rescan
     if (reqUrl.pathname.startsWith('/api/lighting')) {
         res.setHeader('Access-Control-Allow-Origin', '*');
         res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
@@ -543,12 +550,107 @@ const server = http.createServer(async (req, res) => {
             return;
         }
         const sub = reqUrl.pathname.replace(/^\/api\/lighting\/?/, '').toLowerCase();
+
+        // Combined status (backwards compatible: top-level Hue fields + nested hue & dmx blocks)
         if (sub === '' || sub === 'status') {
-            const st = hueService.getStatus();
+            const hueSt = hueService.getStatus();
+            const dmxSt = dmxService.getStatus();
             res.writeHead(200, { 'Content-Type': 'application/json' });
-            res.end(JSON.stringify({ ok: true, ...st }));
+            res.end(JSON.stringify({ ok: true, ...hueSt, hue: hueSt, dmx: dmxSt }));
             return;
         }
+
+        // Dedicated Philips Hue endpoints (/api/lighting/hue/status|on|off|toggle|rescan)
+        if (sub === 'hue' || sub === 'hue/status') {
+            const hueSt = hueService.getStatus();
+            res.writeHead(200, { 'Content-Type': 'application/json' });
+            res.end(JSON.stringify({ ok: true, ...hueSt }));
+            return;
+        }
+        if (sub === 'hue/rescan') {
+            let discovery = null;
+            if (!hueService.config.bridgeIp) {
+                discovery = await hueService.discoverBridge().catch(() => null);
+            }
+            let rooms = [];
+            try {
+                rooms = await hueService.fetchRooms();
+            } catch {}
+            if ((!rooms || rooms.length === 0) && !discovery) {
+                discovery = await hueService.discoverBridge().catch(() => null);
+                if (discovery && discovery.success) {
+                    try { rooms = await hueService.fetchRooms(); } catch {}
+                }
+            }
+            await hueService.queryPhysicalLightState().catch(() => false);
+            const hueSt = hueService.getStatus();
+            broadcast({ type: 'hue_status', ...hueSt, rescanned: true });
+            padDeckService.updateLiveState({
+                hueSync: !!hueSt.enabled,
+                huePower: !!hueSt.lightsOn,
+                lightingActive: !!(hueSt.enabled || dmxService.config.enabled)
+            });
+            res.writeHead(200, { 'Content-Type': 'application/json' });
+            res.end(JSON.stringify({ ok: true, rescanned: true, ...hueSt }));
+            return;
+        }
+        if (sub === 'hue/on' || sub === 'hue/off' || sub === 'hue/toggle') {
+            const nextEnabled = (sub === 'hue/on') ? true : (sub === 'hue/off') ? false : !hueService.config.enabled;
+            hueService.updateConfig({ enabled: nextEnabled });
+            const targetGrp = hueService.config.targetGroup || '3';
+            if (nextEnabled) {
+                await hueService.turnOnLights(targetGrp).catch(() => {});
+            } else {
+                await hueService.turnOffLights(targetGrp).catch(() => {});
+            }
+            const hueSt = hueService.getStatus();
+            broadcast({ type: 'hue_status', ...hueSt });
+            broadcast({ type: 'set_hue_enabled', enabled: nextEnabled });
+            padDeckService.updateLiveState({
+                hueSync: nextEnabled,
+                huePower: !!hueSt.lightsOn,
+                lightingActive: !!(nextEnabled || dmxService.config.enabled)
+            });
+            res.writeHead(200, { 'Content-Type': 'application/json' });
+            res.end(JSON.stringify({ ok: true, enabled: nextEnabled, ...hueSt }));
+            return;
+        }
+
+        // Dedicated DMX / SoundSwitch endpoints (/api/lighting/dmx/status|on|off|toggle|rescan)
+        if (sub === 'dmx' || sub === 'dmx/status') {
+            const dmxSt = dmxService.getStatus();
+            res.writeHead(200, { 'Content-Type': 'application/json' });
+            res.end(JSON.stringify({ ok: true, ...dmxSt }));
+            return;
+        }
+        if (sub === 'dmx/rescan') {
+            const dmxSt = await dmxService.scan();
+            broadcast({ type: 'dmx_status', ...dmxSt, rescanned: true });
+            padDeckService.updateLiveState({
+                dmxActive: !!dmxSt.enabled,
+                dmxBlackout: !!dmxSt.blackout,
+                lightingActive: !!(hueService.config.enabled || dmxSt.enabled)
+            });
+            res.writeHead(200, { 'Content-Type': 'application/json' });
+            res.end(JSON.stringify({ ok: true, rescanned: true, ...dmxSt }));
+            return;
+        }
+        if (sub === 'dmx/on' || sub === 'dmx/off' || sub === 'dmx/toggle') {
+            const nextEnabled = (sub === 'dmx/on') ? true : (sub === 'dmx/off') ? false : !dmxService.config.enabled;
+            const dmxSt = dmxService.setEnabled(nextEnabled);
+            broadcast({ type: 'dmx_status', ...dmxSt });
+            broadcast({ type: 'set_dmx_enabled', enabled: nextEnabled });
+            padDeckService.updateLiveState({
+                dmxActive: nextEnabled,
+                dmxBlackout: !!dmxSt.blackout,
+                lightingActive: !!(hueService.config.enabled || nextEnabled)
+            });
+            res.writeHead(200, { 'Content-Type': 'application/json' });
+            res.end(JSON.stringify({ ok: true, enabled: nextEnabled, ...dmxSt }));
+            return;
+        }
+
+        // Legacy Master Lighting toggle (/api/lighting/on|off|toggle)
         if (sub === 'on' || sub === 'off' || sub === 'toggle') {
             const nextEnabled = (sub === 'on') ? true : (sub === 'off') ? false : !hueService.config.enabled;
             hueService.updateConfig({ enabled: nextEnabled });
@@ -557,25 +659,47 @@ const server = http.createServer(async (req, res) => {
                 await hueService.turnOnLights(targetGrp).catch(() => {});
             } else {
                 await hueService.turnOffLights(targetGrp).catch(() => {});
+                dmxService.setEnabled(false);
+                broadcast({ type: 'dmx_status', ...dmxService.getStatus() });
             }
             const st = hueService.getStatus();
             broadcast({ type: 'hue_status', ...st });
             broadcast({ type: 'set_master_lighting', enabled: nextEnabled });
-            padDeckService.updateLiveState({ lightingActive: nextEnabled, hueSync: nextEnabled, huePower: !!st.lightsOn });
+            padDeckService.updateLiveState({
+                lightingActive: !!(nextEnabled || dmxService.config.enabled),
+                hueSync: nextEnabled,
+                huePower: !!st.lightsOn,
+                dmxActive: !!dmxService.config.enabled
+            });
             res.writeHead(200, { 'Content-Type': 'application/json' });
-            res.end(JSON.stringify({ ok: true, enabled: nextEnabled, ...st }));
+            res.end(JSON.stringify({ ok: true, enabled: nextEnabled, ...st, hue: st, dmx: dmxService.getStatus() }));
             return;
         }
     }
 
-    // Intercept Pad Deck / Stream Deck master lighting actions directly on Bridge so they work even without a browser console open
+    // Intercept Pad Deck / Stream Deck lighting actions directly on Bridge so they work even without a browser console open
     if (
         reqUrl.pathname === '/api/vfx/action/lighting_toggle' ||
         reqUrl.pathname === '/api/vfx/action/lighting_on' ||
-        reqUrl.pathname === '/api/vfx/action/lighting_off'
+        reqUrl.pathname === '/api/vfx/action/lighting_off' ||
+        reqUrl.pathname === '/api/vfx/action/dmx_toggle'
     ) {
         res.setHeader('Access-Control-Allow-Origin', '*');
         const act = reqUrl.pathname.split('/').pop();
+        if (act === 'dmx_toggle') {
+            const nextDmx = !dmxService.config.enabled;
+            const dmxSt = dmxService.setEnabled(nextDmx);
+            broadcast({ type: 'dmx_status', ...dmxSt });
+            broadcast({ type: 'set_dmx_enabled', enabled: nextDmx });
+            padDeckService.updateLiveState({
+                dmxActive: nextDmx,
+                dmxBlackout: !!dmxSt.blackout,
+                lightingActive: !!(hueService.config.enabled || nextDmx)
+            });
+            res.writeHead(200, { 'Content-Type': 'application/json' });
+            res.end(JSON.stringify({ ok: true, action: act, enabled: nextDmx, ...dmxSt }));
+            return;
+        }
         const nextEnabled = (act === 'lighting_on') ? true : (act === 'lighting_off') ? false : !hueService.config.enabled;
         hueService.updateConfig({ enabled: nextEnabled });
         const targetGrp = hueService.config.targetGroup || '3';
@@ -586,8 +710,12 @@ const server = http.createServer(async (req, res) => {
         }
         const st = hueService.getStatus();
         broadcast({ type: 'hue_status', ...st });
-        broadcast({ type: 'set_master_lighting', enabled: nextEnabled });
-        padDeckService.updateLiveState({ lightingActive: nextEnabled, hueSync: nextEnabled, huePower: !!st.lightsOn });
+        broadcast({ type: 'set_hue_enabled', enabled: nextEnabled });
+        padDeckService.updateLiveState({
+            lightingActive: !!(nextEnabled || dmxService.config.enabled),
+            hueSync: nextEnabled,
+            huePower: !!st.lightsOn
+        });
         res.writeHead(200, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ ok: true, enabled: nextEnabled, ...st }));
         return;
@@ -612,6 +740,11 @@ const server = http.createServer(async (req, res) => {
     // Handle Dynamic Live Website Tracklist Push & Airtable Schedule Sync (/api/website-live/*)
     if (reqUrl.pathname.startsWith('/api/website-live')) {
         if (await websiteLivePushService.handleHttpRequest(req, res, reqUrl)) return;
+    }
+
+    // Handle Website Visitor Analytics & World Map Proxy (/api/website-stats/*)
+    if (reqUrl.pathname.startsWith('/api/website-stats')) {
+        if (await websiteStatsService.handleHttpRequest(req, res, reqUrl)) return;
     }
 
     // Handle Universal Album Art Lookup Endpoint
@@ -1195,6 +1328,12 @@ wss.on('connection', (ws, req) => {
         ...hueService.getStatus()
     }));
 
+    // Send immediate DMX / SoundSwitch Status
+    ws.send(JSON.stringify({
+        type: 'dmx_status',
+        ...dmxService.getStatus()
+    }));
+
     // Send immediate OBS Studio Status
     ws.send(JSON.stringify({
         type: 'obs_status',
@@ -1296,6 +1435,57 @@ wss.on('connection', (ws, req) => {
                     type: 'ecosystem_changed',
                     ecosystem: activeEcosystem
                 });
+            } else if (msg.type === 'hue_rescan') {
+                if (!hueService.config.bridgeIp) {
+                    await hueService.discoverBridge().catch(() => null);
+                }
+                const rooms = await hueService.fetchRooms().catch(() => []);
+                if (!rooms || rooms.length === 0) {
+                    const disc = await hueService.discoverBridge().catch(() => null);
+                    if (disc && disc.success) await hueService.fetchRooms().catch(() => []);
+                }
+                await hueService.queryPhysicalLightState().catch(() => false);
+                broadcast({
+                    type: 'hue_status',
+                    ...hueService.getStatus(),
+                    rescanned: true
+                });
+            } else if (msg.type === 'dmx_rescan') {
+                const dmxSt = await dmxService.scan();
+                broadcast({
+                    type: 'dmx_status',
+                    ...dmxSt,
+                    rescanned: true
+                });
+            } else if (msg.type === 'set_dmx_enabled') {
+                const dmxSt = dmxService.setEnabled(!!msg.enabled);
+                broadcast({
+                    type: 'dmx_status',
+                    ...dmxSt
+                });
+                broadcast({
+                    type: 'set_dmx_enabled',
+                    enabled: !!msg.enabled
+                });
+                padDeckService.updateLiveState({
+                    dmxActive: !!dmxSt.enabled,
+                    dmxBlackout: !!dmxSt.blackout,
+                    lightingActive: !!(hueService.config.enabled || dmxSt.enabled)
+                });
+            } else if (msg.type === 'dmx_set_config') {
+                if (msg.config) {
+                    dmxService.updateConfig(msg.config);
+                    const dmxSt = dmxService.getStatus();
+                    broadcast({
+                        type: 'dmx_status',
+                        ...dmxSt
+                    });
+                    padDeckService.updateLiveState({
+                        dmxActive: !!dmxSt.enabled,
+                        dmxBlackout: !!dmxSt.blackout,
+                        lightingActive: !!(hueService.config.enabled || dmxSt.enabled)
+                    });
+                }
             } else if (msg.type === 'hue_discover') {
                 const res = await hueService.discoverBridge();
                 broadcast({

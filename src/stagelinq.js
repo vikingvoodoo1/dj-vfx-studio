@@ -11,6 +11,7 @@ export function setupStageLinqClient({
     onStatusChange, 
     onHueStatus, 
     onHuePairingStatus, 
+    onDmxStatus,
     onDecksSnapshot,
     onEcosystemChange,
     onDeckWaveform,
@@ -105,6 +106,9 @@ export function setupStageLinqClient({
                         case 'hue_pairing_status':
                             if (onHuePairingStatus) onHuePairingStatus(data);
                             break;
+                        case 'dmx_status':
+                            if (onDmxStatus) onDmxStatus(data);
+                            break;
                         case 'scan_result':
                             if (onScanResult) onScanResult(data);
                             break;
@@ -147,6 +151,7 @@ export function setupStageLinqClient({
         sendSync: (msg) => sendJson(msg),
         setEcosystem: (ecosystem) => sendJson({ type: 'set_ecosystem', ecosystem }),
         discoverHue: () => sendJson({ type: 'hue_discover' }),
+        rescanHue: () => sendJson({ type: 'hue_rescan' }),
         pairHue: (ip) => sendJson({ type: 'hue_pair', ip }),
         getHueRooms: () => sendJson({ type: 'hue_get_rooms' }),
         setHueConfig: (config) => sendJson({ type: 'hue_set_config', config }),
@@ -155,6 +160,9 @@ export function setupStageLinqClient({
         turnOnHue: (groupId) => sendJson({ type: 'hue_turn_on', groupId }),
         resetHueWhite: (groupId) => sendJson({ type: 'hue_reset_white', groupId }),
         sendHueBeat: (data) => sendJson({ type: 'hue_beat', data }),
+        rescanDmx: () => sendJson({ type: 'dmx_rescan' }),
+        setDmxEnabled: (enabled) => sendJson({ type: 'set_dmx_enabled', enabled: !!enabled }),
+        setDmxConfig: (config) => sendJson({ type: 'dmx_set_config', config }),
         scanDecks: () => sendJson({ type: 'scan_decks' })
     };
 }

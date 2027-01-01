@@ -188,12 +188,114 @@ export function initLiveWebsiteSync({ sessionTracker, showToast = () => {} } = {
         }
     }
 
+    let activeFlyerPreviewUrl = '';
+    let activeFlyerPreviewTitle = '';
+
+    function resolveScheduleAssetUrl(rawPath) {
+        const clean = String(rawPath || '').trim();
+        if (!clean) return { localUrl: '', remoteUrl: '' };
+        if (/^https?:\/\//i.test(clean)) return { localUrl: clean, remoteUrl: clean };
+        const norm = clean.startsWith('/') ? clean : `/${clean}`;
+        const base = String(status.endpointUrl || 'https://jkmclaren.com').replace(/\/+$/, '');
+        return {
+            localUrl: `/api/website-live/asset?path=${encodeURIComponent(norm)}`,
+            remoteUrl: `${base}${norm}`
+        };
+    }
+
+    function openFlyerLightbox() {
+        if (!activeFlyerPreviewUrl) return;
+        const existing = document.getElementById('console-flyer-lightbox');
+        if (existing) existing.remove();
+        const overlay = document.createElement('div');
+        overlay.id = 'console-flyer-lightbox';
+        overlay.className = 'console-flyer-lightbox';
+        overlay.innerHTML = `
+            <div class="console-flyer-lightbox-card" role="dialog" aria-modal="true">
+                <div class="console-flyer-lightbox-head">
+                    <span>🖼️ ${activeFlyerPreviewTitle || 'Show Flyer'}</span>
+                    <button type="button" class="web-push-cfg-btn" id="btn-close-flyer-lightbox">✕</button>
+                </div>
+                <img class="console-flyer-lightbox-img" src="${activeFlyerPreviewUrl}" alt="Show Flyer" />
+            </div>
+        `;
+        overlay.addEventListener('click', (e) => {
+            if (e.target === overlay || e.target.id === 'btn-close-flyer-lightbox') overlay.remove();
+        });
+        document.body.appendChild(overlay);
+    }
+
+    function applyScheduleArt(show) {
+        const mediaEl = document.getElementById('console-next-set-media');
+        const flyerBtn = document.getElementById('console-next-set-flyer-btn');
+        const flyerImg = document.getElementById('console-next-set-flyer-img');
+        const logoWrap = document.getElementById('console-next-set-logo-wrap');
+        const logoImg = document.getElementById('console-next-set-logo-img');
+        if (!mediaEl || !flyerBtn || !flyerImg || !logoWrap || !logoImg) return;
+
+        if (!flyerBtn.dataset.boundLightbox) {
+            flyerBtn.dataset.boundLightbox = '1';
+            flyerBtn.addEventListener('click', openFlyerLightbox);
+        }
+
+        const flyerUrls = resolveScheduleAssetUrl(show?.flyer || '');
+        const logoUrls = resolveScheduleAssetUrl(show?.logo || '');
+
+        let anyVisible = false;
+
+        if (flyerUrls.localUrl) {
+            anyVisible = true;
+            flyerBtn.style.display = 'block';
+            activeFlyerPreviewUrl = flyerUrls.localUrl;
+            activeFlyerPreviewTitle = `${show?.title || 'Show Flyer'}${show?.station ? ` • ${show.station}` : ''}`;
+            if (flyerImg.dataset.srcKey !== flyerUrls.localUrl) {
+                flyerImg.dataset.srcKey = flyerUrls.localUrl;
+                flyerImg.onerror = () => {
+                    if (flyerImg.src !== flyerUrls.remoteUrl && flyerUrls.remoteUrl) {
+                        flyerImg.src = flyerUrls.remoteUrl;
+                        activeFlyerPreviewUrl = flyerUrls.remoteUrl;
+                    } else {
+                        flyerBtn.style.display = 'none';
+                    }
+                };
+                flyerImg.src = flyerUrls.localUrl;
+            }
+        } else {
+            flyerBtn.style.display = 'none';
+            flyerImg.dataset.srcKey = '';
+            activeFlyerPreviewUrl = '';
+        }
+
+        if (logoUrls.localUrl) {
+            anyVisible = true;
+            logoWrap.style.display = 'flex';
+            logoWrap.title = show?.station ? `${show.station} Logo` : 'Radio Station Logo';
+            if (logoImg.dataset.srcKey !== logoUrls.localUrl) {
+                logoImg.dataset.srcKey = logoUrls.localUrl;
+                logoImg.onerror = () => {
+                    if (logoImg.src !== logoUrls.remoteUrl && logoUrls.remoteUrl) {
+                        logoImg.src = logoUrls.remoteUrl;
+                    } else {
+                        logoWrap.style.display = 'none';
+                    }
+                };
+                logoImg.src = logoUrls.localUrl;
+            }
+        } else {
+            logoWrap.style.display = 'none';
+            logoImg.dataset.srcKey = '';
+        }
+
+        mediaEl.style.display = anyVisible ? 'flex' : 'none';
+    }
+
     function renderNextSetBanner() {
         const card = document.getElementById('console-next-set-card');
         if (!card) return;
 
         const badgeEl = document.getElementById('console-next-set-badge');
         const eyebrowEl = document.getElementById('console-next-set-eyebrow');
+        const preRecEl = document.getElementById('console-next-set-prerec');
         const titleEl = document.getElementById('console-next-set-title');
         const subEl = document.getElementById('console-next-set-sub');
         const countdownEl = document.getElementById('console-next-set-countdown');
@@ -209,8 +311,10 @@ export function initLiveWebsiteSync({ sessionTracker, showToast = () => {} } = {
 
         if (liveShow && liveShow.isExactLive) {
             card.classList.add('is-show-live');
+            applyScheduleArt(liveShow);
             if (badgeEl) badgeEl.textContent = liveShow.alias || (liveShow.station || 'LIVE').slice(0, 4).toUpperCase();
-            if (eyebrowEl) eyebrowEl.textContent = '🔴 ON AIR SCHEDULED •';
+            if (eyebrowEl) eyebrowEl.textContent = liveShow.preRecorded ? '🔴 ON AIR •' : '🔴 ON AIR SCHEDULED •';
+            if (preRecEl) preRecEl.style.display = liveShow.preRecorded ? 'inline-flex' : 'none';
             if (titleEl) titleEl.textContent = liveShow.title || 'Live Show';
             if (subEl) subEl.textContent = `${liveShow.station || 'jkmclaren'} • ${liveShow.time} UK (${liveShow.duration}h)`;
             if (countdownEl) {
@@ -226,16 +330,20 @@ export function initLiveWebsiteSync({ sessionTracker, showToast = () => {} } = {
         if (nextShow) {
             const targetMs = Date.parse(nextShow.startsAtIso);
             const diffMs = Number.isFinite(targetMs) ? targetMs - Date.now() : nextShow.startsInMs;
+            applyScheduleArt(nextShow);
             if (badgeEl) badgeEl.textContent = nextShow.alias || (nextShow.station || 'SET').slice(0, 4).toUpperCase();
             if (eyebrowEl) eyebrowEl.textContent = liveShow?.isPreWindow ? '⚡ STARTING SOON •' : '📅 NEXT SET •';
+            if (preRecEl) preRecEl.style.display = nextShow.preRecorded ? 'inline-flex' : 'none';
             if (titleEl) titleEl.textContent = nextShow.title || 'Scheduled Broadcast';
             if (subEl) {
                 subEl.textContent = `${nextShow.station || 'jkmclaren'} • ${nextShow.dateLabel || nextShow.date} • ${nextShow.time} UK (${nextShow.duration}h)`;
             }
             if (countdownEl) countdownEl.textContent = formatCountdown(diffMs);
         } else {
+            applyScheduleArt(null);
             if (badgeEl) badgeEl.textContent = 'WEB';
             if (eyebrowEl) eyebrowEl.textContent = '📅 SCHEDULE •';
+            if (preRecEl) preRecEl.style.display = 'none';
             if (titleEl) titleEl.textContent = 'Syncing jkmclaren.com schedule...';
             if (subEl) subEl.textContent = 'Airtable broadcast timetable';
             if (countdownEl) countdownEl.textContent = 'STANDBY';

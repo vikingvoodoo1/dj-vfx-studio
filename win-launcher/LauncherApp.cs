@@ -952,6 +952,13 @@ namespace DJVFXLauncher
             };
             trayMenu.Items.Add(flightDeckItem);
 
+            var siteStatsItem = new ToolStripMenuItem("📊 Website Visitor Statistics...");
+            siteStatsItem.Click += (s, e) => {
+                EnsureViteStarted();
+                try { Process.Start(new ProcessStartInfo("http://localhost:5173/site-stats.html") { UseShellExecute = true }); } catch { }
+            };
+            trayMenu.Items.Add(siteStatsItem);
+
             var padDeckItem = new ToolStripMenuItem("📱 16-Pad Touch Deck (iPad / Web)...");
             padDeckItem.Click += (s, e) => {
                 EnsureBridgeStarted();

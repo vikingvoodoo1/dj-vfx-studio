@@ -7,6 +7,7 @@ import { recognizeAudio } from './server/shazam-service.js';
 import { searchAlbumArt } from './server/artwork-service.js';
 import { FlightDeckService } from './server/flight-deck-service.js';
 import { WebsiteLivePushService } from './server/website-live-push.js';
+import { WebsiteStatsService } from './server/website-stats-service.js';
 
 const flightDeckService = new FlightDeckService();
 
@@ -15,6 +16,7 @@ function apiHandlerPlugin() {
         name: 'api-handlers',
         configureServer(server) {
             const websiteLivePushService = new WebsiteLivePushService();
+            const websiteStatsService = new WebsiteStatsService();
             server.middlewares.use(async (req, res, next) => {
                 const url = new URL(req.url, `http://${req.headers.host || 'localhost'}`);
 
@@ -26,6 +28,73 @@ function apiHandlerPlugin() {
                 // 0b. Dynamic Live Website Tracklist Push & Schedule Sync (/api/website-live/*)
                 if (url.pathname.startsWith('/api/website-live')) {
                     if (await websiteLivePushService.handleHttpRequest(req, res, url)) return;
+                }
+
+                // 0c. Website Visitor Analytics & World Map Proxy (/api/website-stats/*)
+                if (url.pathname.startsWith('/api/website-stats')) {
+                    if (await websiteStatsService.handleHttpRequest(req, res, url)) return;
+                }
+
+                // 0d. Shared Cross-Browser Last Active Scene (/api/studio/last-scene)
+                // Keeps Chrome, Safari, Electron & Launcher Console synced to the exact same last theme
+                if (url.pathname === '/api/studio/last-scene') {
+                    res.setHeader('Content-Type', 'application/json');
+                    res.setHeader('Access-Control-Allow-Origin', '*');
+                    res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
+                    res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
+                    res.setHeader('Cache-Control', 'no-store');
+                    if (req.method === 'OPTIONS') {
+                        res.statusCode = 204;
+                        res.end();
+                        return;
+                    }
+                    const bridgeStatePath = path.resolve(process.cwd(), 'server', 'bridge-state.json');
+                    if (req.method === 'GET') {
+                        try {
+                            let fx = null;
+                            if (fs.existsSync(bridgeStatePath)) {
+                                const raw = JSON.parse(fs.readFileSync(bridgeStatePath, 'utf8'));
+                                if (raw && typeof raw.lastActiveFX === 'number' && Number.isFinite(raw.lastActiveFX)) {
+                                    fx = raw.lastActiveFX;
+                                }
+                            }
+                            res.statusCode = 200;
+                            res.end(JSON.stringify({ ok: true, fx }));
+                        } catch (err) {
+                            res.statusCode = 200;
+                            res.end(JSON.stringify({ ok: false, fx: null }));
+                        }
+                        return;
+                    }
+                    if (req.method === 'POST') {
+                        const chunks = [];
+                        req.on('data', chunk => chunks.push(chunk));
+                        req.on('end', () => {
+                            try {
+                                const body = JSON.parse(Buffer.concat(chunks).toString('utf8') || '{}');
+                                const fx = Number(body.fx);
+                                if (!Number.isInteger(fx) || fx < 0 || fx > 128) {
+                                    res.statusCode = 400;
+                                    res.end(JSON.stringify({ ok: false, error: 'Invalid fx index' }));
+                                    return;
+                                }
+                                let state = {};
+                                if (fs.existsSync(bridgeStatePath)) {
+                                    try { state = JSON.parse(fs.readFileSync(bridgeStatePath, 'utf8')) || {}; } catch (_) { state = {}; }
+                                }
+                                state.lastActiveFX = fx;
+                                const tmpPath = `${bridgeStatePath}.tmp`;
+                                fs.writeFileSync(tmpPath, JSON.stringify(state, null, 2));
+                                fs.renameSync(tmpPath, bridgeStatePath);
+                                res.statusCode = 200;
+                                res.end(JSON.stringify({ ok: true, fx }));
+                            } catch (err) {
+                                res.statusCode = 500;
+                                res.end(JSON.stringify({ ok: false, error: err.message || 'Write failed' }));
+                            }
+                        });
+                        return;
+                    }
                 }
 
                 // 1. Universal Album Art Lookup Endpoint

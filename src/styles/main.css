@@ -3347,6 +3347,67 @@ html.obs-mode #hud-top-notch,
     border: 1px solid rgba(255, 170, 0, 0.3);
 }
 
+.notch-lighting-rescan-btn {
+    background: rgba(255, 255, 255, 0.08);
+    border: 1px solid rgba(255, 255, 255, 0.18);
+    color: #d8dbe4;
+    border-radius: 4px;
+    width: 19px;
+    height: 17px;
+    padding: 0;
+    font-size: 10px;
+    font-weight: 800;
+    line-height: 1;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease, transform 0.2s ease;
+}
+
+.notch-lighting-rescan-btn:hover {
+    background: rgba(0, 229, 255, 0.18);
+    border-color: rgba(0, 229, 255, 0.55);
+    color: #7df2ff;
+}
+
+.notch-lighting-rescan-btn.is-rescanning,
+.diag-rescan-btn.is-rescanning,
+#btn-hue-rescan.is-rescanning,
+#btn-dmx-rescan.is-rescanning {
+    opacity: 0.65;
+    cursor: wait;
+}
+
+.diag-rescan-btn {
+    background: rgba(255, 170, 0, 0.14);
+    border: 1px solid rgba(255, 170, 0, 0.42);
+    color: #ffcc44;
+    border-radius: 4px;
+    padding: 2px 7px;
+    font-size: 8px;
+    font-weight: 800;
+    font-family: 'JetBrains Mono', monospace;
+    cursor: pointer;
+    transition: background 0.15s ease, border-color 0.15s ease;
+}
+
+.diag-rescan-btn:hover {
+    background: rgba(255, 170, 0, 0.26);
+    border-color: #ffaa00;
+}
+
+.diag-rescan-btn.diag-rescan-dmx {
+    background: rgba(187, 136, 255, 0.16);
+    border-color: rgba(187, 136, 255, 0.48);
+    color: #d8b4fe;
+}
+
+.diag-rescan-btn.diag-rescan-dmx:hover {
+    background: rgba(187, 136, 255, 0.28);
+    border-color: #bb88ff;
+}
+
 /* Notch Footer Diagnostics Button */
 .notch-footer {
     display: flex;

@@ -1239,6 +1239,44 @@ export class WebsiteLivePushService {
       return true;
     }
 
+    if (req.method === 'GET' && p === '/api/website-live/asset') {
+      const rel = String(reqUrl.searchParams.get('path') || '').trim();
+      if (!/^\/images\/(flyers|logos)\/[A-Za-z0-9._-]+$/.test(rel)) {
+        res.writeHead(400, { 'Content-Type': 'text/plain', 'Access-Control-Allow-Origin': '*' });
+        res.end('Invalid asset path');
+        return true;
+      }
+      const websitePublicDir = path.resolve(__dirname, '../../jkmclaren-dj-website/public');
+      const fullPath = path.resolve(websitePublicDir, rel.replace(/^\/+/, ''));
+      if (!fullPath.startsWith(websitePublicDir + path.sep) || !fs.existsSync(fullPath)) {
+        res.writeHead(404, { 'Content-Type': 'text/plain', 'Access-Control-Allow-Origin': '*' });
+        res.end('Asset not found');
+        return true;
+      }
+      const ext = path.extname(fullPath).toLowerCase();
+      const mimeMap = {
+        '.png': 'image/png',
+        '.jpg': 'image/jpeg',
+        '.jpeg': 'image/jpeg',
+        '.webp': 'image/webp',
+        '.gif': 'image/gif',
+        '.svg': 'image/svg+xml'
+      };
+      try {
+        const buf = fs.readFileSync(fullPath);
+        res.writeHead(200, {
+          'Content-Type': mimeMap[ext] || 'application/octet-stream',
+          'Access-Control-Allow-Origin': '*',
+          'Cache-Control': 'public, max-age=300'
+        });
+        res.end(buf);
+      } catch (_) {
+        res.writeHead(500, { 'Content-Type': 'text/plain', 'Access-Control-Allow-Origin': '*' });
+        res.end('Asset read error');
+      }
+      return true;
+    }
+
     if (req.method === 'GET' && p === '/api/website-live/sets') {
       const result = await this.fetchWebsiteSets();
       this.sendJson(res, 200, result);

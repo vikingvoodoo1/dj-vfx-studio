@@ -405,6 +405,7 @@ function buildLauncherHTML(config, activeState) {
             <button class="launcher-tab-btn active" id="tab-btn-modes"><span>⚡</span> Studio Modes</button>
             <button class="launcher-tab-btn" id="tab-btn-paddeck"><span>📱</span> Touch Pad Deck</button>
             <button class="launcher-tab-btn" id="tab-btn-flightdeck"><span>🌐</span> Website & Flight Deck</button>
+            <button class="launcher-tab-btn" id="tab-btn-stats"><span>📊</span> Site Stats</button>
         </div>
         <button id="btn-toggle-menubar" class="menubar-pill">
             <span id="menubar-dot" class="dot"></span>
@@ -450,6 +451,20 @@ function buildLauncherHTML(config, activeState) {
             </div>
         </div>
         <iframe id="iframe-flightdeck" src="about:blank" style="flex:1; width:100%; min-height:560px; border:1px solid var(--border); border-radius:12px; background:#070913;"></iframe>
+    </div>
+
+    <div id="view-stats" class="tab-content hidden" style="flex:1; display:flex; flex-direction:column; gap:10px;">
+        <div class="hero-bar" style="padding:10px 16px;">
+            <div class="hero-info">
+                <div class="hero-label">📊 Website Visitor Statistics &amp; World Map</div>
+                <div style="font-size:12px; color:#7dd3fc; font-family:monospace;">http://localhost:5173/site-stats.html</div>
+            </div>
+            <div class="hero-actions">
+                <button id="btn-reload-stats" class="btn-secondary">↻ Reload Stats</button>
+                <button id="btn-open-browser-stats" class="btn-primary">↗ Open in External Browser</button>
+            </div>
+        </div>
+        <iframe id="iframe-stats" src="about:blank" style="flex:1; width:100%; min-height:560px; border:1px solid rgba(56,189,248,0.35); border-radius:12px; background:#070913;"></iframe>
     </div>
 
     <div id="view-paddeck" class="tab-content hidden" style="flex:1; display:flex; flex-direction:column; gap:10px;">
@@ -581,11 +596,14 @@ function buildLauncherHTML(config, activeState) {
     const tabBtnModes = document.getElementById('tab-btn-modes');
     const tabBtnPaddeck = document.getElementById('tab-btn-paddeck');
     const tabBtnFlightdeck = document.getElementById('tab-btn-flightdeck');
+    const tabBtnStats = document.getElementById('tab-btn-stats');
     const viewModes = document.getElementById('view-modes');
     const viewPaddeck = document.getElementById('view-paddeck');
     const viewFlightdeck = document.getElementById('view-flightdeck');
+    const viewStats = document.getElementById('view-stats');
     const iframePaddeck = document.getElementById('iframe-paddeck');
     const iframeFlightdeck = document.getElementById('iframe-flightdeck');
+    const iframeStats = document.getElementById('iframe-stats');
     const lblPaddeckUrl = document.getElementById('lbl-paddeck-url');
     let padDeckLanUrl = 'http://localhost:8080/pad';
 
@@ -593,9 +611,11 @@ function buildLauncherHTML(config, activeState) {
         tabBtnModes.classList.toggle('active', target === 'modes');
         tabBtnPaddeck.classList.toggle('active', target === 'paddeck');
         tabBtnFlightdeck.classList.toggle('active', target === 'flightdeck');
+        tabBtnStats.classList.toggle('active', target === 'stats');
         viewModes.classList.toggle('hidden', target !== 'modes');
         viewPaddeck.classList.toggle('hidden', target !== 'paddeck');
         viewFlightdeck.classList.toggle('hidden', target !== 'flightdeck');
+        viewStats.classList.toggle('hidden', target !== 'stats');
     }
 
     tabBtnModes.addEventListener('click', () => switchLauncherTab('modes'));
@@ -620,6 +640,25 @@ function buildLauncherHTML(config, activeState) {
         switchLauncherTab('flightdeck');
         if (!iframeFlightdeck.src || iframeFlightdeck.src === 'about:blank' || iframeFlightdeck.getAttribute('src') === 'about:blank') {
             iframeFlightdeck.src = 'http://localhost:5173/flight-deck.html';
+        }
+    });
+
+    tabBtnStats.addEventListener('click', () => {
+        switchLauncherTab('stats');
+        if (!iframeStats.src || iframeStats.src === 'about:blank' || iframeStats.getAttribute('src') === 'about:blank') {
+            iframeStats.src = 'http://localhost:5173/site-stats.html';
+        }
+    });
+
+    document.getElementById('btn-reload-stats')?.addEventListener('click', () => {
+        iframeStats.src = 'http://localhost:5173/site-stats.html?t=' + Date.now();
+    });
+
+    document.getElementById('btn-open-browser-stats')?.addEventListener('click', () => {
+        if (window.electronAPI && window.electronAPI.openExternal) {
+            window.electronAPI.openExternal('http://localhost:5173/site-stats.html');
+        } else {
+            window.open('http://localhost:5173/site-stats.html', '_blank');
         }
     });
 

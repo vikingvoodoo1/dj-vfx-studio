@@ -258,11 +258,13 @@
             <div class="notch-lighting-strip">
                 <div class="notch-lighting-item" id="notch-lighting-hue">
                     <span>💡 <strong>HUE STAGE:</strong> <span id="notch-hue-text">Bridge v2 Active • 3 Color Bulbs</span></span>
-                    <span class="notch-lighting-badge active" id="notch-hue-badge">ACTIVE</span>
+                    <span class="notch-lighting-badge active" id="notch-hue-badge" title="Click to toggle Philips Hue ON/OFF">ACTIVE</span>
+                    <button type="button" class="notch-lighting-rescan-btn" id="btn-notch-hue-rescan" title="Rescan Philips Hue Bridge &amp; Rooms">↻</button>
                 </div>
                 <div class="notch-lighting-item" id="notch-lighting-dmx">
                     <span>⚡ <strong>DMX / SOUNDSWITCH:</strong> <span id="notch-dmx-text">Art-Net Universe 1 (Standby)</span></span>
-                    <span class="notch-lighting-badge standby" id="notch-dmx-badge">STANDBY</span>
+                    <span class="notch-lighting-badge standby" id="notch-dmx-badge" title="Click to toggle DMX / SoundSwitch ON/OFF">STANDBY</span>
+                    <button type="button" class="notch-lighting-rescan-btn" id="btn-notch-dmx-rescan" title="Rescan DMX512 Interfaces &amp; SoundSwitch App">↻</button>
                 </div>
                 <div class="notch-lighting-item" id="notch-lighting-midi">
                     <span>🎹 <strong>MIDI CLOCK:</strong> <span id="notch-midi-text">Internal BPM 124.0 Sync</span></span>
@@ -358,6 +360,16 @@
                     <span class="act-dot" id="dot-setup"></span>
                 </button>
 
+                <button class="activity-tab" data-tab="stats" title="📊 Website Visitor Statistics &amp; World Map [Alt+W]">
+                    <svg class="act-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                        <line x1="18" y1="20" x2="18" y2="10" />
+                        <line x1="12" y1="20" x2="12" y2="4" />
+                        <line x1="6" y1="20" x2="6" y2="14" />
+                        <line x1="2" y1="20" x2="22" y2="20" />
+                    </svg>
+                    <span class="act-dot" id="dot-stats"></span>
+                </button>
+
                 <button class="activity-tab" data-tab="about" title="ℹ️ About, System Specs & Shortcuts [Alt+6]">
                     <svg class="act-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                         <circle cx="12" cy="12" r="10" />
@@ -435,7 +447,8 @@
                         </div>
                     </div>
                     <div class="active-scene-banner-actions">
-                        <button class="btn-micro" id="btn-master-lighting-toggle" style="padding:2px 6px; font-size:7.5px; font-weight:800; background:rgba(255,255,255,0.06); border:1px solid rgba(255,255,255,0.18); color:rgba(255,255,255,0.55); border-radius:3px; cursor:pointer;" title="Master Lighting ON/OFF (Default OFF — click to enable/disable Philips Hue &amp; DMX lighting)">💡 OFF</button>
+                        <button class="btn-micro" id="btn-master-lighting-toggle" style="padding:2px 6px; font-size:7.5px; font-weight:800; background:rgba(255,255,255,0.06); border:1px solid rgba(255,255,255,0.18); color:rgba(255,255,255,0.55); border-radius:3px; cursor:pointer;" title="Philips Hue Lighting ON/OFF (Click to enable/disable Philips Hue)">💡 HUE</button>
+                        <button class="btn-micro" id="btn-quick-dmx-toggle" style="padding:2px 6px; font-size:7.5px; font-weight:800; background:rgba(255,255,255,0.06); border:1px solid rgba(255,255,255,0.18); color:rgba(255,255,255,0.55); border-radius:3px; cursor:pointer;" title="DMX / SoundSwitch Output ON/OFF (Click to enable/disable DMX stage rig)">🎛️ DMX</button>
                         <button class="btn-micro" id="btn-open-pad-deck" style="padding:2px 6px; font-size:7.5px; font-weight:800; background:rgba(0,255,204,0.14); border:1px solid rgba(0,255,204,0.42); color:#00ffcc; border-radius:3px; cursor:pointer;" title="Open 16-Pad Touch Deck &amp; Stream Deck Configurator">📱 PADS</button>
                         <button class="btn-micro" id="btn-open-video-manager" style="display:none; padding:2px 6px; font-size:7.5px; font-weight:700; background:rgba(0,229,255,0.15); border:1px solid rgba(0,229,255,0.35); color:#00e5ff; border-radius:3px; cursor:pointer;" title="Open 10-Bank Video Loops &amp; Library Console">📁 VIDEOS</button>
                         <button class="btn-micro" id="btn-active-scene-fxbank" style="padding:2px 6px; font-size:7.5px; font-weight:700; background:rgba(255,255,255,0.06); border:1px solid rgba(255,255,255,0.18); color:#d8dbe4; border-radius:3px; cursor:pointer;" title="Open Visual FX Bank to browse all 26 scenes [Alt+2]">✨ FX</button>
@@ -460,12 +473,21 @@
                 <!-- Next Scheduled Set Play Info Strip (Synced live from jkmclaren.com Airtable Schedule) -->
                 <div class="console-next-set-card" id="console-next-set-card" title="Next scheduled broadcast from jkmclaren.com Airtable schedule">
                     <div class="console-next-set-left">
-                        <span class="console-next-set-badge" id="console-next-set-badge">WEB</span>
+                        <div class="console-next-set-media" id="console-next-set-media" style="display:none;">
+                            <button type="button" class="console-next-set-flyer-btn" id="console-next-set-flyer-btn" title="Click to preview full-size show flyer" style="display:none;">
+                                <img class="console-next-set-flyer-img" id="console-next-set-flyer-img" src="" alt="Show Flyer" />
+                            </button>
+                            <div class="console-next-set-logo-wrap" id="console-next-set-logo-wrap" style="display:none;" title="Radio Station Logo">
+                                <img class="console-next-set-logo-img" id="console-next-set-logo-img" src="" alt="Station Logo" />
+                            </div>
+                        </div>
                         <div class="console-next-set-info">
                             <div class="console-next-set-top">
+                                <span class="console-next-set-badge" id="console-next-set-badge">WEB</span>
                                 <span class="console-next-set-eyebrow" id="console-next-set-eyebrow">📅 NEXT SET •</span>
-                                <span class="console-next-set-title" id="console-next-set-title">Loading jkmclaren.com schedule...</span>
+                                <span class="console-next-set-prerec" id="console-next-set-prerec" style="display:none;">📼 PRE-REC</span>
                             </div>
+                            <div class="console-next-set-title" id="console-next-set-title">Loading jkmclaren.com schedule...</div>
                             <div class="console-next-set-sub" id="console-next-set-sub">Syncing Airtable broadcast timetable</div>
                         </div>
                     </div>
@@ -477,6 +499,28 @@
                             <a href="https://jkmclaren.com" target="_blank" rel="noopener noreferrer" class="console-web-link-pill" title="Open jkmclaren.com">SITE ↗</a>
                             <button type="button" class="web-push-cfg-btn" data-open-webpush-cfg="1" title="Configure Website Live Track Push">⚙️</button>
                         </div>
+                    </div>
+                </div>
+
+                <!-- Live DJ Deck-Style Audio Interface LED VU Strip -->
+                <div class="console-deck-vu-strip" id="console-deck-vu-strip" title="Live audio interface input level (Green = Good, Amber = Hot, Red = Peak/Clip)">
+                    <div class="console-deck-vu-left">
+                        <span class="console-deck-vu-dot"></span>
+                        <span class="console-deck-vu-source" id="console-deck-vu-source">AUDIO IN</span>
+                    </div>
+                    <div class="console-deck-vu-leds-wrap">
+                        <div class="console-deck-vu-row">
+                            <span class="console-deck-vu-ch">P</span>
+                            <div class="console-deck-vu-leds" id="console-deck-vu-leds-peak"></div>
+                        </div>
+                        <div class="console-deck-vu-row">
+                            <span class="console-deck-vu-ch">R</span>
+                            <div class="console-deck-vu-leds" id="console-deck-vu-leds-rms"></div>
+                        </div>
+                    </div>
+                    <div class="console-deck-vu-right">
+                        <span class="console-deck-vu-db" id="console-deck-vu-db">-∞ dB</span>
+                        <span class="console-deck-vu-badge" id="console-deck-vu-badge">QUIET</span>
                     </div>
                 </div>
 
@@ -3064,6 +3108,7 @@
                         <button class="btn-mini" id="btn-hue-toggle" style="flex:1; min-width:70px; font-size:9.5px; font-weight:800; padding:6px 6px; background:rgba(255,255,255,0.06); border:1px solid rgba(255,255,255,0.15); color:rgba(255,255,255,0.7); cursor:pointer;">⚡ SYNC: OFF</button>
                         <button class="btn-mini" id="btn-hue-power" title="Click to toggle physical room lights ON/OFF" style="font-size:9px; font-weight:800; padding:6px 8px; background:rgba(255,255,255,0.06); border:1px solid rgba(255,255,255,0.15); color:rgba(255,255,255,0.55); cursor:pointer; border-radius:4px;">💡 LIGHTS: OFF</button>
                         <button class="btn-mini" id="btn-hue-reset-white" title="Reset all Philips Hue lights to clean 70% warm white room ambiance (useful if lights are stuck dim or strange)" style="font-size:9px; font-weight:800; padding:6px 8px; background:rgba(255,220,150,0.18); border:1px solid #ffd280; color:#ffe8b0; cursor:pointer; border-radius:4px; box-shadow:0 0 8px rgba(255,220,150,0.2);">☀️ 70% WHITE</button>
+                        <button class="btn-mini" id="btn-hue-rescan" title="Rescan Philips Hue Bridge &amp; refresh rooms/zones" style="font-size:9px; font-weight:800; padding:6px 8px; background:rgba(255,170,0,0.14); border:1px solid rgba(255,170,0,0.45); color:#ffcc44; cursor:pointer; border-radius:4px;">↻ RESCAN</button>
                         <button class="btn-mini" id="btn-hue-setup" style="font-size:9px; font-weight:700; padding:6px 7px; background:rgba(0,255,204,0.15); border:1px solid rgba(0,255,204,0.4); color:#00ffcc; cursor:pointer;">🔗 BRIDGE</button>
                     </div>
 
@@ -3136,6 +3181,7 @@
                     <!-- Master DMX Controls Row -->
                     <div style="display:flex; gap:5px; margin-bottom:8px; flex-wrap:wrap;">
                         <button class="btn-mini" id="btn-dmx-toggle" style="flex:1; font-size:9.5px; font-weight:800; padding:6px 8px; background:rgba(255,255,255,0.06); border:1px solid rgba(255,255,255,0.18); color:rgba(255,255,255,0.75); cursor:pointer;">🔌 DMX OUTPUT: STANDBY</button>
+                        <button class="btn-mini" id="btn-dmx-rescan" title="Rescan SoundSwitch app &amp; USB DMX512 interfaces" style="font-size:9px; font-weight:800; padding:6px 8px; background:rgba(187,136,255,0.16); border:1px solid rgba(187,136,255,0.48); color:#d8b4fe; cursor:pointer; border-radius:4px;">↻ RESCAN</button>
                         <button class="btn-mini" id="btn-dmx-blackout" style="font-size:9px; font-weight:800; padding:6px 8px; background:rgba(255,0,85,0.15); border:1px solid rgba(255,0,85,0.4); color:#ff5577; cursor:pointer;">⚫ BLACKOUT</button>
                         <button class="btn-mini" id="btn-dmx-blinder" style="font-size:9px; font-weight:800; padding:6px 8px; background:rgba(255,220,150,0.18); border:1px solid #ffd280; color:#ffe8b0; cursor:pointer;">☀️ BLINDER</button>
                     </div>
@@ -3694,6 +3740,11 @@
                     </div>
                 </div>
             </div>
+
+            <!-- ========================================================================= -->
+            <!-- PANE 10: WEBSITE VISITOR STATISTICS & WORLD MAP                           -->
+            <!-- ========================================================================= -->
+            <div class="ide-tab-pane" id="pane-stats"></div>
 
             <!-- ========================================================================= -->
             <!-- PANE 6: ABOUT, SYSTEM SPECS & KEYBOARD SHORTCUTS                          -->
@@ -4449,7 +4500,10 @@
                             <span>💡</span>
                             <span>PHILIPS HUE ENTERTAINMENT</span>
                         </div>
-                        <span class="health-card-status-badge green" id="diag-hue-status-badge">PAIRED</span>
+                        <div style="display:flex; align-items:center; gap:6px;">
+                            <button type="button" class="diag-rescan-btn" id="btn-diag-rescan-hue" title="Rescan Philips Hue Bridge &amp; Entertainment Rooms">↻ RESCAN</button>
+                            <span class="health-card-status-badge green" id="diag-hue-status-badge">PAIRED</span>
+                        </div>
                     </div>
                     <div class="health-stat-rows">
                         <div class="health-stat-row">
@@ -4481,7 +4535,10 @@
                             <span>🎛️</span>
                             <span>DMX &amp; SOUNDSWITCH</span>
                         </div>
-                        <span class="health-card-status-badge amber" id="diag-dmx-status-badge">STANDBY / UNBOUND</span>
+                        <div style="display:flex; align-items:center; gap:6px;">
+                            <button type="button" class="diag-rescan-btn diag-rescan-dmx" id="btn-diag-rescan-dmx" title="Rescan SoundSwitch App &amp; USB DMX512 Interfaces">↻ RESCAN</button>
+                            <span class="health-card-status-badge amber" id="diag-dmx-status-badge">STANDBY / UNBOUND</span>
+                        </div>
                     </div>
                     <div class="health-stat-rows">
                         <div class="health-stat-row">

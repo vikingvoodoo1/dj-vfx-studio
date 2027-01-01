@@ -244,21 +244,143 @@
     flex: 1;
 }
 
+.console-next-set-media {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    flex-shrink: 0;
+}
+
+.console-next-set-flyer-btn {
+    padding: 0;
+    margin: 0;
+    width: 44px;
+    height: 44px;
+    border-radius: 6px;
+    overflow: hidden;
+    background: #090c14;
+    border: 1px solid rgba(0, 225, 255, 0.42);
+    box-shadow: 0 2px 10px rgba(0, 0, 0, 0.45);
+    cursor: pointer;
+    flex-shrink: 0;
+    transition: transform 0.15s ease, border-color 0.15s ease;
+}
+
+.console-next-set-flyer-btn:hover {
+    transform: scale(1.06);
+    border-color: #00ffcc;
+}
+
+.console-next-set-card.is-show-live .console-next-set-flyer-btn {
+    border-color: rgba(255, 66, 117, 0.78);
+    box-shadow: 0 0 10px rgba(255, 42, 95, 0.35);
+}
+
+.console-next-set-flyer-img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+}
+
+.console-next-set-logo-wrap {
+    width: 34px;
+    height: 34px;
+    border-radius: 6px;
+    overflow: hidden;
+    background: rgba(8, 11, 20, 0.92);
+    border: 1px solid rgba(255, 255, 255, 0.16);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 2px;
+    flex-shrink: 0;
+}
+
+.console-next-set-card.is-show-live .console-next-set-logo-wrap {
+    border-color: rgba(255, 90, 130, 0.5);
+}
+
+.console-next-set-logo-img {
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+    display: block;
+    border-radius: 4px;
+}
+
+.console-next-set-prerec {
+    display: inline-flex;
+    align-items: center;
+    padding: 1px 5px;
+    border-radius: 999px;
+    background: rgba(168, 85, 247, 0.25);
+    border: 1px solid rgba(192, 132, 252, 0.55);
+    color: #e9d5ff;
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 7px;
+    font-weight: 900;
+    letter-spacing: 0.3px;
+    white-space: nowrap;
+}
+
+.console-flyer-lightbox {
+    position: fixed;
+    inset: 0;
+    z-index: 10050;
+    background: rgba(4, 7, 15, 0.82);
+    backdrop-filter: blur(8px);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 20px;
+}
+
+.console-flyer-lightbox-card {
+    background: #0d1222;
+    border: 1px solid rgba(0, 225, 255, 0.35);
+    border-radius: 12px;
+    padding: 12px;
+    max-width: min(520px, 92vw);
+    max-height: 90vh;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    box-shadow: 0 20px 60px rgba(0, 0, 0, 0.7);
+}
+
+.console-flyer-lightbox-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    font-size: 11px;
+    font-weight: 800;
+    color: #ffffff;
+}
+
+.console-flyer-lightbox-img {
+    max-width: 100%;
+    max-height: 76vh;
+    object-fit: contain;
+    border-radius: 8px;
+    display: block;
+}
+
 .console-next-set-badge {
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    padding: 3px 6px;
+    padding: 1px 5px;
     border-radius: 4px;
     background: rgba(0, 225, 255, 0.15);
     border: 1px solid rgba(0, 225, 255, 0.4);
     color: #6cecff;
     font-family: 'JetBrains Mono', monospace;
-    font-size: 8px;
+    font-size: 7.5px;
     font-weight: 900;
     letter-spacing: 0.4px;
     flex-shrink: 0;
-    min-width: 34px;
 }
 
 .console-next-set-card.is-show-live .console-next-set-badge {

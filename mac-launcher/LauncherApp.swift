@@ -4,6 +4,8 @@ import Network
 import WebKit
 import ApplicationServices
 import CoreAudio
+import AVFoundation
+import CoreMedia
 
 // MARK: - Data Models & Shared Configuration (~/.dj-vfx-launcher.json)
 
@@ -168,6 +170,10 @@ struct ConnectedDisplayInfo: Identifiable, Equatable {
     let boundsTop: Int
     let boundsRight: Int
     let boundsBottom: Int
+    let visibleLeft: Int
+    let visibleTop: Int
+    let visibleRight: Int
+    let visibleBottom: Int
 
     var resolutionLabel: String { "\(width)×\(height)" }
 }
@@ -214,6 +220,15 @@ final class VFXLauncherController: ObservableObject {
     @Published var preferredAudioName: String = "UMC404HD"
     @Published var preferredAudioFullName: String = "Behringer UMC404HD"
     @Published var lightingEnabled: Bool = false
+    @Published var huePaired: Bool = false
+    @Published var hueBridgeIp: String = ""
+    @Published var hueLightsOn: Bool = false
+    @Published var hueRoomName: String = ""
+    @Published var hueLightCount: Int = 0
+    @Published var dmxEnabled: Bool = false
+    @Published var dmxConnected: Bool = false
+    @Published var dmxSoundSwitchRunning: Bool = false
+    @Published var dmxInterfaceLabel: String = "Art-Net Univ 1"
     @Published var decksHardwareOnline: Bool = false
     @Published var decksDeviceName: String = ""
     @Published var liveTrackTitle: String = ""
@@ -354,6 +369,7 @@ final class VFXLauncherController: ObservableObject {
 
         for (idx, scr) in screens.enumerated() {
             let f = scr.frame
+            let vf = scr.visibleFrame
             let name = scr.localizedName.trimmingCharacters(in: .whitespacesAndNewlines)
             let safeName = name.isEmpty ? "Display \(idx + 1)" : name
             let lower = safeName.lowercased()
@@ -362,6 +378,10 @@ final class VFXLauncherController: ObservableObject {
             let top = Int((primaryHeight - f.maxY).rounded())
             let right = Int(f.maxX.rounded())
             let bottom = Int((primaryHeight - f.minY).rounded())
+            let vLeft = Int(vf.minX.rounded())
+            let vTop = Int((primaryHeight - vf.maxY).rounded())
+            let vRight = Int(vf.maxX.rounded())
+            let vBottom = Int((primaryHeight - vf.minY).rounded())
             let key = "\(safeName)#\(idx + 1)"
             list.append(ConnectedDisplayInfo(
                 key: key,
@@ -374,7 +394,11 @@ final class VFXLauncherController: ObservableObject {
                 boundsLeft: left,
                 boundsTop: top,
                 boundsRight: right,
-                boundsBottom: bottom
+                boundsBottom: bottom,
+                visibleLeft: vLeft,
+                visibleTop: vTop,
+                visibleRight: vRight,
+                visibleBottom: vBottom
             ))
         }
 
@@ -701,6 +725,15 @@ final class VFXLauncherController: ObservableObject {
             let bOnline = Self.isPortOpen(port: 8080)
             let audioProbe = Self.detectPreferredAudioInterface()
             var lightOn = false
+            var hPaired = false
+            var hBridgeIp = ""
+            var hLightsOn = false
+            var hRoomName = ""
+            var hLightCount = 0
+            var dEnabled = false
+            var dConnected = false
+            var dSsRunning = false
+            var dLabel = "Art-Net Univ 1"
             var hwOnline = false
             var devName = ""
             var trTitle = ""
@@ -720,9 +753,29 @@ final class VFXLauncherController: ObservableObject {
                     var req = URLRequest(url: url)
                     req.timeoutInterval = 0.9
                     if let (data, _) = try? await URLSession.shared.data(for: req),
-                       let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-                       let enabled = obj["enabled"] as? Bool {
-                        lightOn = enabled
+                       let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any] {
+                        let hueObj = (obj["hue"] as? [String: Any]) ?? obj
+                        lightOn = (hueObj["enabled"] as? Bool) ?? (obj["enabled"] as? Bool) ?? false
+                        hPaired = (hueObj["paired"] as? Bool) ?? (obj["paired"] as? Bool) ?? false
+                        hBridgeIp = (hueObj["bridgeIp"] as? String) ?? (obj["bridgeIp"] as? String) ?? ""
+                        hLightsOn = (hueObj["lightsOn"] as? Bool) ?? (obj["lightsOn"] as? Bool) ?? false
+                        hRoomName = (hueObj["targetRoomName"] as? String) ?? ""
+                        hLightCount = (hueObj["targetLightCount"] as? Int) ?? 0
+                        if hRoomName.isEmpty,
+                           let targetGrp = hueObj["targetGroup"] as? String,
+                           let rooms = hueObj["rooms"] as? [[String: Any]],
+                           let match = rooms.first(where: { ($0["id"] as? String) == targetGrp }) {
+                            hRoomName = (match["name"] as? String) ?? ""
+                            hLightCount = (match["lightCount"] as? Int) ?? 0
+                        }
+                        if let dmxObj = obj["dmx"] as? [String: Any] {
+                            dEnabled = (dmxObj["enabled"] as? Bool) ?? false
+                            dConnected = (dmxObj["connected"] as? Bool) ?? false
+                            dSsRunning = (dmxObj["soundSwitchRunning"] as? Bool) ?? false
+                            if let lbl = dmxObj["interfaceLabel"] as? String, !lbl.isEmpty {
+                                dLabel = lbl
+                            }
+                        }
                     }
                 }
                 if let liveUrl = URL(string: "http://127.0.0.1:8080/api/decks/live") {
@@ -745,8 +798,31 @@ final class VFXLauncherController: ObservableObject {
                         vFpsFresh = (obj["fpsFresh"] as? Bool) ?? false
                     }
                 }
+            } else {
+                // Decks Bridge (:8080) is stopped — probe Philips Hue directly over LAN & SoundSwitch/USB DMX natively!
+                let directHue = await Self.probeHueDirectly(projectPath: projectDir)
+                hPaired = directHue.paired
+                hBridgeIp = directHue.bridgeIp
+                hLightsOn = directHue.lightsOn
+                hRoomName = directHue.roomName
+                hLightCount = directHue.lightCount
+                lightOn = directHue.lightsOn
+
+                let directDmx = Self.probeDmxDirectly()
+                dConnected = directDmx.connected
+                dSsRunning = directDmx.soundSwitchRunning
+                dLabel = directDmx.interfaceLabel
             }
             let finalLightOn = lightOn
+            let finalHuePaired = hPaired
+            let finalHueIp = hBridgeIp
+            let finalHueLightsOn = hLightsOn
+            let finalHueRoomName = hRoomName
+            let finalHueLightCount = hLightCount
+            let finalDmxEnabled = dEnabled
+            let finalDmxConnected = dConnected
+            let finalDmxSs = dSsRunning
+            let finalDmxLabel = dLabel
             let finalHwOnline = hwOnline
             let finalDevName = devName
             let finalTitle = trTitle
@@ -766,12 +842,23 @@ final class VFXLauncherController: ObservableObject {
                     || (self.preferredAudioOnline != audioProbe.connected)
                     || (self.preferredAudioName != audioProbe.shortName)
                     || (self.lightingEnabled != finalLightOn)
+                    || (self.hueLightsOn != finalHueLightsOn)
+                    || (self.dmxEnabled != finalDmxEnabled)
                 self.viteOnline = vOnline
                 self.bridgeOnline = bOnline
                 self.preferredAudioOnline = audioProbe.connected
                 self.preferredAudioName = audioProbe.shortName
                 self.preferredAudioFullName = audioProbe.fullName
                 self.lightingEnabled = finalLightOn
+                self.huePaired = finalHuePaired
+                self.hueBridgeIp = finalHueIp
+                self.hueLightsOn = finalHueLightsOn
+                self.hueRoomName = finalHueRoomName
+                self.hueLightCount = finalHueLightCount
+                self.dmxEnabled = finalDmxEnabled
+                self.dmxConnected = finalDmxConnected
+                self.dmxSoundSwitchRunning = finalDmxSs
+                self.dmxInterfaceLabel = finalDmxLabel
                 self.decksHardwareOnline = finalHwOnline
                 self.decksDeviceName = finalDevName
                 self.liveTrackTitle = finalTitle
@@ -996,43 +1083,251 @@ final class VFXLauncherController: ObservableObject {
         return (false, "UMC404HD", "Behringer UMC404HD")
     }
 
+    nonisolated static func readHueConfig(projectPath: String) -> (bridgeIp: String, username: String, targetGroup: String) {
+        let cfgPath = (projectPath as NSString).appendingPathComponent("server/hue-config.json")
+        guard let data = try? Data(contentsOf: URL(fileURLWithPath: cfgPath)),
+              let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
+            return ("", "", "3")
+        }
+        let ip = (obj["bridgeIp"] as? String) ?? ""
+        let user = (obj["username"] as? String) ?? ""
+        let grp = (obj["targetGroup"] as? String) ?? "3"
+        return (ip, user, grp.isEmpty ? "3" : grp)
+    }
+
+    nonisolated static func probeHueDirectly(projectPath: String) async -> (paired: Bool, reachable: Bool, bridgeIp: String, lightsOn: Bool, roomName: String, lightCount: Int) {
+        let cfg = readHueConfig(projectPath: projectPath)
+        guard !cfg.bridgeIp.isEmpty, !cfg.username.isEmpty else {
+            return (false, false, "", false, "", 0)
+        }
+        let grp = (cfg.targetGroup == "all") ? "0" : cfg.targetGroup
+        guard let url = URL(string: "http://\(cfg.bridgeIp)/api/\(cfg.username)/groups/\(grp)") else {
+            return (true, false, cfg.bridgeIp, false, "", 0)
+        }
+        var req = URLRequest(url: url)
+        req.timeoutInterval = 1.6
+        if let (data, _) = try? await URLSession.shared.data(for: req),
+           let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+           let state = obj["state"] as? [String: Any] {
+            let anyOn = (state["any_on"] as? Bool) ?? (state["all_on"] as? Bool) ?? false
+            let name = (obj["name"] as? String) ?? "Study"
+            let count = (obj["lights"] as? [Any])?.count ?? 0
+            return (true, true, cfg.bridgeIp, anyOn, name, count)
+        }
+        return (true, false, cfg.bridgeIp, false, "", 0)
+    }
+
+    nonisolated static func probeDmxDirectly() -> (connected: Bool, soundSwitchRunning: Bool, interfaceLabel: String) {
+        var ssRunning = false
+        let pgrep = Process()
+        let pgPipe = Pipe()
+        pgrep.executableURL = URL(fileURLWithPath: "/usr/bin/pgrep")
+        pgrep.arguments = ["-if", "SoundSwitch"]
+        pgrep.standardOutput = pgPipe
+        pgrep.standardError = FileHandle.nullDevice
+        if (try? pgrep.run()) != nil {
+            pgrep.waitUntilExit()
+            let out = String(data: pgPipe.fileHandleForReading.readDataToEndOfFile(), encoding: .utf8) ?? ""
+            ssRunning = !out.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        }
+
+        var usbFound = ""
+        let ioreg = Process()
+        let ioPipe = Pipe()
+        ioreg.executableURL = URL(fileURLWithPath: "/usr/sbin/ioreg")
+        ioreg.arguments = ["-p", "IOUSB", "-l", "-w", "0"]
+        ioreg.standardOutput = ioPipe
+        ioreg.standardError = FileHandle.nullDevice
+        if (try? ioreg.run()) != nil {
+            let data = ioPipe.fileHandleForReading.readDataToEndOfFile()
+            ioreg.waitUntilExit()
+            if let text = String(data: data, encoding: .utf8) {
+                let keywords = ["soundswitch", "control one", "micro dmx", "enttec", "dmx pro", "open dmx", "dmx512", "ft232"]
+                for line in text.split(separator: "\n") {
+                    if line.contains("USB Product Name") || line.contains("kUSBProductString") {
+                        let lower = line.lowercased()
+                        if keywords.contains(where: { lower.contains($0) }) {
+                            if let firstQuote = line.range(of: "= \""), let endQuote = line.lastIndex(of: "\"") {
+                                let name = String(line[firstQuote.upperBound..<endQuote]).trimmingCharacters(in: .whitespacesAndNewlines)
+                                if !name.isEmpty {
+                                    usbFound = name
+                                    break
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        let connected = ssRunning || !usbFound.isEmpty
+        let label: String
+        if ssRunning && !usbFound.isEmpty {
+            label = "SoundSwitch + \(usbFound)"
+        } else if ssRunning {
+            label = "SoundSwitch App Active"
+        } else if !usbFound.isEmpty {
+            label = usbFound
+        } else {
+            label = "Art-Net Univ 1"
+        }
+        return (connected, ssRunning, label)
+    }
+
     func toggleMasterLighting() {
-        let targetAction = lightingEnabled ? "off" : "on"
+        toggleHueLighting()
+    }
+
+    func toggleHueLighting() {
+        let currentlyOn = lightingEnabled || hueLightsOn
+        let targetOn = !currentlyOn
+        let targetAction = targetOn ? "on" : "off"
+        let projectDir = config.projectPath
+
+        statusBanner = targetOn ? "💡 Turning Philips Hue ON..." : "🌑 Turning Philips Hue OFF..."
+        appendLog("[Philips Hue] Requesting Hue \(targetAction.uppercased())...")
+
+        // If Decks Bridge (:8080) is NOT running, control the Hue Bridge directly over LAN so it works instantaneously!
+        if !(bridgeOnline || Self.isPortOpen(port: 8080)) {
+            Task {
+                let cfg = Self.readHueConfig(projectPath: projectDir)
+                guard !cfg.bridgeIp.isEmpty, !cfg.username.isEmpty else {
+                    await MainActor.run {
+                        self.statusBanner = "⚠️ Philips Hue not paired yet — start Studio and pair in Lighting → Bridge."
+                    }
+                    return
+                }
+                let grp = (cfg.targetGroup == "all") ? "0" : cfg.targetGroup
+                guard let url = URL(string: "http://\(cfg.bridgeIp)/api/\(cfg.username)/groups/\(grp)/action") else { return }
+                var req = URLRequest(url: url)
+                req.httpMethod = "PUT"
+                req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+                req.timeoutInterval = 3.0
+                let body: [String: Any] = targetOn ? ["on": true, "bri": 210] : ["on": false]
+                req.httpBody = try? JSONSerialization.data(withJSONObject: body)
+                do {
+                    _ = try await URLSession.shared.data(for: req)
+                    let probe = await Self.probeHueDirectly(projectPath: projectDir)
+                    await MainActor.run {
+                        self.huePaired = probe.paired
+                        self.hueBridgeIp = probe.bridgeIp
+                        self.hueLightsOn = probe.lightsOn
+                        self.hueRoomName = probe.roomName
+                        self.hueLightCount = probe.lightCount
+                        self.lightingEnabled = probe.lightsOn
+                        let roomText = probe.roomName.isEmpty ? "Hue Room" : "\(probe.roomName) (\(probe.lightCount))"
+                        self.statusBanner = probe.lightsOn
+                            ? "💡 Philips Hue \(roomText) is now ON (Direct LAN @ \(probe.bridgeIp))"
+                            : "🌑 Philips Hue \(roomText) is now OFF (Direct LAN @ \(probe.bridgeIp))"
+                        self.appendLog("[Philips Hue] Direct LAN toggle -> \(probe.lightsOn ? "ON" : "OFF")")
+                        self.onMenuBarPreferenceChanged?()
+                    }
+                } catch {
+                    await MainActor.run {
+                        self.statusBanner = "⚠️ Could not reach Philips Hue Bridge (\(cfg.bridgeIp)): \(error.localizedDescription)"
+                    }
+                }
+            }
+            return
+        }
+
+        Task {
+            guard let url = URL(string: "http://127.0.0.1:8080/api/lighting/hue/\(targetAction)") else { return }
+            var req = URLRequest(url: url)
+            req.httpMethod = "POST"
+            req.timeoutInterval = 4.0
+            do {
+                let (data, _) = try await URLSession.shared.data(for: req)
+                var nextEnabled = targetOn
+                var paired = self.huePaired
+                var ip = self.hueBridgeIp
+                var lightsOn = targetOn
+                var roomName = self.hueRoomName
+                var lightCount = self.hueLightCount
+                if let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any] {
+                    if let enabled = obj["enabled"] as? Bool { nextEnabled = enabled }
+                    if let p = obj["paired"] as? Bool { paired = p }
+                    if let bIp = obj["bridgeIp"] as? String { ip = bIp }
+                    if let lOn = obj["lightsOn"] as? Bool { lightsOn = lOn }
+                    if let rn = obj["targetRoomName"] as? String, !rn.isEmpty { roomName = rn }
+                    if let lc = obj["targetLightCount"] as? Int, lc > 0 { lightCount = lc }
+                }
+                let finalState = nextEnabled
+                let finalPaired = paired
+                let finalIp = ip
+                let finalLightsOn = lightsOn
+                let finalRoom = roomName
+                let finalCount = lightCount
+                await MainActor.run {
+                    self.lightingEnabled = finalState
+                    self.huePaired = finalPaired
+                    self.hueBridgeIp = finalIp
+                    self.hueLightsOn = finalLightsOn
+                    self.hueRoomName = finalRoom
+                    self.hueLightCount = finalCount
+                    self.statusBanner = finalState
+                        ? "💡 Philips Hue is now ON (Synced across Launcher, Console & Pad Deck)"
+                        : "🌑 Philips Hue is now OFF"
+                    self.appendLog("[Philips Hue] Set to \(finalState ? "ON" : "OFF")")
+                    self.onMenuBarPreferenceChanged?()
+                }
+            } catch {
+                await MainActor.run {
+                    self.statusBanner = "⚠️ Could not reach Bridge (:8080) to toggle Philips Hue."
+                    self.appendLog("[Philips Hue] Toggle error: \(error.localizedDescription)")
+                }
+            }
+        }
+    }
+
+    func toggleDmxLighting() {
+        let targetAction = dmxEnabled ? "off" : "on"
         if !bridgeOnline {
             ensureBridgeStarted()
         }
-        statusBanner = targetAction == "on" ? "💡 Turning Lighting ON..." : "🌑 Turning Lighting OFF..."
-        appendLog("[Lighting] Requesting master lighting \(targetAction.uppercased()) via Bridge :8080...")
+        statusBanner = targetAction == "on" ? "🎛️ Enabling DMX / SoundSwitch output..." : "🌑 Setting DMX / SoundSwitch to Standby..."
+        appendLog("[DMX/SoundSwitch] Requesting DMX \(targetAction.uppercased()) via Bridge :8080...")
 
         Task {
             for _ in 0..<20 {
                 if Self.isPortOpen(port: 8080) { break }
                 try? await Task.sleep(nanoseconds: 200_000_000)
             }
-            guard let url = URL(string: "http://127.0.0.1:8080/api/lighting/\(targetAction)") else { return }
+            guard let url = URL(string: "http://127.0.0.1:8080/api/lighting/dmx/\(targetAction)") else { return }
             var req = URLRequest(url: url)
             req.httpMethod = "POST"
             req.timeoutInterval = 4.0
             do {
                 let (data, _) = try await URLSession.shared.data(for: req)
                 var nextEnabled = (targetAction == "on")
-                if let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-                   let enabled = obj["enabled"] as? Bool {
-                    nextEnabled = enabled
+                var conn = self.dmxConnected
+                var ss = self.dmxSoundSwitchRunning
+                var label = self.dmxInterfaceLabel
+                if let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any] {
+                    if let enabled = obj["enabled"] as? Bool { nextEnabled = enabled }
+                    if let c = obj["connected"] as? Bool { conn = c }
+                    if let s = obj["soundSwitchRunning"] as? Bool { ss = s }
+                    if let l = obj["interfaceLabel"] as? String, !l.isEmpty { label = l }
                 }
                 let finalState = nextEnabled
+                let finalConn = conn
+                let finalSs = ss
+                let finalLabel = label
                 await MainActor.run {
-                    self.lightingEnabled = finalState
+                    self.dmxEnabled = finalState
+                    self.dmxConnected = finalConn
+                    self.dmxSoundSwitchRunning = finalSs
+                    self.dmxInterfaceLabel = finalLabel
                     self.statusBanner = finalState
-                        ? "💡 Lighting is now ON (Synced across Launcher, Console & Pad Deck)"
-                        : "🌑 Lighting is now OFF"
-                    self.appendLog("[Lighting] Master Lighting set to \(finalState ? "ON" : "OFF")")
+                        ? "🎛️ DMX / SoundSwitch is LIVE (\(finalLabel))"
+                        : "🌑 DMX / SoundSwitch is now STANDBY"
+                    self.appendLog("[DMX/SoundSwitch] Set to \(finalState ? "LIVE" : "STANDBY")")
                     self.onMenuBarPreferenceChanged?()
                 }
             } catch {
                 await MainActor.run {
-                    self.statusBanner = "⚠️ Could not reach Bridge (:8080) to toggle lighting."
-                    self.appendLog("[Lighting] Toggle error: \(error.localizedDescription)")
+                    self.statusBanner = "⚠️ Could not reach Bridge (:8080) to toggle DMX / SoundSwitch."
+                    self.appendLog("[DMX/SoundSwitch] Toggle error: \(error.localizedDescription)")
                 }
             }
         }
@@ -1421,8 +1716,8 @@ final class VFXLauncherController: ObservableObject {
 
         let desiredW: CGFloat
         let desiredH: CGFloat
-        if tab == 4 || tab == 1 || tab == 2 {
-            // Spacious studio layout for Detached Console, Flight Deck & Touch Pad Deck
+        if tab == 4 || tab == 1 || tab == 2 || tab == 5 {
+            // Spacious studio layout for Detached Console, Flight Deck, Touch Pad Deck & Website Stats
             desiredW = min(1320, visibleFrame.width - 36)
             desiredH = min(940, visibleFrame.height - 36)
         } else {
@@ -1432,8 +1727,8 @@ final class VFXLauncherController: ObservableObject {
 
         // Only expand if current window is smaller than desired (never annoyingly shrink if user maximized it!)
         let cur = win.frame
-        let nextW = (tab == 4 || tab == 1 || tab == 2) ? max(cur.width, desiredW) : cur.width
-        let nextH = (tab == 4 || tab == 1 || tab == 2) ? max(cur.height, desiredH) : cur.height
+        let nextW = (tab == 4 || tab == 1 || tab == 2 || tab == 5) ? max(cur.width, desiredW) : cur.width
+        let nextH = (tab == 4 || tab == 1 || tab == 2 || tab == 5) ? max(cur.height, desiredH) : cur.height
         if abs(nextW - cur.width) < 4 && abs(nextH - cur.height) < 4 { return }
 
         let nextX = max(visibleFrame.minX + 12, min(cur.midX - nextW * 0.5, visibleFrame.maxX - nextW - 12))
@@ -1485,7 +1780,8 @@ final class VFXLauncherController: ObservableObject {
         bTop: Int,
         bRight: Int,
         bBottom: Int,
-        enterFullScreen: Bool
+        enterFullScreen: Bool,
+        targetPid: pid_t? = nil
     ) -> String {
         if delaySec > 0 {
             Thread.sleep(forTimeInterval: delaySec)
@@ -1529,6 +1825,11 @@ final class VFXLauncherController: ObservableObject {
 
         // Fallback window move via browser's own AppleScript if Accessibility is not yet trusted
         if !AXIsProcessTrusted() {
+            if let pid = targetPid {
+                // Dedicated Chrome instance already launched directly at target display coordinates & fullscreen state
+                NSRunningApplication(processIdentifier: pid)?.activate(options: [.activateAllWindows])
+                return enterFullScreen ? "FS_OK" : "MOVED"
+            }
             let boundsOnlyScript = """
             tell application "\(appName)"
                 activate
@@ -1541,7 +1842,13 @@ final class VFXLauncherController: ObservableObject {
             return enterFullScreen ? "FS_NEED_AX" : "MOVED"
         }
 
-        guard let app = NSRunningApplication.runningApplications(withBundleIdentifier: bundleId).first else {
+        let resolvedApp: NSRunningApplication?
+        if let pid = targetPid {
+            resolvedApp = NSRunningApplication(processIdentifier: pid)
+        } else {
+            resolvedApp = NSRunningApplication.runningApplications(withBundleIdentifier: bundleId).first
+        }
+        guard let app = resolvedApp else {
             return "FS_ERR:AppNotRunning"
         }
 
@@ -1549,23 +1856,32 @@ final class VFXLauncherController: ObservableObject {
         let pid = app.processIdentifier
         let axApp = AXUIElementCreateApplication(pid)
 
-        // Find the DJ VFX Studio window (prefer matching title, else focused window, else first standard window)
+        // Find the DJ VFX Studio window (poll briefly for freshly spawned browser windows)
         var targetWin: AXUIElement? = nil
-        var windowsRef: CFTypeRef?
-        if AXUIElementCopyAttributeValue(axApp, kAXWindowsAttribute as CFString, &windowsRef) == .success,
-           let wins = windowsRef as? [AXUIElement], !wins.isEmpty {
-            if let vfxWin = wins.first(where: { getWindowTitle($0).localizedCaseInsensitiveContains("DJ VFX") }) {
-                targetWin = vfxWin
-            } else {
-                targetWin = wins.first
+        for _ in 0..<15 {
+            var windowsRef: CFTypeRef?
+            if AXUIElementCopyAttributeValue(axApp, kAXWindowsAttribute as CFString, &windowsRef) == .success,
+               let wins = windowsRef as? [AXUIElement], !wins.isEmpty {
+                if let vfxWin = wins.first(where: {
+                    let t = getWindowTitle($0)
+                    return t.localizedCaseInsensitiveContains("DJ VFX") || t.localizedCaseInsensitiveContains("localhost:5173")
+                }) {
+                    targetWin = vfxWin
+                    break
+                }
+                if targetWin == nil {
+                    targetWin = wins.first
+                }
             }
-        }
-        if targetWin == nil {
-            var focusedRef: CFTypeRef?
-            if AXUIElementCopyAttributeValue(axApp, kAXFocusedWindowAttribute as CFString, &focusedRef) == .success,
-               let focused = focusedRef {
-                targetWin = (focused as! AXUIElement)
+            if targetWin == nil {
+                var focusedRef: CFTypeRef?
+                if AXUIElementCopyAttributeValue(axApp, kAXFocusedWindowAttribute as CFString, &focusedRef) == .success,
+                   let focused = focusedRef {
+                    targetWin = (focused as! AXUIElement)
+                }
             }
+            if targetWin != nil { break }
+            Thread.sleep(forTimeInterval: 0.12)
         }
         guard let win = targetWin else {
             return "FS_ERR:NoWindow"
@@ -1575,19 +1891,49 @@ final class VFXLauncherController: ObservableObject {
         AXUIElementPerformAction(win, kAXRaiseAction as CFString)
         AXUIElementSetAttributeValue(win, kAXMainAttribute as CFString, kCFBooleanTrue)
 
+        // Helper: poll until Full Screen state reaches expected value
+        func waitForFullScreenState(_ expected: Bool, maxSeconds: Double) -> Bool {
+            let steps = max(1, Int((maxSeconds / 0.10).rounded()))
+            for _ in 0..<steps {
+                Thread.sleep(forTimeInterval: 0.10)
+                if isWindowFullScreen(win) == expected { return true }
+            }
+            return isWindowFullScreen(win) == expected
+        }
+
         // Check if already Full Screen
         let currentlyFS = isWindowFullScreen(win)
         if currentlyFS {
-            if let origin = getWindowOrigin(win) {
+            if enterFullScreen, let origin = getWindowOrigin(win) {
                 let onTarget = Int(origin.x) >= (bLeft - 80) && Int(origin.x) < (bRight - 40)
                     && Int(origin.y) >= (bTop - 80) && Int(origin.y) < (bBottom - 40)
-                if onTarget && enterFullScreen {
+                if onTarget {
                     return "FS_ALREADY"
                 }
             }
-            // Exit Full Screen first so we can move cleanly to the chosen target display (or switch to windowed)
+            // Exit Full Screen reliably (3-stage exit matching Chrome & Safari quirks) before moving/resizing
             AXUIElementSetAttributeValue(win, "AXFullScreen" as CFString, kCFBooleanFalse)
-            Thread.sleep(forTimeInterval: 0.70)
+            if !waitForFullScreenState(false, maxSeconds: 0.85) {
+                var exitBtnRef: CFTypeRef?
+                if AXUIElementCopyAttributeValue(win, "AXFullScreenButton" as CFString, &exitBtnRef) == .success,
+                   let exitBtn = exitBtnRef {
+                    AXUIElementPerformAction(exitBtn as! AXUIElement, kAXPressAction as CFString)
+                    _ = waitForFullScreenState(false, maxSeconds: 0.90)
+                }
+            }
+            if isWindowFullScreen(win) {
+                if let src = CGEventSource(stateID: .hidSystemState),
+                   let keyDown = CGEvent(keyboardEventSource: src, virtualKey: 0x03, keyDown: true),
+                   let keyUp = CGEvent(keyboardEventSource: src, virtualKey: 0x03, keyDown: false) {
+                    keyDown.flags = [.maskControl, .maskCommand]
+                    keyUp.flags = [.maskControl, .maskCommand]
+                    keyDown.postToPid(pid)
+                    Thread.sleep(forTimeInterval: 0.04)
+                    keyUp.postToPid(pid)
+                    _ = waitForFullScreenState(false, maxSeconds: 0.90)
+                }
+            }
+            Thread.sleep(forTimeInterval: 0.25)
         }
 
         // Move & size window directly onto the exact target display using native AXPosition + AXSize
@@ -1665,155 +2011,216 @@ final class VFXLauncherController: ObservableObject {
         }
     }
 
+    private nonisolated func dedicatedChromeProfileRoot() -> String {
+        let home = FileManager.default.homeDirectoryForCurrentUser.path
+        return "\(home)/Library/Application Support/DJ-VFX-Studio"
+    }
+
+    private nonisolated func dedicatedChromeProfileDir(for urlString: String) -> String {
+        let lower = urlString.lowercased()
+        let root = dedicatedChromeProfileRoot()
+        if lower.contains("/pad") {
+            return "\(root)/ChromeProfile-Pad"
+        }
+        if lower.contains("mode=controller") || lower.contains("flight-deck.html") || lower.contains("site-stats.html") {
+            return "\(root)/ChromeProfile-Console"
+        }
+        return "\(root)/ChromeProfile-Stage"
+    }
+
+    private nonisolated func findDedicatedChromePids(profileDir: String) -> [pid_t] {
+        let proc = Process()
+        proc.executableURL = URL(fileURLWithPath: "/bin/ps")
+        proc.arguments = ["-axo", "pid=,args="]
+        let outPipe = Pipe()
+        proc.standardOutput = outPipe
+        proc.standardError = FileHandle.nullDevice
+        do {
+            try proc.run()
+            let data = outPipe.fileHandleForReading.readDataToEndOfFile()
+            proc.waitUntilExit()
+            guard let text = String(data: data, encoding: .utf8) else { return [] }
+            let marker = "--user-data-dir=\(profileDir)"
+            var pids: [pid_t] = []
+            for rawLine in text.split(separator: "\n") {
+                let line = rawLine.trimmingCharacters(in: .whitespaces)
+                guard line.contains("Google Chrome.app/Contents/MacOS/Google Chrome"),
+                      line.contains(marker),
+                      !line.contains("--type=") else { continue }
+                if let firstTok = line.split(separator: " ", maxSplits: 1).first,
+                   let pid = pid_t(firstTok) {
+                    pids.append(pid)
+                }
+            }
+            return pids
+        } catch {
+            return []
+        }
+    }
+
+    @discardableResult
+    private nonisolated func terminateDedicatedChrome(profileDir: String) -> Int {
+        let pids = findDedicatedChromePids(profileDir: profileDir)
+        if !pids.isEmpty {
+            for pid in pids {
+                kill(pid, SIGTERM)
+            }
+            // Wait briefly for graceful shutdown so Chrome releases SingletonLock cleanly
+            for _ in 0..<15 {
+                Thread.sleep(forTimeInterval: 0.08)
+                if findDedicatedChromePids(profileDir: profileDir).isEmpty { break }
+            }
+            let survivors = findDedicatedChromePids(profileDir: profileDir)
+            for pid in survivors {
+                kill(pid, SIGKILL)
+            }
+            if !survivors.isEmpty {
+                Thread.sleep(forTimeInterval: 0.15)
+            }
+        }
+        // Clear any stale Singleton lock files if no process owns this profile
+        if findDedicatedChromePids(profileDir: profileDir).isEmpty {
+            let fm = FileManager.default
+            for lockName in ["SingletonLock", "SingletonSocket", "SingletonCookie"] {
+                let lockPath = "\(profileDir)/\(lockName)"
+                if fm.fileExists(atPath: lockPath) || ((try? fm.attributesOfItem(atPath: lockPath)) != nil) {
+                    try? fm.removeItem(atPath: lockPath)
+                }
+            }
+        }
+        return pids.count
+    }
+
+    private nonisolated func resetChromeProfileWindowPlacement(profileDir: String) {
+        let prefsPath = "\(profileDir)/Default/Preferences"
+        guard FileManager.default.fileExists(atPath: prefsPath),
+              let data = try? Data(contentsOf: URL(fileURLWithPath: prefsPath)),
+              var json = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] else {
+            return
+        }
+        if var browserDict = json["browser"] as? [String: Any] {
+            browserDict.removeValue(forKey: "window_placement")
+            json["browser"] = browserDict
+        }
+        if var profileDict = json["profile"] as? [String: Any] {
+            profileDict["exit_type"] = "Normal"
+            profileDict["exited_cleanly"] = true
+            json["profile"] = profileDict
+        }
+        if let updated = try? JSONSerialization.data(withJSONObject: json) {
+            try? updated.write(to: URL(fileURLWithPath: prefsPath), options: .atomic)
+        }
+    }
+
     func openURLInPreferredBrowser(_ urlString: String, fullscreenOverride: Bool? = nil) {
         let useFullscreen = fullscreenOverride ?? config.launchFullscreen
         let browser = config.preferredBrowser
         let targetDisp = activeTargetDisplay
-        let bLeft = targetDisp?.boundsLeft ?? 0
-        let bTop = targetDisp?.boundsTop ?? 0
-        let bRight = targetDisp?.boundsRight ?? Int((NSScreen.main?.frame.width ?? 1920).rounded())
-        let bBottom = targetDisp?.boundsBottom ?? Int((NSScreen.main?.frame.height ?? 1080).rounded())
+        let fullLeft = targetDisp?.boundsLeft ?? 0
+        let fullTop = targetDisp?.boundsTop ?? 0
+        let fullRight = targetDisp?.boundsRight ?? Int((NSScreen.main?.frame.width ?? 1920).rounded())
+        let fullBottom = targetDisp?.boundsBottom ?? Int((NSScreen.main?.frame.height ?? 1080).rounded())
+        let bLeft = useFullscreen ? fullLeft : (targetDisp?.visibleLeft ?? fullLeft)
+        let bTop = useFullscreen ? fullTop : (targetDisp?.visibleTop ?? max(fullTop, 33))
+        let bRight = useFullscreen ? fullRight : (targetDisp?.visibleRight ?? fullRight)
+        let bBottom = useFullscreen ? fullBottom : (targetDisp?.visibleBottom ?? fullBottom)
+        let targetW = max(800, bRight - bLeft)
+        let targetH = max(540, bBottom - bTop)
         let targetDispLabel = targetDisp.map { "\($0.name) (\($0.resolutionLabel))" } ?? "Primary Display"
         let escapedUrl = urlString.replacingOccurrences(of: "\"", with: "\\\"")
 
         if browser == "chrome" {
-            let chromeRunning = !NSRunningApplication.runningApplications(withBundleIdentifier: "com.google.Chrome").isEmpty
-            let normalizedTarget = normalizeBrowserURL(urlString)
-            let escapedNormalized = normalizedTarget.replacingOccurrences(of: "\"", with: "\\\"")
-
-            if chromeRunning {
-                // Reuse existing matching DJ VFX Chrome tab (and prune any extra duplicates) instead of spawning a new session
-                let reuseScript = """
-                on normalizeUrl(rawUrl)
-                    set s to rawUrl as text
-                    if length of s > 1 and s ends with "/" then
-                        set s to text 1 thru -2 of s
-                    end if
-                    return s
-                end normalizeUrl
-
-                set targetNorm to my normalizeUrl("\(escapedNormalized)")
-                set isStudioHiddenTarget to (targetNorm contains "hud=hidden")
-                set foundWinIdx to 0
-                set foundTabIdx to 0
-                set foundNeedsNav to false
-                set prunedCount to 0
-
-                tell application "Google Chrome"
-                    repeat with wIdx from 1 to (count of windows)
-                        set w to window wIdx
-                        set tabTotal to (count of tabs of w)
-                        repeat with tIdx from tabTotal to 1 by -1
-                            set curNorm to my normalizeUrl(URL of tab tIdx of w)
-                            set isExactMatch to (curNorm is equal to targetNorm)
-                            set isSameStudioTab to (isStudioHiddenTarget and ((curNorm starts with "http://localhost:5173") or (curNorm starts with "http://127.0.0.1:5173")) and (curNorm does not contain "mode=controller") and (curNorm does not contain "mode=obs"))
-                            if isExactMatch or isSameStudioTab then
-                                if foundWinIdx is 0 then
-                                    set foundWinIdx to wIdx
-                                    set foundTabIdx to tIdx
-                                    if not isExactMatch then
-                                        set foundNeedsNav to true
-                                    end if
-                                else
-                                    try
-                                        close tab tIdx of w
-                                        set prunedCount to prunedCount + 1
-                                    end try
-                                end if
-                            end if
-                        end repeat
-                    end repeat
-
-                    if foundWinIdx > 0 then
-                        set targetWin to window foundWinIdx
-                        if foundNeedsNav then
-                            set URL of tab foundTabIdx of targetWin to "\(escapedUrl)"
-                        end if
-                        set active tab index of targetWin to foundTabIdx
-                        set index of targetWin to 1
-                        activate
-                        return "REUSED:" & prunedCount
-                    else
-                        set newWin to make new window
-                        set URL of active tab of newWin to "\(escapedUrl)"
-                        set index of newWin to 1
-                        activate
-                        return "OPENED:0"
-                    end if
-                end tell
-                """
-
-                Task.detached {
-                    let result = self.runAppleScriptSync(reuseScript)
-                    await MainActor.run {
-                        NSRunningApplication
-                            .runningApplications(withBundleIdentifier: "com.google.Chrome")
-                            .first?
-                            .activate(options: [.activateAllWindows])
-
-                        if result.hasPrefix("REUSED") {
-                            self.appendLog("[Browser] Focused existing Google Chrome session (no duplicate created): \(urlString)")
-                            self.statusBanner = "🌐 Focused Chrome VFX session on \(targetDispLabel)"
-                        } else if result.hasPrefix("OPENED") {
-                            self.appendLog("[Browser] Opened Google Chrome on \(targetDispLabel)\(useFullscreen ? " (Full Screen)" : ""): \(urlString)")
-                        } else {
-                            // Apple Events fallback if Chrome automation permission was not granted
-                            let openProc = Process()
-                            openProc.executableURL = URL(fileURLWithPath: "/usr/bin/open")
-                            openProc.arguments = ["-a", "Google Chrome", urlString]
-                            try? openProc.run()
-                            self.appendLog("[Browser] Opened Google Chrome via open -a: \(urlString)")
-                        }
-                    }
-
-                    let fsRes = self.moveAndFullScreenWindowNativeAX(
-                        bundleId: "com.google.Chrome",
-                        appName: "Google Chrome",
-                        delaySec: 0.40,
-                        bLeft: bLeft,
-                        bTop: bTop,
-                        bRight: bRight,
-                        bBottom: bBottom,
-                        enterFullScreen: useFullscreen
-                    )
-                    await MainActor.run {
-                        self.handleFullScreenScriptResult(fsRes, browserLabel: "Google Chrome", targetDispLabel: targetDispLabel)
-                    }
+            let chromeAppPath = "/Applications/Google Chrome.app"
+            guard FileManager.default.fileExists(atPath: chromeAppPath) else {
+                appendLog("[Browser] ⚠️ Google Chrome not found at \(chromeAppPath) — falling back to system default browser")
+                if let url = URL(string: urlString) {
+                    NSWorkspace.shared.open(url)
                 }
                 return
             }
 
-            // Launch Google Chrome cleanly via macOS LaunchServices (`open -a`) — pass --start-fullscreen when cold-starting!
-            let openProc = Process()
-            openProc.executableURL = URL(fileURLWithPath: "/usr/bin/open")
-            if useFullscreen {
-                openProc.arguments = ["-a", "Google Chrome", "--args", "--start-fullscreen", urlString]
-            } else {
-                openProc.arguments = ["-a", "Google Chrome", urlString]
-            }
-            try? openProc.run()
-            appendLog("[Browser] Launched Google Chrome on \(targetDispLabel)\(useFullscreen ? " (Full Screen)" : ""): \(urlString)")
-
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.70) {
-                NSRunningApplication
-                    .runningApplications(withBundleIdentifier: "com.google.Chrome")
-                    .first?
-                    .activate(options: [.activateAllWindows])
-            }
+            let profileDir = dedicatedChromeProfileDir(for: urlString)
 
             Task.detached {
-                let fsRes = self.moveAndFullScreenWindowNativeAX(
-                    bundleId: "com.google.Chrome",
-                    appName: "Google Chrome",
-                    delaySec: 1.00,
-                    bLeft: bLeft,
-                    bTop: bTop,
-                    bRight: bRight,
-                    bBottom: bBottom,
-                    enterFullScreen: useFullscreen
-                )
+                // Close any previous DJ VFX Chrome window for this role (never touches personal Chrome tabs!)
+                _ = self.terminateDedicatedChrome(profileDir: profileDir)
+
+                try? FileManager.default.createDirectory(atPath: profileDir, withIntermediateDirectories: true)
+                self.resetChromeProfileWindowPlacement(profileDir: profileDir)
+
+                // Launch an isolated Chrome window via LaunchServices (`open -na`) directly on the exact target display.
+                // Works 100% reliably with ZERO Automation (-1743) and ZERO Accessibility requirements, and honors
+                // --window-position / --window-size / --start-fullscreen on Built-in Retina, TV, and external monitors!
+                var openArgs: [String] = [
+                    "-na", "Google Chrome",
+                    "--args",
+                    "--user-data-dir=\(profileDir)",
+                    "--no-first-run",
+                    "--no-default-browser-check",
+                    "--use-mock-keychain",
+                    "--disable-session-crashed-bubble",
+                    "--disable-features=ChromeWhatsNewUI",
+                    "--autoplay-policy=no-user-gesture-required",
+                    "--new-window",
+                    "--window-position=\(bLeft),\(bTop)",
+                    "--window-size=\(targetW),\(targetH)"
+                ]
+                if useFullscreen {
+                    openArgs.append("--start-fullscreen")
+                }
+                openArgs.append(urlString)
+
+                let openProc = Process()
+                openProc.executableURL = URL(fileURLWithPath: "/usr/bin/open")
+                openProc.arguments = openArgs
+                openProc.standardOutput = FileHandle.nullDevice
+                openProc.standardError = FileHandle.nullDevice
+                do {
+                    try openProc.run()
+                    openProc.waitUntilExit()
+                } catch {
+                    await MainActor.run {
+                        self.appendLog("[Browser] ⚠️ Failed to launch Google Chrome: \(error.localizedDescription)")
+                        self.statusBanner = "⚠️ Failed to launch Google Chrome"
+                    }
+                    return
+                }
+
+                // Wait briefly for the dedicated Chrome instance PID so we can bring it to front (and refine via AX if trusted)
+                var spawnedPid: pid_t? = nil
+                for _ in 0..<25 {
+                    if let pid = self.findDedicatedChromePids(profileDir: profileDir).first {
+                        spawnedPid = pid
+                        break
+                    }
+                    Thread.sleep(forTimeInterval: 0.10)
+                }
+
                 await MainActor.run {
-                    self.handleFullScreenScriptResult(fsRes, browserLabel: "Google Chrome", targetDispLabel: targetDispLabel)
+                    if let pid = spawnedPid {
+                        NSRunningApplication(processIdentifier: pid)?.activate(options: [.activateAllWindows])
+                    }
+                    self.appendLog("[Browser] ✅ Opened Google Chrome on \(targetDispLabel)\(useFullscreen ? " (Full Screen)" : " (Windowed)"): \(urlString)")
+                    self.statusBanner = "🌐 Google Chrome live on \(targetDispLabel)\(useFullscreen ? " (Full Screen)" : " (Windowed)")"
+                }
+
+                if let pid = spawnedPid {
+                    // Gently ensure exact bounds / full screen on this exact VFX Chrome PID (never touches personal Chrome)
+                    let fsRes = self.moveAndFullScreenWindowNativeAX(
+                        bundleId: "com.google.Chrome",
+                        appName: "Google Chrome",
+                        delaySec: useFullscreen ? 0.90 : 0.55,
+                        bLeft: bLeft,
+                        bTop: bTop,
+                        bRight: bRight,
+                        bBottom: bBottom,
+                        enterFullScreen: useFullscreen,
+                        targetPid: pid
+                    )
+                    await MainActor.run {
+                        NSRunningApplication(processIdentifier: pid)?.activate(options: [.activateAllWindows])
+                        self.handleFullScreenScriptResult(fsRes, browserLabel: "Google Chrome", targetDispLabel: targetDispLabel)
+                    }
                 }
             }
             return
@@ -1891,6 +2298,12 @@ final class VFXLauncherController: ObservableObject {
     @discardableResult
     private nonisolated func closeVfxBrowserTabsNow(chromeRunning: Bool, safariRunning: Bool) -> Int {
         var totalClosed = 0
+
+        // 1. Cleanly close any dedicated DJ VFX Chrome instances (zero Automation permission needed, never touches personal Chrome)
+        let profRoot = dedicatedChromeProfileRoot()
+        for sub in ["ChromeProfile-Stage", "ChromeProfile-Console", "ChromeProfile-Pad"] {
+            totalClosed += terminateDedicatedChrome(profileDir: "\(profRoot)/\(sub)")
+        }
 
         if chromeRunning {
             let chromeCloseScript = """
@@ -2237,25 +2650,173 @@ final class VFXLauncherController: ObservableObject {
     }
 
     func rescanStudioLighting() {
-        statusBanner = "🔄 Rescanning Philips Hue & DMX studio lighting..."
-        checkPorts()
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) {
-            self.statusBanner = self.bridgeOnline
-                ? "✅ Studio Lighting synced (\(self.lightingEnabled ? "LIGHTS ON" : "LIGHTS OFF"))."
-                : "⚠️ Start Decks Bridge (:8080) to connect Philips Hue / DMX."
+        rescanHueLighting()
+        rescanDmxLighting()
+    }
+
+    func rescanHueLighting() {
+        let projectDir = config.projectPath
+        statusBanner = "🔄 Rescanning Philips Hue Bridge & rooms..."
+        appendLog("[Philips Hue] Rescanning Philips Hue Bridge & physical room state...")
+
+        // Works even when Decks Bridge (:8080) is stopped via direct LAN Hue Bridge query!
+        if !(bridgeOnline || Self.isPortOpen(port: 8080)) {
+            Task {
+                let probe = await Self.probeHueDirectly(projectPath: projectDir)
+                await MainActor.run {
+                    self.huePaired = probe.paired
+                    self.hueBridgeIp = probe.bridgeIp
+                    self.hueLightsOn = probe.lightsOn
+                    self.hueRoomName = probe.roomName
+                    self.hueLightCount = probe.lightCount
+                    self.lightingEnabled = probe.lightsOn
+                    if probe.reachable {
+                        let roomText = probe.roomName.isEmpty ? "Room" : "\(probe.roomName) (\(probe.lightCount) lights)"
+                        self.statusBanner = "✅ Philips Hue detected: \(roomText) • \(probe.lightsOn ? "LIGHTS ON" : "LIGHTS OFF") @ \(probe.bridgeIp)"
+                        self.appendLog("[Philips Hue] Direct LAN probe: \(roomText), lightsOn=\(probe.lightsOn) @ \(probe.bridgeIp)")
+                    } else if probe.paired {
+                        self.statusBanner = "⚠️ Hue Bridge (\(probe.bridgeIp)) did not respond on LAN — check network connection."
+                    } else {
+                        self.statusBanner = "⚠️ Philips Hue Bridge not paired yet (pair in Console → Lighting → Bridge)."
+                    }
+                    self.onMenuBarPreferenceChanged?()
+                }
+            }
+            return
+        }
+
+        Task {
+            guard let url = URL(string: "http://127.0.0.1:8080/api/lighting/hue/rescan") else { return }
+            var req = URLRequest(url: url)
+            req.httpMethod = "POST"
+            req.timeoutInterval = 5.0
+            do {
+                let (data, _) = try await URLSession.shared.data(for: req)
+                var enabled = self.lightingEnabled
+                var paired = self.huePaired
+                var ip = self.hueBridgeIp
+                var lightsOn = self.hueLightsOn
+                var roomName = self.hueRoomName
+                var lightCount = self.hueLightCount
+                var roomCount = 0
+                if let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any] {
+                    if let e = obj["enabled"] as? Bool { enabled = e }
+                    if let p = obj["paired"] as? Bool { paired = p }
+                    if let bIp = obj["bridgeIp"] as? String { ip = bIp }
+                    if let lOn = obj["lightsOn"] as? Bool { lightsOn = lOn }
+                    if let rn = obj["targetRoomName"] as? String, !rn.isEmpty { roomName = rn }
+                    if let lc = obj["targetLightCount"] as? Int, lc > 0 { lightCount = lc }
+                    if let rooms = obj["rooms"] as? [[String: Any]] { roomCount = rooms.count }
+                }
+                let finalEnabled = enabled
+                let finalPaired = paired
+                let finalIp = ip
+                let finalLightsOn = lightsOn
+                let finalRoom = roomName
+                let finalCount = lightCount
+                let finalRooms = roomCount
+                await MainActor.run {
+                    self.lightingEnabled = finalEnabled
+                    self.huePaired = finalPaired
+                    self.hueBridgeIp = finalIp
+                    self.hueLightsOn = finalLightsOn
+                    self.hueRoomName = finalRoom
+                    self.hueLightCount = finalCount
+                    if finalPaired {
+                        let roomDesc = finalRoom.isEmpty ? "\(finalRooms) zones" : "\(finalRoom) (\(finalCount) lights)"
+                        let stateDesc = finalLightsOn ? "LIGHTS ON" : (finalEnabled ? "SYNC ARMED" : "STANDBY")
+                        self.statusBanner = "✅ Philips Hue synced: \(roomDesc) • \(stateDesc) @ \(finalIp.isEmpty ? "Bridge v2" : finalIp)"
+                    } else {
+                        self.statusBanner = "⚠️ Philips Hue Bridge not paired yet (open Console → Lighting → Bridge)."
+                    }
+                    self.onMenuBarPreferenceChanged?()
+                }
+            } catch {
+                await MainActor.run {
+                    self.checkPorts()
+                    self.statusBanner = "⚠️ Philips Hue rescan failed: \(error.localizedDescription)"
+                }
+            }
+        }
+    }
+
+    func rescanDmxLighting() {
+        statusBanner = "🔄 Rescanning DMX512 & SoundSwitch hardware..."
+        appendLog("[DMX/SoundSwitch] Scanning SoundSwitch app & USB DMX interfaces...")
+
+        // Works even when Decks Bridge (:8080) is stopped via native macOS process & USB probe!
+        if !(bridgeOnline || Self.isPortOpen(port: 8080)) {
+            Task.detached(priority: .utility) {
+                let probe = Self.probeDmxDirectly()
+                await MainActor.run {
+                    self.dmxConnected = probe.connected
+                    self.dmxSoundSwitchRunning = probe.soundSwitchRunning
+                    self.dmxInterfaceLabel = probe.interfaceLabel
+                    if probe.connected {
+                        self.statusBanner = "✅ DMX / SoundSwitch detected: \(probe.interfaceLabel) (Ready)."
+                    } else {
+                        self.statusBanner = "🎛️ DMX / SoundSwitch scanned: No USB DMX or SoundSwitch app active (Standby)."
+                    }
+                    self.onMenuBarPreferenceChanged?()
+                }
+            }
+            return
+        }
+
+        Task {
+            guard let url = URL(string: "http://127.0.0.1:8080/api/lighting/dmx/rescan") else { return }
+            var req = URLRequest(url: url)
+            req.httpMethod = "POST"
+            req.timeoutInterval = 5.0
+            do {
+                let (data, _) = try await URLSession.shared.data(for: req)
+                var enabled = self.dmxEnabled
+                var conn = false
+                var ss = false
+                var label = "Art-Net Univ 1"
+                if let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any] {
+                    if let e = obj["enabled"] as? Bool { enabled = e }
+                    if let c = obj["connected"] as? Bool { conn = c }
+                    if let s = obj["soundSwitchRunning"] as? Bool { ss = s }
+                    if let l = obj["interfaceLabel"] as? String, !l.isEmpty { label = l }
+                }
+                let finalEnabled = enabled
+                let finalConn = conn
+                let finalSs = ss
+                let finalLabel = label
+                await MainActor.run {
+                    self.dmxEnabled = finalEnabled
+                    self.dmxConnected = finalConn
+                    self.dmxSoundSwitchRunning = finalSs
+                    self.dmxInterfaceLabel = finalLabel
+                    if finalConn {
+                        self.statusBanner = "✅ DMX / SoundSwitch detected: \(finalLabel) (\(finalEnabled ? "LIVE" : "READY"))."
+                    } else {
+                        self.statusBanner = "🎛️ DMX / SoundSwitch scanned: \(finalLabel) (\(finalEnabled ? "LIVE" : "STANDBY"))."
+                    }
+                    self.onMenuBarPreferenceChanged?()
+                }
+            } catch {
+                await MainActor.run {
+                    self.checkPorts()
+                    self.statusBanner = "⚠️ DMX / SoundSwitch rescan failed: \(error.localizedDescription)"
+                }
+            }
         }
     }
 
     func rescanAllStatuses() {
-        statusBanner = "🔄 Rescanning Visuals, Decks Bridge, Audio, Lighting & Website..."
+        statusBanner = "🔄 Rescanning Visuals, Decks Bridge, Audio, Hue, DMX/SoundSwitch & Website..."
         checkPorts()
-        if bridgeOnline {
+        if bridgeOnline || Self.isPortOpen(port: 8080) {
             triggerBridgeDeckScan()
         }
+        rescanHueLighting()
+        rescanDmxLighting()
         WebsiteLiveSyncService.shared.rescanWebsite()
-        DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) {
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.4) {
             self.checkPorts()
-            self.statusBanner = "✅ Full hardware, bridge & website status rescan complete."
+            self.statusBanner = "✅ Full hardware, bridge, Hue, DMX/SoundSwitch & website rescan complete."
         }
     }
 
@@ -2660,6 +3221,393 @@ final class TimeIsClockService: ObservableObject {
     }
 }
 
+// MARK: - Live Native Audio Interface Stereo LED VU Monitor (AVFoundation)
+
+final class AudioInputVUMonitor: NSObject, ObservableObject, AVCaptureAudioDataOutputSampleBufferDelegate {
+    static let shared = AudioInputVUMonitor()
+
+    @Published var isAuthorized: Bool = false
+    @Published var isMonitoring: Bool = false
+    @Published var isPausedByUser: Bool = false
+    @Published var activeDeviceName: String = "No Input"
+    @Published var activeDeviceUID: String = ""
+    @Published var availableDevices: [(uid: String, name: String)] = []
+    @Published var leftDb: Float = -60.0
+    @Published var rightDb: Float = -60.0
+    @Published var leftPeakHoldDb: Float = -60.0
+    @Published var rightPeakHoldDb: Float = -60.0
+    @Published var isClipping: Bool = false
+    @Published var hasSignal: Bool = false
+
+    private let sessionQueue = DispatchQueue(label: "com.jkmclaren.djvfx.vu-session", qos: .utility)
+    private let sampleQueue = DispatchQueue(label: "com.jkmclaren.djvfx.vu-samples", qos: .utility)
+    private var captureSession: AVCaptureSession?
+    private var audioOutput: AVCaptureAudioDataOutput?
+    private var lastPublishTime: CFTimeInterval = 0
+    private var lastPeakLeftTime: CFTimeInterval = 0
+    private var lastPeakRightTime: CFTimeInterval = 0
+    private var lastClipTime: CFTimeInterval = 0
+    private var rawLeftPeakHold: Float = -60.0
+    private var rawRightPeakHold: Float = -60.0
+    private var selectedManualUID: String? = nil
+
+    private override init() {
+        super.init()
+        let status = AVCaptureDevice.authorizationStatus(for: .audio)
+        self.isAuthorized = (status == .authorized)
+        refreshDeviceList()
+        if status == .authorized {
+            startMonitoring()
+        }
+    }
+
+    private func discoverAudioDevices() -> [AVCaptureDevice] {
+        if #available(macOS 14.0, *) {
+            let discovery = AVCaptureDevice.DiscoverySession(
+                deviceTypes: [.microphone, .external],
+                mediaType: .audio,
+                position: .unspecified
+            )
+            return discovery.devices
+        } else {
+            let discovery = AVCaptureDevice.DiscoverySession(
+                deviceTypes: [.builtInMicrophone, .externalUnknown],
+                mediaType: .audio,
+                position: .unspecified
+            )
+            return discovery.devices
+        }
+    }
+
+    func refreshDeviceList() {
+        let devs = discoverAudioDevices()
+        let mapped = devs.map { (uid: $0.uniqueID, name: $0.localizedName) }
+        DispatchQueue.main.async {
+            self.availableDevices = mapped
+        }
+    }
+
+    private func pickPreferredDevice(from devices: [AVCaptureDevice]) -> AVCaptureDevice? {
+        if let manual = selectedManualUID, let exact = devices.first(where: { $0.uniqueID == manual }) {
+            return exact
+        }
+        let preferredKeywords = [
+            "umc404hd", "umc204hd", "umc202hd", "umc", "behringer", "scarlett", "focusrite",
+            "djm", "denon", "prime", "audiobox", "motu", "rme", "babyface", "komplete",
+            "volt", "apollo", "universal audio", "rode", "traktor", "presonus", "steinberg", "ur22"
+        ]
+        if let usb = devices.first(where: { dev in
+            let low = dev.localizedName.lowercased()
+            return preferredKeywords.contains { low.contains($0) }
+        }) {
+            return usb
+        }
+        return AVCaptureDevice.default(for: .audio) ?? devices.first
+    }
+
+    func requestPermissionAndStart() {
+        AVCaptureDevice.requestAccess(for: .audio) { [weak self] granted in
+            DispatchQueue.main.async {
+                self?.isAuthorized = granted
+                if granted {
+                    self?.isPausedByUser = false
+                    self?.startMonitoring()
+                }
+            }
+        }
+    }
+
+    func selectDevice(uid: String?) {
+        selectedManualUID = uid
+        isPausedByUser = false
+        startMonitoring(forceRestart: true)
+    }
+
+    func togglePause() {
+        if isPausedByUser || !isMonitoring {
+            isPausedByUser = false
+            if isAuthorized {
+                startMonitoring(forceRestart: true)
+            } else {
+                requestPermissionAndStart()
+            }
+        } else {
+            isPausedByUser = true
+            stopMonitoring()
+        }
+    }
+
+    func rescanAndReconnect() {
+        refreshDeviceList()
+        if isAuthorized && !isPausedByUser {
+            startMonitoring(forceRestart: true)
+        }
+    }
+
+    func startMonitoring(forceRestart: Bool = false) {
+        let status = AVCaptureDevice.authorizationStatus(for: .audio)
+        guard status == .authorized else {
+            DispatchQueue.main.async { self.isAuthorized = false }
+            return
+        }
+        sessionQueue.async { [weak self] in
+            guard let self = self else { return }
+            if let existing = self.captureSession, existing.isRunning, !forceRestart {
+                return
+            }
+            self.captureSession?.stopRunning()
+            self.captureSession = nil
+
+            let devices = self.discoverAudioDevices()
+            let mapped = devices.map { (uid: $0.uniqueID, name: $0.localizedName) }
+            guard let device = self.pickPreferredDevice(from: devices) else {
+                DispatchQueue.main.async {
+                    self.availableDevices = mapped
+                    self.isMonitoring = false
+                    self.activeDeviceName = "No Audio Input"
+                    self.activeDeviceUID = ""
+                }
+                return
+            }
+
+            let session = AVCaptureSession()
+            session.beginConfiguration()
+            do {
+                let input = try AVCaptureDeviceInput(device: device)
+                if session.canAddInput(input) {
+                    session.addInput(input)
+                }
+                let output = AVCaptureAudioDataOutput()
+                output.setSampleBufferDelegate(self, queue: self.sampleQueue)
+                if session.canAddOutput(output) {
+                    session.addOutput(output)
+                }
+                session.commitConfiguration()
+                session.startRunning()
+                self.captureSession = session
+                self.audioOutput = output
+                DispatchQueue.main.async {
+                    self.isAuthorized = true
+                    self.availableDevices = mapped
+                    self.activeDeviceName = device.localizedName
+                    self.activeDeviceUID = device.uniqueID
+                    self.isMonitoring = session.isRunning
+                }
+            } catch {
+                session.commitConfiguration()
+                DispatchQueue.main.async {
+                    self.availableDevices = mapped
+                    self.isMonitoring = false
+                }
+            }
+        }
+    }
+
+    func stopMonitoring() {
+        sessionQueue.async { [weak self] in
+            self?.captureSession?.stopRunning()
+            self?.captureSession = nil
+            DispatchQueue.main.async {
+                self?.isMonitoring = false
+                self?.leftDb = -60.0
+                self?.rightDb = -60.0
+                self?.leftPeakHoldDb = -60.0
+                self?.rightPeakHoldDb = -60.0
+                self?.isClipping = false
+                self?.hasSignal = false
+            }
+        }
+    }
+
+    func captureOutput(_ output: AVCaptureOutput, didOutput sampleBuffer: CMSampleBuffer, from connection: AVCaptureConnection) {
+        let now = CACurrentMediaTime()
+        if now - lastPublishTime < 0.048 { return } // ~20 Hz UI updates (ultra-low CPU)
+        lastPublishTime = now
+
+        let channels = connection.audioChannels
+        guard !channels.isEmpty else { return }
+
+        let chL = channels[0]
+        let chR = channels.count > 1 ? channels[1] : channels[0]
+
+        let rawL = max(-60.0, min(0.0, (chL.peakHoldLevel * 0.72 + chL.averagePowerLevel * 0.28)))
+        let rawR = max(-60.0, min(0.0, (chR.peakHoldLevel * 0.72 + chR.averagePowerLevel * 0.28)))
+
+        if rawL >= rawLeftPeakHold || (now - lastPeakLeftTime > 1.1) {
+            rawLeftPeakHold = max(rawL, rawLeftPeakHold - 2.2)
+            if rawL >= rawLeftPeakHold - 0.1 { lastPeakLeftTime = now }
+        }
+        if rawR >= rawRightPeakHold || (now - lastPeakRightTime > 1.1) {
+            rawRightPeakHold = max(rawR, rawRightPeakHold - 2.2)
+            if rawR >= rawRightPeakHold - 0.1 { lastPeakRightTime = now }
+        }
+
+        let peakNow = max(chL.peakHoldLevel, chR.peakHoldLevel)
+        if peakNow >= -0.6 {
+            lastClipTime = now
+        }
+        let clipActive = (now - lastClipTime) < 2.0
+        let signalActive = max(rawL, rawR) > -46.0
+
+        let pubL = rawL
+        let pubR = rawR
+        let holdL = rawLeftPeakHold
+        let holdR = rawRightPeakHold
+
+        DispatchQueue.main.async {
+            self.leftDb = pubL
+            self.rightDb = pubR
+            self.leftPeakHoldDb = holdL
+            self.rightPeakHoldDb = holdR
+            self.isClipping = clipActive
+            self.hasSignal = signalActive
+        }
+    }
+}
+
+struct DeckLedVuStripView: View {
+    @ObservedObject var vu = AudioInputVUMonitor.shared
+    private let thresholds: [Float] = [-48, -42, -36, -30, -24, -18, -15, -12, -9, -6, -4, -3, -2, -1, -0.5, -0.1]
+
+    private func ledColor(for index: Int) -> Color {
+        if index >= 14 { return Color(hex: "#FF2A5F") }
+        if index >= 10 { return Color(hex: "#FFAA00") }
+        return Color(hex: "#00F59B")
+    }
+
+    private func ledRow(label: String, db: Float, peakHoldDb: Float) -> some View {
+        let holdIndex = thresholds.lastIndex(where: { peakHoldDb >= $0 }) ?? -1
+        return HStack(spacing: 3) {
+            Text(label)
+                .font(.system(size: 8.5, weight: .black, design: .monospaced))
+                .foregroundColor(Color.white.opacity(0.55))
+                .frame(width: 10, alignment: .leading)
+            HStack(spacing: 2.5) {
+                ForEach(0..<thresholds.count, id: \.self) { idx in
+                    let isLit = db >= thresholds[idx]
+                    let isHold = (idx == holdIndex && peakHoldDb > -48)
+                    let baseColor = ledColor(for: idx)
+                    RoundedRectangle(cornerRadius: 2)
+                        .fill(isLit ? baseColor : (isHold ? baseColor.opacity(0.85) : Color.white.opacity(0.08)))
+                        .frame(maxWidth: .infinity)
+                        .frame(height: 6.5)
+                        .shadow(color: (isLit || isHold) ? baseColor.opacity(0.65) : Color.clear, radius: isLit ? 3 : 2)
+                }
+            }
+        }
+    }
+
+    var body: some View {
+        let maxDb = max(vu.leftDb, vu.rightDb)
+        HStack(spacing: 10) {
+            HStack(spacing: 6) {
+                Circle()
+                    .fill(
+                        vu.isClipping
+                            ? Color(hex: "#FF2A5F")
+                            : (vu.isMonitoring ? (vu.hasSignal ? Color(hex: "#00F59B") : Color(hex: "#38BDF8")) : Color.white.opacity(0.28))
+                    )
+                    .frame(width: 7, height: 7)
+                    .shadow(color: vu.hasSignal ? Color(hex: "#00F59B").opacity(0.85) : Color.clear, radius: 4)
+
+                Text("AUDIO IN")
+                    .font(.system(size: 9, weight: .black, design: .monospaced))
+                    .foregroundColor(Color(hex: "#7DF2FF"))
+
+                Menu {
+                    Button("⚡ Auto (Preferred USB Interface)") {
+                        vu.selectDevice(uid: nil)
+                    }
+                    Divider()
+                    ForEach(vu.availableDevices, id: \.uid) { dev in
+                        Button(dev.uid == vu.activeDeviceUID ? "✓ \(dev.name)" : dev.name) {
+                            vu.selectDevice(uid: dev.uid)
+                        }
+                    }
+                    Divider()
+                    Button("↻ Rescan Audio Inputs") {
+                        vu.rescanAndReconnect()
+                    }
+                } label: {
+                    Text(vu.activeDeviceName)
+                        .font(.system(size: 9.5, weight: .bold))
+                        .foregroundColor(.white.opacity(0.9))
+                        .lineLimit(1)
+                        .frame(maxWidth: 145, alignment: .leading)
+                }
+                .menuStyle(.borderlessButton)
+                .fixedSize(horizontal: true, vertical: false)
+                .help("Select which macOS audio interface input to monitor")
+            }
+
+            if vu.isAuthorized {
+                VStack(spacing: 3) {
+                    ledRow(label: "L", db: vu.leftDb, peakHoldDb: vu.leftPeakHoldDb)
+                    ledRow(label: "R", db: vu.rightDb, peakHoldDb: vu.rightPeakHoldDb)
+                }
+                .frame(maxWidth: .infinity)
+            } else {
+                Spacer()
+                Button(action: { vu.requestPermissionAndStart() }) {
+                    Text("🎙️ Enable Live Audio Interface VU Meter")
+                        .font(.system(size: 10, weight: .bold))
+                        .foregroundColor(Color(hex: "#00FFCC"))
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 3.5)
+                        .background(Color(hex: "#00FFCC").opacity(0.14))
+                        .overlay(RoundedRectangle(cornerRadius: 6).stroke(Color(hex: "#00FFCC").opacity(0.45), lineWidth: 1))
+                        .clipShape(RoundedRectangle(cornerRadius: 6))
+                }
+                .buttonStyle(.plain)
+                Spacer()
+            }
+
+            HStack(spacing: 6) {
+                if vu.isClipping {
+                    Text("CLIP")
+                        .font(.system(size: 8.5, weight: .black, design: .monospaced))
+                        .foregroundColor(.white)
+                        .padding(.horizontal, 6)
+                        .padding(.vertical, 2)
+                        .background(Color(hex: "#FF2A5F"))
+                        .clipShape(Capsule())
+                } else {
+                    Text(vu.isMonitoring ? (vu.hasSignal ? "SIGNAL" : "QUIET") : "PAUSED")
+                        .font(.system(size: 8.5, weight: .black, design: .monospaced))
+                        .foregroundColor(vu.hasSignal ? Color(hex: "#4ADE80") : Color.white.opacity(0.5))
+                        .padding(.horizontal, 6)
+                        .padding(.vertical, 2)
+                        .background(vu.hasSignal ? Color(hex: "#22C55E").opacity(0.18) : Color.white.opacity(0.06))
+                        .clipShape(Capsule())
+                }
+
+                Text(maxDb <= -58 ? "-∞ dB" : String(format: "%.1f dB", maxDb))
+                    .font(.system(size: 9.5, weight: .black, design: .monospaced))
+                    .foregroundColor(vu.isClipping ? Color(hex: "#FF5983") : (maxDb > -6 ? Color(hex: "#FFBD4A") : Color(hex: "#00FFCC")))
+                    .frame(width: 52, alignment: .trailing)
+
+                Button(action: { vu.togglePause() }) {
+                    Text(vu.isMonitoring ? "⏸" : "▶")
+                        .font(.system(size: 9.5, weight: .bold))
+                        .foregroundColor(.white.opacity(0.85))
+                        .frame(width: 22, height: 20)
+                        .background(Color.white.opacity(0.08))
+                        .clipShape(RoundedRectangle(cornerRadius: 5))
+                }
+                .buttonStyle(.plain)
+                .help(vu.isMonitoring ? "Pause live audio input meter" : "Resume live audio input meter")
+            }
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 7)
+        .background(RoundedRectangle(cornerRadius: 9).fill(Color(hex: "#0B1020").opacity(0.92)))
+        .overlay(
+            RoundedRectangle(cornerRadius: 9)
+                .stroke(vu.isClipping ? Color(hex: "#FF2A5F").opacity(0.65) : (vu.hasSignal ? Color(hex: "#00F59B").opacity(0.35) : Color.white.opacity(0.09)), lineWidth: 1)
+        )
+    }
+}
+
 // MARK: - Website Live Tracklist Push & Airtable Schedule Sync Service
 @MainActor
 final class WebsiteLiveSyncService: ObservableObject {
@@ -2676,6 +3624,8 @@ final class WebsiteLiveSyncService: ObservableObject {
         let recurrence: String?
         let alias: String?
         let link: String?
+        let logo: String?
+        let flyer: String?
         let preRecorded: Bool?
     }
 
@@ -2745,7 +3695,11 @@ final class WebsiteLiveSyncService: ObservableObject {
     @Published var nextShowTitle: String = "Syncing jkmclaren.com schedule..."
     @Published var nextShowSubtitle: String = "Airtable broadcast timetable"
     @Published var nextShowCountdown: String = "STANDBY"
+    @Published var nextShowLogoImage: NSImage? = nil
+    @Published var nextShowFlyerImage: NSImage? = nil
 
+    private var loadedLogoKey: String = ""
+    private var loadedFlyerKey: String = ""
     private var events: [ScheduleEventItem] = []
     private var nextShowStartDate: Date?
     private var liveShowEndDate: Date?
@@ -3550,6 +4504,36 @@ final class WebsiteLiveSyncService: ObservableObject {
         return (days / 7) % 2 == 0
     }
 
+    private func loadScheduleImage(relPath: String?, cacheKey: inout String, assign: @escaping (NSImage?) -> Void) {
+        let clean = (relPath ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        if clean == cacheKey { return }
+        cacheKey = clean
+        guard !clean.isEmpty else {
+            assign(nil)
+            return
+        }
+        let parent = (VFXLauncherController.shared.config.projectPath as NSString).deletingLastPathComponent
+        let publicDir = (parent as NSString).appendingPathComponent("jkmclaren-dj-website/public")
+        let trimmed = clean.hasPrefix("/") ? String(clean.dropFirst()) : clean
+        let localPath = (publicDir as NSString).appendingPathComponent(trimmed)
+        if FileManager.default.fileExists(atPath: localPath), let img = NSImage(contentsOfFile: localPath) {
+            assign(img)
+            return
+        }
+        let base = endpointUrl.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
+        let urlStr = clean.lowercased().hasPrefix("http") ? clean : "\(base)/\(trimmed)"
+        guard let url = URL(string: urlStr) else {
+            assign(nil)
+            return
+        }
+        URLSession.shared.dataTask(with: url) { data, _, _ in
+            guard let data = data, let img = NSImage(data: data) else { return }
+            DispatchQueue.main.async {
+                assign(img)
+            }
+        }.resume()
+    }
+
     private func evaluateSchedule() {
         guard !events.isEmpty else { return }
         let cal = londonCalendar()
@@ -3639,6 +4623,8 @@ final class WebsiteLiveSyncService: ObservableObject {
             self.nextShowTitle = ev.title ?? ev.station ?? "Live Broadcast"
             let durStr = ev.duration == 1 ? "1h" : "\(Int(ev.duration ?? 2))h"
             self.nextShowSubtitle = "\(ev.station ?? "jkmclaren") • \(ev.time ?? "") UK (\(durStr))"
+            self.loadScheduleImage(relPath: ev.logo, cacheKey: &self.loadedLogoKey) { [weak self] img in self?.nextShowLogoImage = img }
+            self.loadScheduleImage(relPath: ev.flyer, cacheKey: &self.loadedFlyerKey) { [weak self] img in self?.nextShowFlyerImage = img }
         } else if let (ev, startDt) = bestNext {
             self.isShowLiveNow = false
             self.isShowPreWindow = (foundLive != nil)
@@ -3649,6 +4635,8 @@ final class WebsiteLiveSyncService: ObservableObject {
             self.nextShowTitle = ev.title ?? ev.station ?? "Scheduled Broadcast"
             let durStr = ev.duration == 1 ? "1h" : "\(Int(ev.duration ?? 2))h"
             self.nextShowSubtitle = "\(ev.station ?? "jkmclaren") • \(df.string(from: startDt)) • \(ev.time ?? "") UK (\(durStr))"
+            self.loadScheduleImage(relPath: ev.logo, cacheKey: &self.loadedLogoKey) { [weak self] img in self?.nextShowLogoImage = img }
+            self.loadScheduleImage(relPath: ev.flyer, cacheKey: &self.loadedFlyerKey) { [weak self] img in self?.nextShowFlyerImage = img }
         }
         updateLiveCountdowns(allowReschedule: false)
     }
@@ -4542,9 +5530,61 @@ struct WebsiteTracklistEditorSheet: View {
 
 struct NextScheduledSetStripView: View {
     @ObservedObject var webSync = WebsiteLiveSyncService.shared
+    @State private var showFlyerPopover: Bool = false
 
     var body: some View {
         HStack(spacing: 10) {
+            // Event Flyer + Radio Station Logo Artwork Cluster
+            if webSync.nextShowFlyerImage != nil || webSync.nextShowLogoImage != nil {
+                HStack(spacing: 6) {
+                    if let flyerImg = webSync.nextShowFlyerImage {
+                        Button(action: { showFlyerPopover.toggle() }) {
+                            Image(nsImage: flyerImg)
+                                .resizable()
+                                .aspectRatio(contentMode: .fill)
+                                .frame(width: 38, height: 38)
+                                .clipShape(RoundedRectangle(cornerRadius: 6))
+                                .overlay(
+                                    RoundedRectangle(cornerRadius: 6)
+                                        .stroke(webSync.isShowLiveNow ? Color(hex: "#FF4275") : Color(hex: "#00E1FF").opacity(0.65), lineWidth: 1.2)
+                                )
+                                .shadow(color: (webSync.isShowLiveNow ? Color(hex: "#FF2A5F") : Color(hex: "#00E1FF")).opacity(0.32), radius: 5)
+                        }
+                        .buttonStyle(.plain)
+                        .help("Click to preview full-size show flyer")
+                        .popover(isPresented: $showFlyerPopover, arrowEdge: .bottom) {
+                            VStack(spacing: 8) {
+                                Text("🖼️ \(webSync.nextShowTitle)")
+                                    .font(.system(size: 12, weight: .bold))
+                                    .foregroundColor(.white)
+                                Image(nsImage: flyerImg)
+                                    .resizable()
+                                    .aspectRatio(contentMode: .fit)
+                                    .frame(maxWidth: 340, maxHeight: 380)
+                                    .clipShape(RoundedRectangle(cornerRadius: 8))
+                            }
+                            .padding(12)
+                            .background(Color(hex: "#0B1020"))
+                        }
+                    }
+
+                    if let logoImg = webSync.nextShowLogoImage {
+                        Image(nsImage: logoImg)
+                            .resizable()
+                            .aspectRatio(contentMode: .fit)
+                            .frame(width: 28, height: 28)
+                            .padding(2)
+                            .background(Color(hex: "#080B14").opacity(0.92))
+                            .clipShape(RoundedRectangle(cornerRadius: 6))
+                            .overlay(
+                                RoundedRectangle(cornerRadius: 6)
+                                    .stroke(webSync.isShowLiveNow ? Color(hex: "#FF5983").opacity(0.55) : Color.white.opacity(0.18), lineWidth: 1)
+                            )
+                            .help("Radio Station Logo")
+                    }
+                }
+            }
+
             HStack(spacing: 6) {
                 Circle()
                     .fill(webSync.isShowLiveNow ? Color(hex: "#FF2A5F") : Color(hex: "#00E1FF"))
@@ -4634,10 +5674,11 @@ struct NextScheduledSetStripView: View {
 struct LauncherRootView: View {
     @ObservedObject var controller = VFXLauncherController.shared
     @ObservedObject var webSync = WebsiteLiveSyncService.shared
-    @State private var selectedLauncherTab: Int = 0 // 0: Launch Studio, 1: Website & Flight Deck, 2: Touch Pad Deck, 3: Setup, 4: Detached Console
+    @State private var selectedLauncherTab: Int = 0 // 0: Launch Studio, 1: Website & Flight Deck, 2: Touch Pad Deck, 3: Setup, 4: Detached Console, 5: Site Stats
     @State private var showAdvancedModes: Bool = false
     @State private var padDeckReloadNonce: Int = 0
     @State private var consoleReloadNonce: Int = 0
+    @State private var statsReloadNonce: Int = 0
     @State private var hoverChromeCard: Bool = false
     @State private var hoverSafariCard: Bool = false
 
@@ -4700,6 +5741,9 @@ struct LauncherRootView: View {
                     padDeckView
                 } else if selectedLauncherTab == 4 {
                     consoleView
+                } else if selectedLauncherTab == 5 {
+                    TimeIsBannerView()
+                    siteStatsView
                 } else {
                     TimeIsBannerView()
                     setupPermissionsView
@@ -4860,6 +5904,35 @@ struct LauncherRootView: View {
                             .stroke(selectedLauncherTab == 1 ? Color(hex: "#00FFCC") : Color.clear, lineWidth: 1)
                     )
                     .foregroundColor(selectedLauncherTab == 1 ? Color(hex: "#00FFCC") : Color.white.opacity(0.65))
+                }
+                .buttonStyle(.plain)
+
+                Button(action: {
+                    selectedLauncherTab = 5
+                    if !controller.viteOnline {
+                        controller.ensureViteStarted()
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 1.4) {
+                            controller.checkPorts()
+                            statsReloadNonce += 1
+                        }
+                    }
+                }) {
+                    HStack(spacing: 5) {
+                        Text("📊")
+                        Text("Stats")
+                            .font(.system(size: 12, weight: .bold))
+                    }
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 7)
+                    .background(
+                        RoundedRectangle(cornerRadius: 8)
+                            .fill(selectedLauncherTab == 5 ? Color(hex: "#38BDF8").opacity(0.22) : Color.clear)
+                    )
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 8)
+                            .stroke(selectedLauncherTab == 5 ? Color(hex: "#38BDF8") : Color.clear, lineWidth: 1)
+                    )
+                    .foregroundColor(selectedLauncherTab == 5 ? Color(hex: "#7DD3FC") : Color.white.opacity(0.65))
                 }
                 .buttonStyle(.plain)
 
@@ -5176,6 +6249,94 @@ struct LauncherRootView: View {
         }
     }
 
+    private var siteStatsView: some View {
+        VStack(spacing: 10) {
+            HStack(spacing: 10) {
+                HStack(spacing: 7) {
+                    Circle()
+                        .fill(controller.viteOnline ? Color(hex: "#00FFCC") : Color(hex: "#F59E0B"))
+                        .frame(width: 8, height: 8)
+                    Text("📊 Website Visitor Statistics & World Map")
+                        .font(.system(size: 13, weight: .bold))
+                        .foregroundColor(.white)
+                    Text("•")
+                        .foregroundColor(.gray)
+                    Text("jkmclaren.com")
+                        .font(.system(size: 11, design: .monospaced))
+                        .foregroundColor(Color(hex: "#7DD3FC").opacity(0.9))
+                }
+
+                Spacer()
+
+                if !controller.viteOnline {
+                    Button(action: {
+                        controller.ensureViteStarted()
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) {
+                            controller.checkPorts()
+                            statsReloadNonce += 1
+                        }
+                    }) {
+                        Text("⚡ Start Studio (:5173)")
+                            .font(.system(size: 11, weight: .bold))
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 5)
+                            .background(Color(hex: "#F59E0B").opacity(0.2))
+                            .overlay(RoundedRectangle(cornerRadius: 6).stroke(Color(hex: "#F59E0B"), lineWidth: 1))
+                            .foregroundColor(Color(hex: "#F59E0B"))
+                    }
+                    .buttonStyle(.plain)
+                }
+
+                Button(action: { controller.fitLauncherWindowToScreen() }) {
+                    Text("⛶ Fit Screen")
+                        .font(.system(size: 11, weight: .bold))
+                        .padding(.horizontal, 9)
+                        .padding(.vertical, 5)
+                        .background(Color(hex: "#38BDF8").opacity(0.18))
+                        .overlay(RoundedRectangle(cornerRadius: 6).stroke(Color(hex: "#38BDF8").opacity(0.55), lineWidth: 1))
+                        .foregroundColor(Color(hex: "#7DD3FC"))
+                }
+                .buttonStyle(.plain)
+
+                Button(action: {
+                    controller.openURLInPreferredBrowser("http://localhost:5173/site-stats.html", fullscreenOverride: false)
+                }) {
+                    Text("↗ External Browser")
+                        .font(.system(size: 11, weight: .bold))
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 5)
+                        .background(Color.white.opacity(0.08))
+                        .overlay(RoundedRectangle(cornerRadius: 6).stroke(Color.white.opacity(0.2), lineWidth: 1))
+                        .foregroundColor(.white)
+                }
+                .buttonStyle(.plain)
+
+                Button(action: {
+                    controller.checkPorts()
+                    statsReloadNonce += 1
+                }) {
+                    Text("↻")
+                        .font(.system(size: 12, weight: .bold))
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 5)
+                        .background(Color.white.opacity(0.08))
+                        .overlay(RoundedRectangle(cornerRadius: 6).stroke(Color.white.opacity(0.2), lineWidth: 1))
+                        .foregroundColor(.white)
+                }
+                .buttonStyle(.plain)
+            }
+            .padding(.horizontal, 14)
+            .padding(.vertical, 8)
+            .background(RoundedRectangle(cornerRadius: 10).fill(Color(hex: "#101426").opacity(0.75)))
+            .overlay(RoundedRectangle(cornerRadius: 10).stroke(Color.white.opacity(0.08), lineWidth: 1))
+
+            FlightDeckWebView(url: URL(string: "http://localhost:5173/site-stats.html?r=\(statsReloadNonce)")!)
+                .clipShape(RoundedRectangle(cornerRadius: 12))
+                .overlay(RoundedRectangle(cornerRadius: 12).stroke(Color(hex: "#38BDF8").opacity(0.28), lineWidth: 1))
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+    }
+
     private var padDeckView: some View {
         VStack(spacing: 10) {
             HStack(spacing: 10) {
@@ -5358,6 +6519,22 @@ struct LauncherRootView: View {
                         .background(Color(hex: "#FF00AA").opacity(0.18))
                         .overlay(RoundedRectangle(cornerRadius: 6).stroke(Color(hex: "#FF00AA").opacity(0.55), lineWidth: 1))
                         .foregroundColor(Color(hex: "#FF88CC"))
+                }
+                .buttonStyle(.plain)
+
+                Button(action: {
+                    selectedLauncherTab = 5
+                    if !controller.viteOnline {
+                        controller.ensureViteStarted()
+                    }
+                }) {
+                    Text("📊 Site Stats")
+                        .font(.system(size: 11, weight: .bold))
+                        .padding(.horizontal, 9)
+                        .padding(.vertical, 5)
+                        .background(Color(hex: "#38BDF8").opacity(0.18))
+                        .overlay(RoundedRectangle(cornerRadius: 6).stroke(Color(hex: "#38BDF8").opacity(0.55), lineWidth: 1))
+                        .foregroundColor(Color(hex: "#7DD3FC"))
                 }
                 .buttonStyle(.plain)
 
@@ -6228,45 +7405,60 @@ struct LauncherRootView: View {
         isOnline: Bool,
         onlineColor: Color = Color(hex: "#22C55E"),
         offlineColor: Color = Color.gray.opacity(0.55),
+        onTap: (() -> Void)? = nil,
+        tapHelp: String? = nil,
         onRescan: (() -> Void)? = nil,
         rescanHelp: String = "Rescan / Restart"
     ) -> some View {
         let dotColor = isOnline ? onlineColor : offlineColor
-        return HStack(spacing: 8) {
+        let mainContent = HStack(spacing: 7) {
             ZStack {
                 Circle()
-                    .fill(dotColor.opacity(isOnline ? 0.28 : 0.10))
-                    .frame(width: 20, height: 20)
+                    .fill(dotColor.opacity(isOnline ? 0.28 : 0.12))
+                    .frame(width: 18, height: 18)
                 Circle()
                     .fill(dotColor)
-                    .frame(width: 8, height: 8)
+                    .frame(width: 7.5, height: 7.5)
                     .shadow(color: isOnline ? dotColor.opacity(0.85) : Color.clear, radius: 5)
             }
 
             VStack(alignment: .leading, spacing: 1.5) {
                 Text(title)
-                    .font(.system(size: 8.8, weight: .bold, design: .monospaced))
-                    .tracking(0.35)
-                    .foregroundColor(Color.white.opacity(0.52))
+                    .font(.system(size: 8.4, weight: .bold, design: .monospaced))
+                    .tracking(0.25)
+                    .foregroundColor(Color.white.opacity(0.54))
                     .lineLimit(1)
                 Text(value)
-                    .font(.system(size: 11.8, weight: .black, design: .rounded))
-                    .foregroundColor(isOnline ? onlineColor : Color.white.opacity(0.55))
+                    .font(.system(size: 11.2, weight: .black, design: .rounded))
+                    .foregroundColor(isOnline ? onlineColor : (offlineColor == Color.gray.opacity(0.55) ? Color.white.opacity(0.55) : offlineColor))
                     .lineLimit(1)
                 Text(subtitle)
-                    .font(.system(size: 9, weight: .medium))
-                    .foregroundColor(Color.white.opacity(0.45))
+                    .font(.system(size: 8.6, weight: .medium))
+                    .foregroundColor(Color.white.opacity(0.46))
                     .lineLimit(1)
             }
 
             Spacer(minLength: 2)
+        }
+        .contentShape(Rectangle())
+
+        return HStack(spacing: 6) {
+            if let onTap = onTap {
+                Button(action: onTap) {
+                    mainContent
+                }
+                .buttonStyle(.plain)
+                .help(tapHelp ?? title)
+            } else {
+                mainContent
+            }
 
             if let onRescan = onRescan {
                 Button(action: onRescan) {
                     Text("↻")
-                        .font(.system(size: 11.5, weight: .bold))
-                        .foregroundColor(Color.white.opacity(0.75))
-                        .frame(width: 22, height: 22)
+                        .font(.system(size: 11, weight: .bold))
+                        .foregroundColor(Color.white.opacity(0.78))
+                        .frame(width: 21, height: 21)
                         .background(Color.white.opacity(0.08))
                         .clipShape(RoundedRectangle(cornerRadius: 6))
                         .overlay(
@@ -6278,7 +7470,7 @@ struct LauncherRootView: View {
                 .help(rescanHelp)
             }
         }
-        .padding(.horizontal, 10)
+        .padding(.horizontal, 8.5)
         .padding(.vertical, 8)
         .background(
             RoundedRectangle(cornerRadius: 11)
@@ -6286,14 +7478,14 @@ struct LauncherRootView: View {
         )
         .overlay(
             RoundedRectangle(cornerRadius: 11)
-                .stroke(isOnline ? dotColor.opacity(0.35) : Color.white.opacity(0.08), lineWidth: 1)
+                .stroke(isOnline ? dotColor.opacity(0.38) : Color.white.opacity(0.08), lineWidth: 1)
         )
     }
 
     private var telemetryBar: some View {
         VStack(spacing: 8) {
-            // 5-Tile Live Hardware, Bridge & Website Status Deck (each with its own ↻ Rescan / Restart button)
-            HStack(spacing: 8) {
+            // 6-Tile Live Hardware, Bridge, Hue, DMX/SoundSwitch & Website Status Deck (each with its own ↻ Rescan button)
+            HStack(spacing: 6) {
                 let fpsColor: Color = controller.liveFpsFresh
                     ? (controller.liveFps >= 55 ? Color(hex: "#22C55E") : (controller.liveFps >= 40 ? Color(hex: "#F59E0B") : Color(hex: "#EF4444")))
                     : Color(hex: "#22C55E")
@@ -6317,9 +7509,9 @@ struct LauncherRootView: View {
                 )
 
                 statusDeckTile(
-                    title: "DECKS BRIDGE (:8080)",
+                    title: "BRIDGE (:8080)",
                     value: controller.bridgeOnline ? "ONLINE" : "STOPPED",
-                    subtitle: controller.bridgeOnline ? "StageLinQ • Hue • Web" : "Click ↻ to start/restart",
+                    subtitle: controller.bridgeOnline ? "StageLinQ • Hue • DMX" : "Click ↻ to start/restart",
                     isOnline: controller.bridgeOnline,
                     onRescan: { controller.restartAndRescanBridge() },
                     rescanHelp: "Restart Decks Bridge (:8080) & rescan Denon/Pioneer/Traktor hardware"
@@ -6336,22 +7528,43 @@ struct LauncherRootView: View {
                     rescanHelp: "Rescan USB CoreAudio devices"
                 )
 
-                Button(action: {
-                    controller.toggleMasterLighting()
-                }) {
-                    statusDeckTile(
-                        title: "STUDIO LIGHTING",
-                        value: controller.lightingEnabled ? "LIGHTS ON" : "LIGHTS OFF",
-                        subtitle: controller.lightingEnabled ? "Hue & DMX Active" : "Click tile to enable",
-                        isOnline: controller.lightingEnabled,
-                        onlineColor: Color(hex: "#FBBF24"),
-                        offlineColor: Color.gray.opacity(0.55),
-                        onRescan: { controller.rescanStudioLighting() },
-                        rescanHelp: "Rescan Philips Hue & DMX lighting status"
-                    )
-                }
-                .buttonStyle(.plain)
-                .help("Click tile to toggle Philips Hue & DMX Master Lighting ON/OFF")
+                let hueActive = controller.hueLightsOn || controller.lightingEnabled
+                let hueValue: String = controller.hueLightsOn
+                    ? "LIGHTS ON"
+                    : (controller.lightingEnabled ? "HUE SYNC" : (controller.huePaired ? "STANDBY" : "OFFLINE"))
+                let hueSub: String = !controller.hueRoomName.isEmpty
+                    ? "\(controller.hueRoomName) (\(controller.hueLightCount)) • \(controller.hueBridgeIp)"
+                    : (controller.lightingEnabled
+                        ? (controller.hueBridgeIp.isEmpty ? "Hue Sync Active" : controller.hueBridgeIp)
+                        : (controller.huePaired ? "Click to enable" : "Click ↻ to scan"))
+
+                statusDeckTile(
+                    title: "PHILIPS HUE",
+                    value: hueValue,
+                    subtitle: hueSub,
+                    isOnline: hueActive,
+                    onlineColor: Color(hex: "#FBBF24"),
+                    offlineColor: controller.huePaired ? Color(hex: "#FBBF24").opacity(0.65) : Color.gray.opacity(0.55),
+                    onTap: { controller.toggleHueLighting() },
+                    tapHelp: "Click to toggle Philips Hue Lighting ON/OFF (works directly over LAN or via Bridge)",
+                    onRescan: { controller.rescanHueLighting() },
+                    rescanHelp: "Rescan Philips Hue Bridge & room light state"
+                )
+
+                statusDeckTile(
+                    title: "DMX / SOUNDSWITCH",
+                    value: controller.dmxEnabled ? "DMX LIVE" : (controller.dmxConnected ? "READY" : "STANDBY"),
+                    subtitle: controller.dmxConnected
+                        ? controller.dmxInterfaceLabel
+                        : (controller.dmxEnabled ? "Stage Rig Active" : "Click to enable"),
+                    isOnline: controller.dmxEnabled,
+                    onlineColor: Color(hex: "#BB88FF"),
+                    offlineColor: controller.dmxConnected ? Color(hex: "#BB88FF").opacity(0.80) : Color.gray.opacity(0.55),
+                    onTap: { controller.toggleDmxLighting() },
+                    tapHelp: "Click to toggle DMX512 / SoundSwitch Stage Lighting ON/OFF",
+                    onRescan: { controller.rescanDmxLighting() },
+                    rescanHelp: "Rescan SoundSwitch app & USB DMX512 hardware"
+                )
 
                 let webValue: String = webSync.isPushingLive
                     ? "LIVE (\(webSync.pushedTrackCount))"
@@ -6371,6 +7584,9 @@ struct LauncherRootView: View {
                     rescanHelp: "Rescan jkmclaren.com live API health & Airtable schedule"
                 )
             }
+
+            // Live Stereo LED VU Meter (Native CoreAudio / AVFoundation Audio Interface Monitor)
+            DeckLedVuStripView()
 
             // Live Now Playing + Hardware BPM Strip (from StageLinQ Bridge :8080)
             HStack(spacing: 10) {
@@ -6505,7 +7721,7 @@ struct LauncherRootView: View {
                     )
                 }
                 .buttonStyle(.plain)
-                .help("Rescan Visuals, Decks Bridge, Audio Interface, Studio Lighting & jkmclaren.com status")
+                .help("Rescan Visuals, Decks Bridge, Audio Interface, Philips Hue, DMX / SoundSwitch & jkmclaren.com status")
 
                 Button(action: {
                     controller.runPreGigCheck()
@@ -6963,13 +8179,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         menu.addItem(NSMenuItem.separator())
 
         let lightsMenuItem = NSMenuItem(
-            title: controller.lightingEnabled ? "💡 Lighting: ON (Click to Turn OFF)" : "🌑 Lighting: OFF (Click to Turn ON)",
+            title: controller.lightingEnabled ? "💡 Philips Hue: ON (Click to Turn OFF)" : "🌑 Philips Hue: OFF (Click to Turn ON)",
             action: #selector(handleToggleLighting),
             keyEquivalent: "l"
         )
         lightsMenuItem.target = self
         lightsMenuItem.state = controller.lightingEnabled ? .on : .off
         menu.addItem(lightsMenuItem)
+
+        let dmxMenuItem = NSMenuItem(
+            title: controller.dmxEnabled ? "🎛️ DMX / SoundSwitch: LIVE (Click for Standby)" : "🎛️ DMX / SoundSwitch: STANDBY (Click to Enable)",
+            action: #selector(handleToggleDmxLighting),
+            keyEquivalent: "d"
+        )
+        dmxMenuItem.target = self
+        dmxMenuItem.state = controller.dmxEnabled ? .on : .off
+        menu.addItem(dmxMenuItem)
 
         let movePrimaryItem = NSMenuItem(
             title: "🖥️ Move VFX Screens to Primary Display",
@@ -7078,12 +8303,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         movePrimaryHwItem.target = self
         hwMenu.addItem(movePrimaryHwItem)
         let toggleLightsHwItem = NSMenuItem(
-            title: "💡 Toggle Master Lighting ON/OFF",
+            title: "💡 Toggle Philips Hue Lighting ON/OFF",
             action: #selector(handleToggleLighting),
             keyEquivalent: "l"
         )
         toggleLightsHwItem.target = self
         hwMenu.addItem(toggleLightsHwItem)
+        let toggleDmxHwItem = NSMenuItem(
+            title: "🎛️ Toggle DMX / SoundSwitch ON/OFF",
+            action: #selector(handleToggleDmxLighting),
+            keyEquivalent: "d"
+        )
+        toggleDmxHwItem.target = self
+        hwMenu.addItem(toggleDmxHwItem)
         hwMenuItem.submenu = hwMenu
         mainMenu.addItem(hwMenuItem)
 
@@ -7102,7 +8334,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     }
 
     @objc func handleToggleLighting() {
-        controller.toggleMasterLighting()
+        controller.toggleHueLighting()
+    }
+
+    @objc func handleToggleDmxLighting() {
+        controller.toggleDmxLighting()
     }
 
     @objc func handleOpenSetupTab() {

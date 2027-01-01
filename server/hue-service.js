@@ -111,6 +111,9 @@ export class PhilipsHueService {
         this.colorCycleAngle = 0;
         this.lastHeartbeatTime = 0;
         this.physicalLightsOn = false;
+        this.targetRoomName = '';
+        this.targetLightCount = 0;
+        this.reachable = false;
 
         // Adaptive Dynamic Energy Envelope Tracker (Auto-Gain Calibration)
         this.bassEma = 0.15;
@@ -304,14 +307,24 @@ export class PhilipsHueService {
                 ];
 
                 for (const [id, grp] of Object.entries(groups)) {
+                    const count = Array.isArray(grp.lights) ? grp.lights.length : 0;
+                    const anyOn = Boolean(grp.state && (grp.state.any_on || grp.state.all_on));
                     roomList.push({
                         id: String(id),
                         name: grp.name || `Room ${id}`,
                         type: grp.type || 'Room',
                         class: grp.class || 'Other',
-                        lightCount: Array.isArray(grp.lights) ? grp.lights.length : 0
+                        lightCount: count,
+                        anyOn
                     });
+                    const targetGrp = String(this.config.targetGroup || '3');
+                    if (String(id) === targetGrp) {
+                        this.physicalLightsOn = anyOn;
+                        this.targetRoomName = grp.name || `Room ${id}`;
+                        this.targetLightCount = count;
+                    }
                 }
+                this.reachable = true;
                 this.rooms = roomList;
                 return this.rooms;
             }
@@ -350,6 +363,9 @@ export class PhilipsHueService {
             const data = await res.json();
             const anyOn = Boolean(data.state && (data.state.any_on || data.state.all_on));
             this.physicalLightsOn = anyOn;
+            this.reachable = true;
+            if (data.name) this.targetRoomName = data.name;
+            if (Array.isArray(data.lights)) this.targetLightCount = data.lights.length;
             return anyOn;
         } catch (e) {
             return false;
@@ -443,10 +459,13 @@ export class PhilipsHueService {
     getStatus() {
         return {
             paired: !!(this.config.bridgeIp && this.config.username),
+            reachable: Boolean(this.reachable),
             bridgeIp: this.config.bridgeIp,
             enabled: this.config.enabled,
             lightsOn: Boolean(this.physicalLightsOn),
             targetGroup: this.config.targetGroup,
+            targetRoomName: this.targetRoomName || '',
+            targetLightCount: this.targetLightCount || 0,
             mode: this.config.mode || 'scene_sync',
             intensity: this.config.intensity ?? 1.0,
             minBrightness: this.config.minBrightness ?? 0.05,

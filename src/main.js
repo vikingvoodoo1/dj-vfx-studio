@@ -13,6 +13,9 @@ import { initNewYearShowController } from './ui/newyear-show-controller.js';
 import { createVideoBankRescanner } from './ui/video-bank-rescan.js';
 import { sessionTracker } from './services/session-tracker.js';
 import { initLiveWebsiteSync } from './ui/live-website-sync.js';
+import { initSiteStatsPane } from './ui/site-stats-pane.js';
+import { initDeckLedVuMeter } from './ui/deck-led-vu.js';
+import { initLightingRescanControls } from './ui/lighting-rescan-controls.js';
 import { sceneTriggersService } from './services/scene-triggers.js';
 import { getDjProfile, getDerivedDjName, saveDjProfile, resetDjProfile, onDjProfileChange } from './services/dj-profile.js';
 import {
@@ -193,6 +196,8 @@ async function init() {
     const particleEqCanvas = document.getElementById('particle-spectrum-eq-canvas');
     const particleEqCtx = particleEqCanvas ? particleEqCanvas.getContext('2d') : null;
     const eqEnergyBadge = document.getElementById('eq-energy-badge');
+
+    const deckLedVuMeter = initDeckLedVuMeter();
 
     // Line-In Precision VU Meter & Loudness Elements
     const vuRmsFill = document.getElementById('vu-rms-fill');
@@ -1076,11 +1081,17 @@ async function init() {
     }
     syncDmxControlsUI();
 
+    let lightingRescanCtrl = null;
+
     if (btnDmxToggle) {
         btnDmxToggle.addEventListener('click', () => {
-            dmxState.enabled = !dmxState.enabled;
-            syncDmxControlsUI();
-            if (typeof saveCurrentSceneParam === 'function') saveCurrentSceneParam('lighting', 'dmxEnabled', dmxState.enabled);
+            if (lightingRescanCtrl) {
+                lightingRescanCtrl.setDmxEnabled(!dmxState.enabled);
+            } else {
+                dmxState.enabled = !dmxState.enabled;
+                syncDmxControlsUI();
+                if (typeof saveCurrentSceneParam === 'function') saveCurrentSceneParam('lighting', 'dmxEnabled', dmxState.enabled);
+            }
         });
     }
     if (dmxProtocolSelect) {
@@ -1157,8 +1168,9 @@ async function init() {
     const btnPaneOpenModal = document.getElementById('btn-pane-open-modal');
     const btnPaneTestWindow = document.getElementById('btn-pane-test-window');
 
-    const tabOrder = ['perform', 'fx', 'branding', 'video', 'nowplaying', 'tracklist', 'lighting', 'setup', 'about'];
+    const tabOrder = ['perform', 'fx', 'branding', 'video', 'nowplaying', 'tracklist', 'lighting', 'setup', 'stats', 'about'];
     let currentTabIndex = 0;
+    let siteStatsPane = null;
 
     function switchTab(tabId) {
         if (hud) hud.classList.remove('show-all-panes');
@@ -1169,6 +1181,7 @@ async function init() {
         if (tabId === 'glow' || tabId === 'logo') tabId = 'branding';
         if (tabId === 'banner' || tabId === 'track') tabId = 'nowplaying';
         if (tabId === 'info' || tabId === 'specs') tabId = 'about';
+        if (tabId === 'analytics' || tabId === 'visitors') tabId = 'stats';
         if (tabId === 'hue' || tabId === 'dmx') {
             switchLightingSubtab(tabId);
             tabId = 'lighting';
@@ -1187,6 +1200,10 @@ async function init() {
 
         if (tabId === 'branding') {
             syncMediaFolders().catch(() => {});
+        }
+        if (siteStatsPane) {
+            if (tabId === 'stats') siteStatsPane.onTabActivated();
+            else siteStatsPane.onTabDeactivated();
         }
         if (tabId === 'video') {
             if (typeof selectFX === 'function' && vfx && typeof vfx.getCurrentFX === 'function') {
@@ -2561,13 +2578,16 @@ async function init() {
     }
 
     // Complete Visual State Snapshot Broadcaster (keeps OBS & 2nd Screen 100% locked to Main Screen logos, spin, text & video)
-    function broadcastFullVisualState(fxOverride = null) {
+    function broadcastFullVisualState(fxOverride = null, options = {}) {
         if (isOBSMode || isCleanDisplay) return;
+        const includeFx = options.includeFx !== false;
         const activeFx = (fxOverride !== null && fxOverride !== undefined)
             ? fxOverride
             : ((vfx && typeof vfx.getCurrentFX === 'function') ? vfx.getCurrentFX() : 0);
 
-        broadcastSync({ type: 'set_fx', fx: activeFx });
+        if (includeFx) {
+            broadcastSync({ type: 'set_fx', fx: activeFx });
+        }
 
         if (typeof vfx?.getVideoState === 'function') {
             const vState = vfx.getVideoState();
@@ -2781,6 +2801,7 @@ async function init() {
             if (window.__djExplicitStartFxLockUntil && performance.now() < window.__djExplicitStartFxLockUntil && Number(msg.fx) !== Number(window.__djExplicitStartFx)) {
                 return;
             }
+            window.__djAuthoritativeFxSynced = true;
             selectFX(msg.fx, false);
             try { localStorage.setItem('dj_vfx_current_fx', String(msg.fx)); } catch (e) {}
         } else if (msg.type === 'set_cyber_video') {
@@ -3106,10 +3127,18 @@ async function init() {
         } else if (msg.type === 'request_state') {
             // Broadcast full current state snapshot (from master controller only)
             if (!isOBSMode && !isCleanDisplay) {
-                broadcastFullVisualState();
+                const shouldBroadcastFx = Boolean(window.__djUserSelectedFxInSession || window.__djExplicitStartFx !== undefined || window.__djAuthoritativeFxSynced);
+                broadcastFullVisualState(null, { includeFx: shouldBroadcastFx });
             }
         } else if (msg.type === 'set_hue_enabled') {
             isHueActive = !!msg.enabled;
+            isHueLightsOn = isHueActive;
+            updateHueButtonsAndBadges();
+            updateConsoleHealthMiniStrip();
+        } else if (msg.type === 'set_dmx_enabled') {
+            dmxState.enabled = !!msg.enabled;
+            syncDmxControlsUI();
+            if (lightingRescanCtrl) lightingRescanCtrl.syncDmxQuickButtonsAndBadges();
             updateHueButtonsAndBadges();
             updateConsoleHealthMiniStrip();
         } else if (msg.type === 'set_master_lighting') {
@@ -7026,6 +7055,21 @@ async function init() {
             localStorage.setItem('dj_vfx_current_fx', String(targetIndex));
         } catch (e) {}
 
+        // Persist manual scene changes to shared local server so Chrome, Safari & Launcher Console
+        // ALWAYS start on the exact same last theme across browsers (even if Bridge :8080 is offline)
+        if (broadcast) {
+            window.__djUserSelectedFxInSession = true;
+            window.__djAuthoritativeFxSynced = true;
+            try {
+                fetch('/api/studio/last-scene', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ fx: targetIndex }),
+                    keepalive: true
+                }).catch(() => {});
+            } catch (e) {}
+        }
+
         // Auto-recall local scene profile ONLY on Master Console (OBS/Stage slaves obey master broadcast!)
         if (!isOBSMode && !isCleanDisplay && broadcast && typeof applySceneProfile === 'function') {
             applySceneProfile(targetIndex);
@@ -7147,8 +7191,17 @@ async function init() {
             // Explicit ?fx= / ?scene= URL param from Mac Launcher ALWAYS wins over stale localStorage & bridge replay
             window.__djExplicitStartFx = initialFX;
             window.__djExplicitStartFxLockUntil = performance.now() + 2500;
+            window.__djAuthoritativeFxSynced = true;
             selectFX(initialFX, false);
             try { localStorage.setItem('dj_vfx_current_fx', String(initialFX)); } catch (e) {}
+            try {
+                fetch('/api/studio/last-scene', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ fx: initialFX }),
+                    keepalive: true
+                }).catch(() => {});
+            } catch (e) {}
             if (!isOBSMode && typeof broadcastSync === 'function') {
                 broadcastSync({ type: 'set_fx', fx: initialFX });
                 // Re-broadcast once after WS bridge handshake settles so OBS/Stage obey Launcher Start Scene
@@ -7170,8 +7223,25 @@ async function init() {
             } else if (typeof applySceneProfile === 'function') {
                 applySceneProfile(0);
             }
+
+            // Immediately sync shared cross-browser last scene from local server (/api/studio/last-scene -> server/bridge-state.json)
+            // so Safari, Chrome, and Launcher Console NEVER stay stuck on browser-isolated stale localStorage!
+            fetch('/api/studio/last-scene', { cache: 'no-store' })
+                .then((res) => (res.ok ? res.json() : null))
+                .then((data) => {
+                    if (!data || typeof data.fx !== 'number') return;
+                    const sharedFx = data.fx;
+                    if (sharedFx >= 0 && sharedFx < TOTAL_FX && !window.__djUserSelectedFxInSession) {
+                        window.__djAuthoritativeFxSynced = true;
+                        if (!vfx || vfx.getCurrentFX() !== sharedFx) {
+                            selectFX(sharedFx, false);
+                        }
+                        try { localStorage.setItem('dj_vfx_current_fx', String(sharedFx)); } catch (e) {}
+                    }
+                })
+                .catch(() => {});
             // Note: Do NOT immediately broadcast stale localStorage FX over an already-live Bridge/OBS session on cold open.
-            // The bridge's live set_fx sync will align this window to the running show (or user clicks any scene to broadcast).
+            // The bridge's live set_fx sync & /api/studio/last-scene align every browser to the running/last show.
         }
     } catch (e) {
         if (typeof applySceneProfile === 'function') {
@@ -7616,6 +7686,7 @@ async function init() {
 
     initSessionTrackerUI();
     initLiveWebsiteSync({ sessionTracker, showToast });
+    siteStatsPane = initSiteStatsPane({ showToast });
 
     // Bottom Bar Category Tabs Filtering
     const fxPresetsRowEl = document.getElementById('fx-presets-row');
@@ -9497,23 +9568,26 @@ async function init() {
     function getHueHealthSnapshot() {
         const isPaired = Boolean(hueStatusData && hueStatusData.paired);
         const isEnabled = Boolean(isHueActive || (hueStatusData && hueStatusData.enabled));
-        const active = isPaired && isEnabled;
+        const lightsOn = Boolean(isHueLightsOn || (hueStatusData && hueStatusData.lightsOn));
+        const active = isPaired && (isEnabled || lightsOn);
         const bridgeIp = (hueStatusData && hueStatusData.bridgeIp) || (inputHueIp && inputHueIp.value) || '192.168.1.33';
         
         let roomDesc = 'All Lamps Bound';
         if (hueStatusData && Array.isArray(hueStatusData.rooms)) {
             const activeRoom = hueStatusData.rooms.find(r => r.id === (hueTargetGroup || hueStatusData.targetGroup));
             if (activeRoom) {
-                roomDesc = `${activeRoom.name} (${activeRoom.lightCount} Lamps)`;
+                roomDesc = `${activeRoom.name} (${activeRoom.lightCount} Lamps${lightsOn ? ' • ON' : ''})`;
             } else if (hueStatusData.rooms.length > 0) {
                 roomDesc = `${hueStatusData.rooms[0].name} (${hueStatusData.rooms[0].lightCount} Lamps)`;
             }
+        } else if (hueStatusData && hueStatusData.targetRoomName) {
+            roomDesc = `${hueStatusData.targetRoomName} (${hueStatusData.targetLightCount || '?'} Lamps${lightsOn ? ' • ON' : ''})`;
         }
 
         return {
-            status: active ? 'green' : (isPaired ? 'amber' : 'amber'),
+            status: active ? 'green' : 'amber',
             badgeClass: active ? 'status-green' : 'status-amber',
-            label: active ? 'HUE: ACTIVE' : (isPaired ? 'HUE: READY' : 'HUE: STANDBY'),
+            label: isEnabled ? 'HUE: SYNC ON' : (lightsOn ? 'HUE: LIGHTS ON' : (isPaired ? 'HUE: READY' : 'HUE: STANDBY')),
             ipText: `${bridgeIp} (Hue Bridge v2)`,
             modeText: hueCurrentMode === 'kick_strobe' ? 'Kick Drum Strobe + Flash' : 'Scene Palette Sync + Strobe',
             lightsText: roomDesc,
@@ -9523,15 +9597,43 @@ async function init() {
     }
 
     function getDmxHealthSnapshot() {
+        const dmxSt = lightingRescanCtrl ? lightingRescanCtrl.getDmxBridgeStatus() : null;
+        const active = Boolean(dmxState.enabled || (dmxSt && dmxSt.enabled));
+        const connected = Boolean(dmxSt && dmxSt.connected);
+        const ssRunning = Boolean(dmxSt && dmxSt.soundSwitchRunning);
+        const proto = (dmxSt && dmxSt.protocol) || dmxState.protocol || 'artnet';
+        const universe = (dmxSt && dmxSt.universe) || dmxState.universe || 1;
+        const protoLabel = proto === 'soundswitch'
+            ? 'SoundSwitch Engine OS'
+            : proto === 'sacn'
+                ? 'sACN E1.31'
+                : proto === 'enttec'
+                    ? 'Enttec USB DMX'
+                    : 'Art-Net UDP';
+        const usbList = (dmxSt && Array.isArray(dmxSt.usbInterfaces) && dmxSt.usbInterfaces.length > 0)
+            ? dmxSt.usbInterfaces.join(', ')
+            : null;
+        const shortText = active
+            ? `${(dmxSt && dmxSt.interfaceLabel) || protoLabel} • Univ ${universe} (Live)`
+            : connected
+                ? `${(dmxSt && dmxSt.interfaceLabel) || protoLabel} • Ready (Standby)`
+                : `${protoLabel} • Univ ${universe} (Standby)`;
+
         return {
-            status: 'amber',
-            badgeClass: 'status-amber',
-            label: 'DMX: STANDBY',
-            linkText: 'Standby (SoundSwitch App Not Running)',
-            interfaceText: 'None Bound (USB / Art-Net Node Standby)',
-            universeText: 'Universe 1 • 512 Ch (Safe Blackout Mode)',
-            fixturesText: 'Moving Heads, Strobes, Lasers (Awaiting App)',
-            meterPct: 0
+            status: active ? 'green' : 'amber',
+            badgeClass: active ? 'status-green' : 'status-amber',
+            badgeText: active ? 'ACTIVE' : (connected ? 'READY' : 'STANDBY'),
+            label: active ? 'DMX: ACTIVE' : (connected ? 'DMX: READY' : 'DMX: STANDBY'),
+            shortText,
+            linkText: ssRunning
+                ? (active ? 'SoundSwitch App Connected (Live)' : 'SoundSwitch App Detected (Standby)')
+                : 'Standby (SoundSwitch App Not Running)',
+            interfaceText: usbList || (connected ? dmxSt.interfaceLabel : `None Bound (${protoLabel} Standby)`),
+            universeText: `Universe ${universe} • 512 Ch (${active ? 'Output Active' : 'Safe Blackout Mode'})`,
+            fixturesText: active
+                ? `Active Output (${dmxState.master ?? 100}% Master)`
+                : 'Moving Heads, Strobes, Lasers (Awaiting Enable)',
+            meterPct: active ? 95 : (connected ? 45 : 0)
         };
     }
 
@@ -9820,15 +9922,16 @@ async function init() {
         if (notchSubButt) notchSubButt.textContent = buttH.subText;
 
         // Lighting & Fixtures Status Strip
+        const dmxH = getDmxHealthSnapshot();
         if (notchHueBadge && notchHueText) {
             notchHueBadge.className = 'notch-lighting-badge ' + (hueH.status === 'green' ? 'active' : 'standby');
             notchHueBadge.textContent = hueH.status === 'green' ? 'ACTIVE' : 'STANDBY';
-            notchHueText.textContent = hueH.status === 'green' ? `${hueH.ipText} • ${hueH.lightsText}` : 'Bridge Ready (192.168.1.185) • Standby';
+            notchHueText.textContent = hueH.status === 'green' ? `${hueH.ipText} • ${hueH.lightsText}` : `${hueH.ipText} • Standby`;
         }
         if (notchDmxBadge && notchDmxText) {
-            notchDmxBadge.className = 'notch-lighting-badge standby';
-            notchDmxBadge.textContent = 'STANDBY';
-            notchDmxText.textContent = 'Art-Net Universe 1 • 512 Ch (Safe Blackout Mode)';
+            notchDmxBadge.className = 'notch-lighting-badge ' + (dmxH.status === 'green' ? 'active' : 'standby');
+            notchDmxBadge.textContent = dmxH.badgeText || (dmxH.status === 'green' ? 'ACTIVE' : 'STANDBY');
+            notchDmxText.textContent = dmxH.shortText || 'Art-Net Universe 1 • 512 Ch (Standby)';
         }
         if (notchMidiBadge && notchMidiText) {
             notchMidiBadge.className = 'notch-lighting-badge active';
@@ -10017,6 +10120,10 @@ async function init() {
             e.stopPropagation();
             if (typeof rescanAudioDevices === 'function') {
                 rescanAudioDevices();
+            }
+            if (lightingRescanCtrl) {
+                lightingRescanCtrl.rescanHue({ notify: false });
+                lightingRescanCtrl.rescanDmx({ notify: false });
             }
         });
     }
@@ -12099,7 +12206,9 @@ async function init() {
             if (!isOBSMode && !isCleanDisplay) {
                 setTimeout(() => {
                     if (typeof broadcastFullVisualState === 'function') {
-                        broadcastFullVisualState();
+                        // Never overwrite the bridge's shared lastActiveFX with a newly opened browser's stale localStorage!
+                        const shouldBroadcastFx = Boolean(window.__djUserSelectedFxInSession || window.__djExplicitStartFx !== undefined || window.__djAuthoritativeFxSynced);
+                        broadcastFullVisualState(null, { includeFx: shouldBroadcastFx });
                     }
                 }, 250);
             } else {
@@ -12114,7 +12223,9 @@ async function init() {
                 notifyHardwareDeckPacket(status.ecosystem ? status.ecosystem.toUpperCase() : 'DENON STAGELINQ');
             }
             if (status.connected) {
-                if (!isOBSMode && !isCleanDisplay) {
+                // Only broadcast FX on reconnect if this tab has an authoritative/explicit scene
+                // (never clobber bridge lastActiveFX with a cold-boot browser's stale localStorage!)
+                if (!isOBSMode && !isCleanDisplay && (window.__djUserSelectedFxInSession || window.__djExplicitStartFx !== undefined)) {
                     const curFX = (vfx && typeof vfx.getCurrentFX === 'function') ? vfx.getCurrentFX() : 3;
                     broadcastSync({ type: 'set_fx', fx: curFX });
                 }
@@ -12275,6 +12386,11 @@ async function init() {
                 updateHealthDiagnosticsModalUI();
             }
         },
+        onDmxStatus: (dmxStatus) => {
+            if (lightingRescanCtrl) {
+                lightingRescanCtrl.applyDmxBridgeStatus(dmxStatus, { silent: true });
+            }
+        },
         onScanResult: (result) => {
             handleScanDecksResult(result);
         }
@@ -12316,20 +12432,21 @@ async function init() {
         const btnMasterLightingToggle = document.getElementById('btn-master-lighting-toggle');
         const anyLightingOn = Boolean(isHueActive || dmxState.enabled);
         if (btnMasterLightingToggle) {
-            if (anyLightingOn) {
-                btnMasterLightingToggle.textContent = '💡 ON';
+            if (isHueActive) {
+                btnMasterLightingToggle.textContent = '💡 HUE ON';
                 btnMasterLightingToggle.style.background = 'rgba(255,170,0,0.22)';
                 btnMasterLightingToggle.style.borderColor = '#ffaa00';
                 btnMasterLightingToggle.style.color = '#ffcc44';
-                btnMasterLightingToggle.title = 'Master Lighting is ON — click to turn ALL lighting OFF';
+                btnMasterLightingToggle.title = 'Philips Hue is ON — click to turn Philips Hue OFF';
             } else {
-                btnMasterLightingToggle.textContent = '💡 OFF';
+                btnMasterLightingToggle.textContent = '💡 HUE';
                 btnMasterLightingToggle.style.background = 'rgba(255,255,255,0.06)';
                 btnMasterLightingToggle.style.borderColor = 'rgba(255,255,255,0.18)';
                 btnMasterLightingToggle.style.color = 'rgba(255,255,255,0.55)';
-                btnMasterLightingToggle.title = 'Master Lighting is OFF (default) — click to turn lighting ON';
+                btnMasterLightingToggle.title = 'Philips Hue is OFF — click to enable Philips Hue lighting';
             }
         }
+        if (lightingRescanCtrl) lightingRescanCtrl.syncDmxQuickButtonsAndBadges();
 
         const tabHue = document.querySelector('.activity-tab[data-tab="setup"], .activity-tab[data-tab="hue"], .activity-tab[data-tab="lighting"]');
         if (tabHue) tabHue.classList.toggle('has-dot', anyLightingOn);
@@ -12400,13 +12517,80 @@ async function init() {
     }
     window.setMasterLightingEnabled = setMasterLightingEnabled;
 
+    function setHueOnlyEnabled(enabled) {
+        if (enabled && !ensureBridgeForHue()) {
+            isHueActive = false;
+            updateHueButtonsAndBadges();
+            return;
+        }
+        isHueActive = !!enabled;
+        if (enabled) {
+            if (stagelinqClient && typeof stagelinqClient.setHueEnabled === 'function') {
+                stagelinqClient.setHueEnabled(true, false);
+            }
+            isHueLightsOn = true;
+            triggerInitialHueScenePulse();
+            showToast('💡 Philips Hue Lighting: ON');
+        } else {
+            if (stagelinqClient && typeof stagelinqClient.setHueEnabled === 'function') {
+                stagelinqClient.setHueEnabled(false, true);
+            }
+            isHueLightsOn = false;
+            showToast('🌑 Philips Hue Lighting: OFF');
+        }
+        updateHueButtonsAndBadges();
+        updateConsoleHealthMiniStrip();
+        if (syncChannel) {
+            try { syncChannel.postMessage({ type: 'set_hue_enabled', enabled: isHueActive }); } catch (e) {}
+        }
+    }
+
     const btnMasterLighting = document.getElementById('btn-master-lighting-toggle');
     if (btnMasterLighting) {
         btnMasterLighting.addEventListener('click', () => {
-            const currentlyOn = Boolean(isHueActive || dmxState.enabled);
-            setMasterLightingEnabled(!currentlyOn);
+            setHueOnlyEnabled(!isHueActive);
         });
     }
+
+    // Initialize Modular Philips Hue & DMX/SoundSwitch Independent Rescan & Status Controls
+    lightingRescanCtrl = initLightingRescanControls({
+        getStageLinqClient: () => stagelinqClient,
+        getHueState: () => ({
+            active: isHueActive,
+            lightsOn: isHueLightsOn,
+            bridgeConnected: Boolean(stagelinqClient && typeof stagelinqClient.isConnected === 'function' && stagelinqClient.isConnected())
+        }),
+        toggleHue: () => setHueOnlyEnabled(!isHueActive),
+        dmxState,
+        syncDmxControlsUI,
+        onDmxStatusUpdated: () => {
+            updateHueButtonsAndBadges();
+            updateConsoleHealthMiniStrip();
+            if (studioHealthModalBackdrop && studioHealthModalBackdrop.classList.contains('active')) {
+                updateHealthDiagnosticsModalUI();
+            }
+        },
+        onHueStatusUpdated: (st) => {
+            if (st) {
+                hueStatusData = st;
+                isHueActive = Boolean(st.enabled);
+                isHueLightsOn = Boolean(st.lightsOn || st.enabled);
+            }
+            updateHueButtonsAndBadges();
+            updateConsoleHealthMiniStrip();
+            if (studioHealthModalBackdrop && studioHealthModalBackdrop.classList.contains('active')) {
+                updateHealthDiagnosticsModalUI();
+            }
+        },
+        saveCurrentSceneParam: (cat, key, val) => {
+            if (typeof saveCurrentSceneParam === 'function') saveCurrentSceneParam(cat, key, val);
+        },
+        triggerVisualFlash: () => {
+            if (vfx && typeof vfx.triggerManualFlash === 'function') vfx.triggerManualFlash();
+        },
+        showToast
+    });
+    window.lightingRescanCtrl = lightingRescanCtrl;
 
     // Philips Hue UI Event Listeners
     if (btnHueToggle) {
@@ -12616,6 +12800,7 @@ async function init() {
             if (e.key === '7') { e.preventDefault(); switchTab('video'); return; }
             if (e.key === '8') { e.preventDefault(); switchTab('lighting'); return; }
             if (e.key === '9') { e.preventDefault(); switchTab('tracklist'); return; }
+            if (e.key === 'w' || e.key === 'W') { e.preventDefault(); switchTab('stats'); return; }
             if (e.key === '0') { e.preventDefault(); window.open('/flight-deck.html', 'JKMCLAREN_FLIGHT_DECK', 'width=1280,height=900,menubar=no,toolbar=no'); return; }
             if (e.key === 'a' || e.key === 'A') {
                 e.preventDefault();
@@ -12975,6 +13160,9 @@ async function init() {
         }
 
         // High-Precision Line-In VU & Loudness Meter Updates (30 FPS, only when HUD visible)
+        if (shouldDrawHudMeters && deckLedVuMeter) {
+            deckLedVuMeter.update(data, now);
+        }
         if (shouldDrawHudMeters && vuPeakFill) {
             if (data.vuPercent !== undefined) {
                 vuPeakFill.style.width = `${data.vuPercent}%`;

@@ -1,103 +1,77 @@
 // =============================================================================
 // BEAT-TRIGGERED PYROTECHNIC BURSTS (FX 33 / SCENE 34)
-// Musical 4-Bar Build-Up Launch -> Drop Detonation Fireworks Engine:
-//   - Maps mortar shell launches strictly to 4-bar (16-beat) musical build-ups
-//     with ascending whistling golden spark trails, detonating squarely on the
-//     downbeat / drop (or immediately on manual Drop Release / heavy bass impact).
-//   - GPU Vertex-Shader Pyrotechnic Pool (8 simultaneous shells x 280 embers =
-//     2,240 GPU particles): spherical chrysanthemum, golden willow, palm ring,
-//     and double-ring bursts with parabolic gravity, drag decay, long-persistence
-//     golden-hour ember tails, and per-particle RGB chromatic aberration fringe.
-//   - Atmospheric midnight city skyline + shimmering golden water horizon
-//     (zero vnoise bloat, zero exp(-pow), zero per-frame GC allocations).
+// Pure Dark-Void Music-Reactive Fireworks Showcase (60 FPS Metal-safe):
+//   - Zero sky/city/water background clutter — pure jet-black void so every
+//     firework bursts with crisp concert-stage contrast.
+//   - 7 Distinct GPU Vertex-Shader Firework Variations (12 pooled shells x
+//     360 particles = 4,320 GPU particles, 12 draw calls, zero CPU loops,
+//     zero exp(), zero per-frame GC allocations):
+//       0: Spherical Chrysanthemum (lush long-trail starburst)
+//       1: Golden Kamuro Weeping Willow (heavy cascading glitter curtain)
+//       2: Saturn Double-Ring (equatorial luminous ring + glowing core)
+//       3: Palm Tree / Brocade Crown (12 bold arching palm fronds)
+//       4: Dual-Layer Strobe Peony (outer vibrant sphere + bright inner core)
+//       5: Crossette / Strobe Crackle Peony (high-energy flashing diamond split)
+//       6: Floral Starburst Dahlia (5-petal pulsing radial bloom)
+//   - Tight music reactivity: bass pulses bloom scale & spawns accent shells,
+//     highs/hats ignite crystalline tail glitter, and 4-bar drops trigger
+//     choreographed multi-style salvos.
 // =============================================================================
 
 import * as THREE from 'three';
 
 const DEFAULT_CONFIG = {
     palette: 'golden_hour', // 'golden_hour' | 'champagne_royal' | 'neon_tokyo'
-    trailPersistence: 0.85,
-    chromaticSplit: 0.72,
-    skylineVisible: true,
+    trailPersistence: 0.88,
+    chromaticSplit: 0.65,
+    skylineVisible: false,
     barsPerVolley: 4
 };
 
 const PYRO_PALETTES = {
     golden_hour: [
-        [0xffd56b, 0xff7b29, 0xfff3cc],
-        [0xffb84d, 0xff3d6e, 0xffe8a3],
+        [0xffd56b, 0xff7b29, 0xfff8dc],
+        [0xffb84d, 0xff2e63, 0xffe8a3],
         [0xffe082, 0xf97316, 0x93c5fd],
-        [0xffc44d, 0xe879f9, 0xfffbeb]
+        [0xffc44d, 0xe879f9, 0xfffbeb],
+        [0x38bdf8, 0xf59e0b, 0xffffff],
+        [0x34d399, 0xfde047, 0xecfdf5]
     ],
     champagne_royal: [
         [0xfef08a, 0xf59e0b, 0xffffff],
         [0x93c5fd, 0x3b82f6, 0xfde68a],
         [0xfda4af, 0xf43f5e, 0xfff1c1],
-        [0xe2e8f0, 0xfbbf24, 0x38bdf8]
+        [0xe2e8f0, 0xfbbf24, 0x38bdf8],
+        [0xd8b4fe, 0x9333ea, 0xfffbeb],
+        [0xfcd34d, 0xea580c, 0xffffff]
     ],
     neon_tokyo: [
         [0x22d3ee, 0xf43f5e, 0xfef08a],
         [0xe879f9, 0x6366f1, 0xfff1f2],
         [0x34d399, 0x38bdf8, 0xfde047],
-        [0xfb7185, 0xf59e0b, 0xe0f2fe]
+        [0xfb7185, 0xf59e0b, 0xe0f2fe],
+        [0xa78bfa, 0xec4899, 0xffffff],
+        [0x2dd4bf, 0x818cf8, 0xfef9c3]
     ]
 };
 
-// Backdrop Midnight Sky + Subtle Horizon Water Reflection Shader (ultra-fast ALU)
-const PyroSkyWaterShader = {
-    vertexShader: `
-        varying vec2 vUv;
-        void main() {
-            vUv = uv;
-            gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
-        }
-    `,
-    fragmentShader: `
-        uniform float uTime;
-        uniform float uFlash;
-        uniform float uTension;
-        uniform vec3 uFlashColor;
-        varying vec2 vUv;
-
-        void main() {
-            float horizon = 0.24;
-            if (vUv.y >= horizon) {
-                // Deep midnight zenith fading to warm golden-hour atmospheric haze
-                float skyT = (vUv.y - horizon) / (1.0 - horizon);
-                vec3 zenith = vec3(0.015, 0.015, 0.055);
-                vec3 lowSky = vec3(0.08, 0.045, 0.11);
-                vec3 col = mix(lowSky, zenith, pow(skyT, 0.72));
-
-                // Pyro illumination bounce in upper clouds
-                float cloudWave = 0.5 + 0.5 * sin(vUv.x * 7.5 + uTime * 0.25) * cos(vUv.y * 9.0 - uTime * 0.18);
-                col += uFlashColor * (uFlash * 0.32 + uTension * 0.08) * (0.45 + 0.55 * cloudWave) * (1.0 - skyT * 0.6);
-                gl_FragColor = vec4(col, 1.0);
-            } else {
-                // Shimmering midnight water reflection below horizon
-                float wt = 1.0 - (vUv.y / horizon);
-                float ripple = sin(vUv.x * 42.0 + uTime * 2.8 + wt * 18.0) * cos(vUv.x * 19.0 - uTime * 1.9);
-                vec3 waterBase = mix(vec3(0.045, 0.03, 0.075), vec3(0.01, 0.01, 0.025), wt);
-                float glint = smoothstep(0.55, 0.98, 0.5 + 0.5 * ripple) * (1.0 - wt * 0.75);
-                vec3 col = waterBase + uFlashColor * (glint * (0.35 + uFlash * 1.25 + uTension * 0.35));
-                gl_FragColor = vec4(col, 1.0);
-            }
-        }
-    `
-};
-
-// GPU Vertex-Shader Firework Burst with Long-Persistence Golden Trails + Chromatic Fringe
+// GPU Vertex-Shader 7-Variation Music-Reactive Firework Burst
 const PyroBurstShader = {
     vertexShader: `
         attribute vec3 aDir;
         attribute float aTrailIdx;   // 0.0 = bright ember head, 0.1..1.0 = trailing tail
         attribute float aRand;
+        attribute float aRayIdx;     // 0..1 normalized ray index for palm/spiral/dahlia geometry
         uniform float uAge;          // seconds since detonation (< 0 = hidden)
         uniform float uPersistence;  // 0.4 .. 1.0
         uniform float uScale;
-        uniform float uBurstType;    // 0 = chrysanthemum, 1 = golden willow, 2 = double ring
+        uniform float uBurstType;    // 0..6 (7 distinct pyrotechnic shell styles)
+        uniform float uBass;         // live bass energy (0..1.5)
+        uniform float uHigh;         // live treble/hi-hat energy (0..1.5)
         varying float vAlpha;
         varying float vTrail;
         varying float vRand;
+        varying float vCoreFlag;
 
         void main() {
             if (uAge < 0.0) {
@@ -107,9 +81,16 @@ const PyroBurstShader = {
                 return;
             }
 
-            float maxLife = 2.4 + uPersistence * 2.2;
-            // Trail particles sample an earlier moment in time to create long glowing streaks!
-            float lag = aTrailIdx * (0.14 + uPersistence * 0.22);
+            // Willow & Palm burn longer; Crackle pops snappier
+            float isWillow = step(0.5, uBurstType) * step(uBurstType, 1.5);
+            float isRing   = step(1.5, uBurstType) * step(uBurstType, 2.5);
+            float isPalm   = step(2.5, uBurstType) * step(uBurstType, 3.5);
+            float isDual   = step(3.5, uBurstType) * step(uBurstType, 4.5);
+            float isCrackle= step(4.5, uBurstType) * step(uBurstType, 5.5);
+            float isDahlia = step(5.5, uBurstType);
+
+            float maxLife = (2.3 + uPersistence * 2.1) + isWillow * 0.95 + isPalm * 0.45 - isCrackle * 0.35;
+            float lag = aTrailIdx * (0.14 + uPersistence * 0.24 + isWillow * 0.10 + isPalm * 0.08);
             float t = max(0.0, uAge - lag);
             float lifeNorm = t / maxLife;
 
@@ -120,36 +101,96 @@ const PyroBurstShader = {
                 return;
             }
 
-            // Air-drag radial expansion (algebraic 1 - 1/(1 + k*t) avoids exp!)
-            float drag = 1.0 - 1.0 / (1.0 + t * 2.35);
-            float speed = (3.8 + aRand * 2.8) * uScale;
+            // Fast algebraic air-drag radial expansion (zero exp()!)
+            float dragK = 2.35 + isPalm * 0.45 - isWillow * 0.35;
+            float drag = 1.0 - 1.0 / (1.0 + t * dragK);
+            float audioPulse = 1.0 + uBass * 0.18 * (1.0 - lifeNorm * 0.6);
+
             vec3 dir = aDir;
-            if (uBurstType > 1.5) {
-                // Double equatorial ring + core
-                dir.y *= 0.32;
-                dir = normalize(dir);
+            float speed = (3.9 + aRand * 2.7) * uScale * audioPulse;
+            vCoreFlag = 0.0;
+
+            if (isRing > 0.5) {
+                // Variation 2: Saturn Double-Ring (equatorial luminous ring + dense inner peony core)
+                if (aRayIdx < 0.66) {
+                    float ang = aRayIdx * 1.515 * 6.2831853;
+                    dir = normalize(vec3(cos(ang), sin(ang) * 0.24, sin(ang) * 0.55));
+                    speed = (5.4 + aRand * 0.9) * uScale * audioPulse;
+                } else {
+                    speed = (2.5 + aRand * 1.1) * uScale * audioPulse;
+                    vCoreFlag = 1.0;
+                }
+            } else if (isPalm > 0.5) {
+                // Variation 3: Palm Tree / Brocade Crown (12 bold arching golden fronds)
+                float frondIdx = floor(aRayIdx * 12.0);
+                float frondAng = frondIdx * 0.5235987 + aRand * 0.14;
+                float elev = 0.25 + fract(frondIdx * 0.37) * 0.62;
+                dir = normalize(vec3(cos(frondAng), elev, sin(frondAng) * 0.55));
+                speed = (4.6 + fract(aRayIdx * 12.0) * 2.4) * uScale * audioPulse;
+            } else if (isDual > 0.5) {
+                // Variation 4: Dual-Layer Strobe Peony (non-spinning outer shell + dense inner core)
+                if (aRayIdx < 0.62) {
+                    speed = (5.3 + aRand * 0.9) * uScale * audioPulse;
+                } else {
+                    speed = (2.4 + aRand * 0.7) * uScale * audioPulse;
+                    vCoreFlag = 1.0;
+                }
+            } else if (isDahlia > 0.5) {
+                // Variation 6: 5-Petal Floral Starburst Dahlia pulsing with bass
+                float ang = atan(aDir.y, aDir.x);
+                float petals = 0.56 + 0.44 * cos(ang * 5.0 + uBass * 0.6);
+                speed = (3.2 + petals * 3.8 + aRand * 0.7) * uScale * audioPulse;
+                if (aRayIdx > 0.78) {
+                    speed *= 0.45;
+                    vCoreFlag = 1.0;
+                }
+            } else if (isCrackle > 0.5) {
+                // Variation 5: Crossette / Crackle Peony (snaps outward into twinkling sub-clusters)
+                float splitT = smoothstep(0.32, 0.52, lifeNorm);
+                vec3 splitKick = vec3(
+                    sin(aRayIdx * 91.7 + aRand * 12.0),
+                    cos(aRayIdx * 67.3 + aRand * 19.0),
+                    sin(aRayIdx * 43.1) * 0.5
+                ) * splitT * 1.45 * uScale;
+                dir = normalize(aDir + splitKick * 0.18);
+                speed = (4.2 + aRand * 2.3) * uScale * audioPulse;
             }
+
             vec3 pos = dir * (drag * speed);
 
-            // Gravity droop (willow droops further for graceful golden-hour weeping embers)
-            float grav = (uBurstType > 0.5 && uBurstType < 1.5) ? 1.55 : 0.95;
+            // Crossette secondary micro-burst kick
+            if (isCrackle > 0.5) {
+                float splitAmt = smoothstep(0.36, 0.62, lifeNorm) * (1.0 - aTrailIdx * 0.65);
+                pos.x += sin(aRayIdx * 137.5) * splitAmt * 0.95 * uScale;
+                pos.y += cos(aRayIdx * 113.2) * splitAmt * 0.95 * uScale;
+            }
+
+            // Gravity droop (Willow & Palm droop heavily for graceful weeping arcs!)
+            float grav = 0.92 + isWillow * 1.15 + isPalm * 0.72 - isRing * 0.28;
             pos.y -= grav * t * t;
 
-            // Gentle micro-flutter on lingering embers
-            pos.x += sin(t * 5.0 + aRand * 31.4) * 0.12 * lifeNorm;
+            // Organic air-current flutter on lingering glitter embers
+            pos.x += sin(t * 5.2 + aRand * 31.4) * (0.12 + isWillow * 0.10) * lifeNorm;
 
             vec4 mvPosition = modelViewMatrix * vec4(pos, 1.0);
             gl_Position = projectionMatrix * mvPosition;
 
-            float headBoost = 1.0 - aTrailIdx * 0.68;
-            float fade = (1.0 - smoothstep(0.45, 1.0, lifeNorm)) * smoothstep(0.0, 0.04, uAge);
-            float twinkle = 0.72 + 0.28 * sin(uAge * 24.0 + aRand * 62.8);
+            float headBoost = 1.0 - aTrailIdx * 0.64;
+            float fade = (1.0 - smoothstep(0.46, 1.0, lifeNorm)) * smoothstep(0.0, 0.035, uAge);
+
+            // Music-reactive diamond strobe / hi-hat sparkle on embers
+            float strobeFreq = isCrackle > 0.5 ? 42.0 : (22.0 + uHigh * 14.0);
+            float twinkleWave = sin(uAge * strobeFreq + aRand * 62.83 + aRayIdx * 17.0);
+            float twinkle = isCrackle > 0.5
+                ? (twinkleWave > -0.1 ? 1.18 : 0.18)
+                : (0.68 + (0.32 + uHigh * 0.22) * (0.5 + 0.5 * twinkleWave));
+
             vAlpha = fade * headBoost * twinkle;
             vTrail = aTrailIdx;
             vRand = aRand;
 
-            float baseSize = mix(22.0, 9.0, aTrailIdx) * (1.0 - lifeNorm * 0.45);
-            gl_PointSize = clamp(baseSize * (16.0 / max(3.0, -mvPosition.z)), 1.5, 44.0);
+            float baseSize = mix(24.0, 8.5, aTrailIdx) * (1.0 - lifeNorm * 0.40) * (1.0 + isPalm * 0.16 + uBass * 0.18);
+            gl_PointSize = clamp(baseSize * (16.5 / max(3.0, -mvPosition.z)), 1.5, 48.0);
         }
     `,
     fragmentShader: `
@@ -160,6 +201,7 @@ const PyroBurstShader = {
         varying float vAlpha;
         varying float vTrail;
         varying float vRand;
+        varying float vCoreFlag;
 
         void main() {
             if (vAlpha < 0.01) discard;
@@ -167,59 +209,53 @@ const PyroBurstShader = {
             float r2 = dot(p, p);
             if (r2 > 0.25) discard;
 
-            // Algebraic chromatic aberration split across red / green / blue lobes
-            vec2 shift = vec2(uChromatic * 0.09, uChromatic * 0.035);
+            // Crisp algebraic chromatic split across R/G/B lobes
+            vec2 shift = vec2(uChromatic * 0.075, uChromatic * 0.03);
             float dR = dot(p - shift, p - shift);
             float dG = r2;
             float dB = dot(p + shift, p + shift);
 
-            float gR = 1.0 / (1.0 + dR * 32.0 + dR * dR * 260.0);
-            float gG = 1.0 / (1.0 + dG * 34.0 + dG * dG * 280.0);
-            float gB = 1.0 / (1.0 + dB * 32.0 + dB * dB * 260.0);
+            float gR = 1.0 / (1.0 + dR * 34.0 + dR * dR * 270.0);
+            float gG = 1.0 / (1.0 + dG * 36.0 + dG * dG * 290.0);
+            float gB = 1.0 / (1.0 + dB * 34.0 + dB * dB * 270.0);
 
-            vec3 baseCol = mix(uColorCore, uColorMid, smoothstep(0.0, 0.45, vTrail));
-            baseCol = mix(baseCol, uColorEmber, smoothstep(0.35, 1.0, vTrail));
+            vec3 baseCol = mix(uColorCore, uColorMid, smoothstep(0.0, 0.44, vTrail));
+            baseCol = mix(baseCol, uColorEmber, smoothstep(0.36, 1.0, vTrail));
+            if (vCoreFlag > 0.5) {
+                baseCol = mix(baseCol, uColorCore, 0.58);
+            }
 
             vec3 chromCol = vec3(
-                baseCol.r * gR * 1.25,
-                baseCol.g * gG * 1.10,
-                baseCol.b * gB * 1.25
+                baseCol.r * gR * 1.24,
+                baseCol.g * gG * 1.12,
+                baseCol.b * gB * 1.24
             );
             float alpha = clamp(max(gR, max(gG, gB)) * vAlpha, 0.0, 1.0);
-            gl_FragColor = vec4(chromCol * (1.35 + (1.0 - vTrail) * 0.65), alpha);
+            gl_FragColor = vec4(chromCol * (1.42 + (1.0 - vTrail) * 0.72), alpha);
         }
     `
 };
 
-// Pre-baked dark skyline silhouette texture (baked once at init)
-function createSkylineTexture() {
+// Pre-baked smooth vertical tapered comet texture for ascending mortar rockets (baked once at init)
+function createRocketCometTexture() {
     const c = document.createElement('canvas');
-    c.width = 512;
+    c.width = 32;
     c.height = 128;
     const ctx = c.getContext('2d');
-    ctx.clearRect(0, 0, 512, 128);
-    ctx.fillStyle = '#04040a';
+    const g = ctx.createLinearGradient(0, 0, 0, 128);
+    g.addColorStop(0.0, 'rgba(255, 255, 255, 1.0)');
+    g.addColorStop(0.14, 'rgba(255, 240, 180, 0.92)');
+    g.addColorStop(0.55, 'rgba(255, 182, 72, 0.38)');
+    g.addColorStop(1.0, 'rgba(255, 140, 40, 0.0)');
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.moveTo(16, 2);
+    ctx.quadraticCurveTo(24, 18, 18, 128);
+    ctx.lineTo(14, 128);
+    ctx.quadraticCurveTo(8, 18, 16, 2);
+    ctx.closePath();
+    ctx.fill();
 
-    let x = 0;
-    let seed = 17;
-    while (x < 512) {
-        seed = (seed * 16807) % 2147483647;
-        const w = 14 + (seed % 26);
-        seed = (seed * 16807) % 2147483647;
-        const h = 24 + (seed % 76);
-        ctx.fillRect(x, 128 - h, w - 2, h);
-
-        // Warm miniature window lights
-        ctx.fillStyle = 'rgba(255, 214, 128, 0.55)';
-        for (let wy = 128 - h + 6; wy < 120; wy += 9) {
-            for (let wx = x + 3; wx < x + w - 5; wx += 5) {
-                seed = (seed * 16807) % 2147483647;
-                if ((seed % 5) === 0) ctx.fillRect(wx, wy, 2.5, 4);
-            }
-        }
-        ctx.fillStyle = '#04040a';
-        x += w;
-    }
     const tex = new THREE.CanvasTexture(c);
     tex.colorSpace = THREE.SRGBColorSpace;
     tex.generateMipmaps = false;
@@ -228,27 +264,28 @@ function createSkylineTexture() {
     return tex;
 }
 
-// Build reusable burst particle geometry (56 rays x 5 trail segments = 280 points per shell)
+// Reusable high-detail burst geometry (72 rays x 5 trail segments = 360 GPU points per shell)
 function createBurstGeometry() {
-    const rays = 56;
+    const rays = 72;
     const trailSteps = 5;
     const total = rays * trailSteps;
     const positions = new Float32Array(total * 3);
     const dirs = new Float32Array(total * 3);
     const trailIdx = new Float32Array(total);
     const rands = new Float32Array(total);
+    const rayIdx = new Float32Array(total);
 
     const goldenAngle = Math.PI * (3.0 - Math.sqrt(5.0));
     let ptr = 0;
     for (let i = 0; i < rays; i++) {
-        // Uniform Fibonacci sphere distribution with organic jitter
         const y = 1.0 - (i / (rays - 1)) * 2.0;
         const rad = Math.sqrt(Math.max(0, 1.0 - y * y));
-        const theta = goldenAngle * i + (Math.random() - 0.5) * 0.25;
+        const theta = goldenAngle * i + (Math.random() - 0.5) * 0.22;
         const dx = Math.cos(theta) * rad;
         const dy = y;
         const dz = Math.sin(theta) * rad * 0.65;
         const rSeed = Math.random();
+        const rNorm = i / (rays - 1);
 
         for (let s = 0; s < trailSteps; s++) {
             dirs[ptr * 3] = dx;
@@ -256,6 +293,7 @@ function createBurstGeometry() {
             dirs[ptr * 3 + 2] = dz;
             trailIdx[ptr] = s / (trailSteps - 1);
             rands[ptr] = rSeed;
+            rayIdx[ptr] = rNorm;
             ptr++;
         }
     }
@@ -265,47 +303,23 @@ function createBurstGeometry() {
     geo.setAttribute('aDir', new THREE.BufferAttribute(dirs, 3));
     geo.setAttribute('aTrailIdx', new THREE.BufferAttribute(trailIdx, 1));
     geo.setAttribute('aRand', new THREE.BufferAttribute(rands, 1));
+    geo.setAttribute('aRayIdx', new THREE.BufferAttribute(rayIdx, 1));
     return geo;
 }
 
-export function createNyePyroBurstsScene(rootGroup, { camera, starburstTex } = {}) {
+export function createNyePyroBurstsScene(rootGroup, { starburstTex } = {}) {
     const config = { ...DEFAULT_CONFIG };
     const _flashColor = new THREE.Color(0xffb84d);
     const _tmpColor = new THREE.Color();
 
-    // Fullscreen sky + water backdrop plane
-    const skyWaterMat = new THREE.ShaderMaterial({
-        uniforms: {
-            uTime: { value: 0 },
-            uFlash: { value: 0 },
-            uTension: { value: 0 },
-            uFlashColor: { value: _flashColor.clone() }
-        },
-        vertexShader: PyroSkyWaterShader.vertexShader,
-        fragmentShader: PyroSkyWaterShader.fragmentShader,
-        depthWrite: false
-    });
-    const skyPlane = new THREE.Mesh(new THREE.PlaneGeometry(42, 24), skyWaterMat);
-    skyPlane.position.z = -9.0;
-    rootGroup.add(skyPlane);
-
-    // Skyline silhouette right on the horizon line
-    const skylineMat = new THREE.MeshBasicMaterial({
-        map: createSkylineTexture(),
-        transparent: true,
-        depthWrite: false
-    });
-    const skylineMesh = new THREE.Mesh(new THREE.PlaneGeometry(36, 4.2), skylineMat);
-    skylineMesh.position.set(0, -3.55, -7.8);
-    rootGroup.add(skylineMesh);
-
-    // Shared burst geometry across 8 reusable pyrotechnic shells (only 8 draw calls!)
+    // Pure dark-void stage — ZERO sky/city/water background planes!
     const sharedBurstGeo = createBurstGeometry();
-    const POOL_SIZE = 8;
+    const rocketTex = createRocketCometTexture();
+
+    const POOL_SIZE = 12;
     const shells = [];
 
-    // Rising mortar rocket sprite pool (6 simultaneous rockets during 4-bar build-up)
-    const ROCKET_POOL = 6;
+    const ROCKET_POOL = 8;
     const rockets = [];
 
     for (let i = 0; i < POOL_SIZE; i++) {
@@ -314,7 +328,9 @@ export function createNyePyroBurstsScene(rootGroup, { camera, starburstTex } = {
                 uAge: { value: -1.0 },
                 uPersistence: { value: config.trailPersistence },
                 uScale: { value: 1.0 },
-                uBurstType: { value: i % 3 },
+                uBurstType: { value: i % 7 },
+                uBass: { value: 0.0 },
+                uHigh: { value: 0.0 },
                 uColorCore: { value: new THREE.Color(0xfff5d6) },
                 uColorMid: { value: new THREE.Color(0xffc04d) },
                 uColorEmber: { value: new THREE.Color(0xff6b2b) },
@@ -328,9 +344,9 @@ export function createNyePyroBurstsScene(rootGroup, { camera, starburstTex } = {
         });
         const points = new THREE.Points(sharedBurstGeo, mat);
         points.frustumCulled = false;
+        points.visible = false;
         rootGroup.add(points);
 
-        // Detonation flash sprite + expanding golden shockwave ring
         const flareMat = new THREE.SpriteMaterial({
             map: starburstTex || null,
             color: 0xffe49e,
@@ -341,6 +357,7 @@ export function createNyePyroBurstsScene(rootGroup, { camera, starburstTex } = {
         });
         const flare = new THREE.Sprite(flareMat);
         flare.scale.set(0.1, 0.1, 1);
+        flare.visible = false;
         rootGroup.add(flare);
 
         shells.push({
@@ -354,28 +371,30 @@ export function createNyePyroBurstsScene(rootGroup, { camera, starburstTex } = {
     }
 
     for (let i = 0; i < ROCKET_POOL; i++) {
-        // Ascending comet streak (stretched vertical quad)
         const rMat = new THREE.MeshBasicMaterial({
-            color: 0xffe599,
+            map: rocketTex,
+            color: 0xffe8a6,
             transparent: true,
             opacity: 0.0,
             blending: THREE.AdditiveBlending,
             depthWrite: false
         });
-        const rMesh = new THREE.Mesh(new THREE.PlaneGeometry(0.14, 1.85), rMat);
+        const rMesh = new THREE.Mesh(new THREE.PlaneGeometry(0.28, 2.2), rMat);
+        rMesh.visible = false;
         rootGroup.add(rMesh);
         rockets.push({
             mesh: rMesh,
             mat: rMat,
             active: false,
             progress: 0,
-            duration: 1.2,
+            duration: 1.1,
             startX: 0,
             targetX: 0,
             targetY: 2.0,
             targetZ: -2.0,
             scale: 1.0,
-            colorSetIdx: 0
+            colorSetIdx: 0,
+            burstType: i % 7
         });
     }
 
@@ -385,7 +404,17 @@ export function createNyePyroBurstsScene(rootGroup, { camera, starburstTex } = {
     let lastBeatInt = -1;
     let skyFlash = 0.0;
     let colorCounter = 0;
+    let typeCounter = 0;
     let lastDropTrigger = 0;
+    let lastOnsetBurst = 0;
+    let smoothBass = 0.0;
+    let smoothHigh = 0.0;
+
+    function pickNextType() {
+        const t = typeCounter % 7;
+        typeCounter++;
+        return t;
+    }
 
     function detonateAt(x, y, z, scale, colorSetIdx, burstType) {
         const palList = PYRO_PALETTES[config.palette] || PYRO_PALETTES.golden_hour;
@@ -395,6 +424,8 @@ export function createNyePyroBurstsScene(rootGroup, { camera, starburstTex } = {
 
         s.points.position.set(x, y, z);
         s.flare.position.set(x, y, z + 0.15);
+        s.points.visible = true;
+        s.flare.visible = true;
         s.age = 0.0;
         s.mat.uniforms.uAge.value = 0.0;
         s.mat.uniforms.uScale.value = scale;
@@ -409,35 +440,32 @@ export function createNyePyroBurstsScene(rootGroup, { camera, starburstTex } = {
         _flashColor.setHex(colors[0]);
     }
 
-    function launchRocket(targetX, targetY, durationSec, scale, colorSetIdx) {
+    function launchRocket(targetX, targetY, durationSec, scale, colorSetIdx, burstType = null) {
         const r = rockets[nextRocketIdx];
         nextRocketIdx = (nextRocketIdx + 1) % ROCKET_POOL;
         r.active = true;
+        r.mesh.visible = true;
         r.progress = 0.0;
-        r.duration = Math.max(0.35, durationSec);
-        r.startX = targetX * 0.72 + (Math.random() - 0.5) * 1.4;
+        r.duration = Math.max(0.32, durationSec);
+        r.startX = targetX * 0.68 + (Math.random() - 0.5) * 1.8;
         r.targetX = targetX;
         r.targetY = targetY;
-        r.targetZ = -1.5 - Math.random() * 3.5;
+        r.targetZ = -1.2 - Math.random() * 3.8;
         r.scale = scale;
         r.colorSetIdx = colorSetIdx;
+        r.burstType = (burstType !== null) ? burstType : pickNextType();
     }
 
     function fireDropSalvo(intensity = 1.0) {
-        // Grand symmetrical 3-shell drop detonation right on beat 1!
+        // Choreographed 4-shell multi-style drop detonation across the dark stage!
         const c0 = colorCounter++;
-        detonateAt(0.0, 2.3, -1.8, 1.32 * intensity, c0, 0);
-        detonateAt(-5.4, 1.35, -2.8, 1.05 * intensity, c0 + 1, 1);
-        detonateAt(5.4, 1.35, -2.8, 1.05 * intensity, c0 + 2, 2);
-    }
-
-    function fitBackdrop() {
-        if (!camera) return;
-        const dist = Math.abs(camera.position.z - skyPlane.position.z);
-        const vFov = THREE.MathUtils.degToRad(camera.fov);
-        const h = 2 * Math.tan(vFov / 2) * dist * 1.18;
-        const w = h * (camera.aspect || 1.77);
-        skyPlane.scale.set(w / 42, h / 24, 1);
+        const centerType = pickNextType();
+        const wingType = (centerType + 1) % 7;
+        const accentType = (centerType + 3) % 7;
+        detonateAt(0.0, 2.2, -1.5, 1.38 * intensity, c0, centerType);
+        detonateAt(-5.8, 1.2, -2.6, 1.12 * intensity, c0 + 1, wingType);
+        detonateAt(5.8, 1.2, -2.6, 1.12 * intensity, c0 + 2, wingType);
+        detonateAt((Math.random() - 0.5) * 4.5, -0.6, -2.2, 0.96 * intensity, c0 + 3, accentType);
     }
 
     function update(delta, elapsedTime, audio = {}, currentBPM = 126) {
@@ -448,19 +476,27 @@ export function createNyePyroBurstsScene(rootGroup, { camera, starburstTex } = {
         const tension = show.tension || 0;
         const dropImpact = show.dropImpact || 0;
         const energyTier = show.energyTier || 'peak';
-        const tierMult = energyTier === 'warmup' ? 0.65 : (energyTier === 'midnight' ? 1.35 : 1.0);
+        const tierMult = energyTier === 'warmup' ? 0.72 : (energyTier === 'midnight' ? 1.32 : 1.05);
 
-        const bass = audio.bassImpact || audio.smoothedBass || 0;
+        const rawBass = audio.bassImpact || audio.smoothedBass || 0;
+        const rawHigh = audio.treble || audio.high || audio.mid || 0;
+        const hasAudio = (rawBass + (audio.overall || 0)) > 0.04;
+        const beatPhase = (elapsedTime * (bpm / 60)) % 1.0;
+        const demoBass = Math.pow(Math.max(0, 1.0 - beatPhase * 2.8), 2.0) * 0.6;
+        const bass = hasAudio ? rawBass : demoBass;
+        const high = hasAudio ? rawHigh : (0.35 + 0.35 * Math.sin(elapsedTime * 8.0));
         const isOnset = Boolean(audio.isOnset);
 
-        // Track 4-bar musical phrase (16 beats = 4 bars)
+        smoothBass = THREE.MathUtils.lerp(smoothBass, bass, 0.28);
+        smoothHigh = THREE.MathUtils.lerp(smoothHigh, high, 0.24);
+
         beatAccum += dt / secPerBeat;
         const beatInt = Math.floor(beatAccum);
         const totalPhraseBeats = Math.max(4, (config.barsPerVolley || 4) * 4);
         const beatInPhrase = beatInt % totalPhraseBeats;
 
-        // Fire grand drop detonation immediately when manual Drop Release fires!
-        if (dropImpact > 0.82 && (elapsedTime - lastDropTrigger) > 0.35) {
+        // Instant drop detonation on manual Drop Release
+        if (dropImpact > 0.80 && (elapsedTime - lastDropTrigger) > 0.35) {
             lastDropTrigger = elapsedTime;
             fireDropSalvo(1.25);
         }
@@ -468,36 +504,41 @@ export function createNyePyroBurstsScene(rootGroup, { camera, starburstTex } = {
         if (beatInt !== lastBeatInt) {
             lastBeatInt = beatInt;
 
-            // 4-Bar Build-Up Launch Choreography -> Detonates squarely on Beat 0 (Drop)!
             if (beatInPhrase === 0) {
-                // Downbeat / Drop: grand finale burst!
-                fireDropSalvo(energyTier === 'warmup' ? 0.85 : (energyTier === 'midnight' ? 1.30 : 1.08));
+                fireDropSalvo(energyTier === 'warmup' ? 0.88 : (energyTier === 'midnight' ? 1.28 : 1.12));
             } else if (beatInPhrase === totalPhraseBeats - 2) {
-                // 2 beats before drop: launch 3 converged shells timed to detonate squarely on the drop!
+                // Converging 3-rocket build-up volley timed to detonate squarely on the drop!
                 const flight = secPerBeat * 2.0;
-                launchRocket(0.0, 2.5, flight, 1.25 * tierMult, colorCounter++);
-                launchRocket(-5.2, 1.5, flight, 1.0 * tierMult, colorCounter++);
-                launchRocket(5.2, 1.5, flight, 1.0 * tierMult, colorCounter++);
+                launchRocket(0.0, 2.5, flight, 1.32 * tierMult, colorCounter++, 1); // Golden Willow center
+                launchRocket(-5.8, 1.3, flight, 1.08 * tierMult, colorCounter++, pickNextType());
+                launchRocket(5.8, 1.3, flight, 1.08 * tierMult, colorCounter++, pickNextType());
             } else if (beatInPhrase % 4 === 0 && energyTier !== 'warmup') {
-                // Accent shell launches on bar markers (bars 2, 3) timed to burst on next bar
+                // Every bar: twin alternating styled rockets!
                 const side = ((beatInPhrase / 4) % 2 === 0) ? -1 : 1;
-                launchRocket(side * (3.4 + Math.random() * 3.8), 1.4 + Math.random() * 2.2, secPerBeat * 2.0, 0.92 * tierMult, colorCounter++);
-            } else if (tension > 0.35 && beatInPhrase % 2 === 0) {
-                // During manual Tension build-up snare roll: rapid rising build-up shells!
-                launchRocket((Math.random() - 0.5) * 11.0, 0.9 + Math.random() * 3.0, secPerBeat * 1.4, 0.85 + tension * 0.35, colorCounter++);
-            } else if (energyTier === 'midnight' && beatInPhrase % 2 === 1) {
-                // Midnight Climax continuous celebratory aerial shells
-                launchRocket((Math.random() - 0.5) * 12.5, 0.8 + Math.random() * 3.2, secPerBeat * 1.5, 1.05, colorCounter++);
+                launchRocket(side * (3.2 + Math.random() * 4.2), 0.8 + Math.random() * 2.8, secPerBeat * 1.8, (0.95 + smoothBass * 0.3) * tierMult, colorCounter++, pickNextType());
+            } else if (beatInPhrase % 2 === 0 && (tension > 0.32 || smoothBass > 0.58 || energyTier === 'midnight')) {
+                // High-energy groove / tension snare roll: rapid multi-type aerial bursts!
+                launchRocket((Math.random() - 0.5) * 13.0, -0.2 + Math.random() * 3.8, secPerBeat * 1.35, (0.86 + smoothBass * 0.35) * tierMult, colorCounter++, pickNextType());
             }
         }
 
-        // Extra punchy side-burst on strong unexpected bass onset
-        if (isOnset && bass > 0.82 && (elapsedTime - lastDropTrigger) > 0.65 && energyTier !== 'warmup') {
-            lastDropTrigger = elapsedTime;
-            detonateAt((Math.random() - 0.5) * 11.5, 0.8 + Math.random() * 2.8, -2.5, 0.95, colorCounter++, Math.floor(Math.random() * 3));
+        // Direct audio-reactive bursts on punchy bass / drum transients!
+        if (isOnset && bass > 0.62 && (elapsedTime - lastOnsetBurst) > 0.42 && energyTier !== 'warmup') {
+            lastOnsetBurst = elapsedTime;
+            // Bass hits favor Saturn Ring (2), Dahlia (6), Spiral (4), or Crackle (5)
+            const reactiveTypes = [2, 6, 4, 5, 3, 0, 1];
+            const rType = reactiveTypes[Math.floor(Math.random() * reactiveTypes.length)];
+            detonateAt(
+                (Math.random() - 0.5) * 13.0,
+                -0.4 + Math.random() * 3.6,
+                -1.8 - Math.random() * 2.2,
+                (0.92 + bass * 0.42) * tierMult,
+                colorCounter++,
+                rType
+            );
         }
 
-        // Update ascending build-up rockets
+        // Update ascending tapered-comet rockets
         for (let i = 0; i < ROCKET_POOL; i++) {
             const r = rockets[i];
             if (!r.active) continue;
@@ -505,49 +546,49 @@ export function createNyePyroBurstsScene(rootGroup, { camera, starburstTex } = {
             if (r.progress >= 1.0) {
                 r.active = false;
                 r.mat.opacity = 0.0;
-                detonateAt(r.targetX, r.targetY, r.targetZ, r.scale, r.colorSetIdx, i % 3);
+                r.mesh.visible = false;
+                detonateAt(r.targetX, r.targetY, r.targetZ, r.scale, r.colorSetIdx, r.burstType);
             } else {
                 const ease = 1.0 - Math.pow(1.0 - r.progress, 2.0);
                 const x = THREE.MathUtils.lerp(r.startX, r.targetX, ease);
-                const y = THREE.MathUtils.lerp(-4.8, r.targetY, ease);
+                const y = THREE.MathUtils.lerp(-5.6, r.targetY, ease);
                 r.mesh.position.set(x, y, r.targetZ);
-                r.mesh.rotation.z = -(r.targetX - r.startX) * 0.04;
-                r.mat.opacity = Math.sin(r.progress * Math.PI) * 0.92;
+                r.mesh.rotation.z = -(r.targetX - r.startX) * 0.045;
+                r.mat.opacity = Math.sin(r.progress * Math.PI) * 0.95;
             }
         }
 
-        // Advance active GPU firework bursts
-        const chromAmt = Math.min(1.8, config.chromaticSplit + tension * 0.5 + dropImpact * 0.9);
+        // Advance active GPU firework bursts with live bass/high modulation
+        const chromAmt = Math.min(1.6, config.chromaticSplit + tension * 0.45 + dropImpact * 0.75 + smoothBass * 0.25);
         for (let i = 0; i < POOL_SIZE; i++) {
             const s = shells[i];
             if (s.age < 0) continue;
-            s.age += dt * (0.95 + tension * 0.25);
+            s.age += dt * (0.96 + tension * 0.22);
             s.mat.uniforms.uAge.value = s.age;
             s.mat.uniforms.uPersistence.value = config.trailPersistence;
             s.mat.uniforms.uChromatic.value = chromAmt;
+            s.mat.uniforms.uBass.value = smoothBass;
+            s.mat.uniforms.uHigh.value = smoothHigh;
 
-            // Brief intense starburst detonation flash
-            if (s.age < 0.48) {
-                const f = 1.0 - (s.age / 0.48);
-                s.flareMat.opacity = f * f * 0.95;
-                const sc = (1.5 + (1.0 - f) * 7.5) * s.mat.uniforms.uScale.value;
+            if (s.age < 0.46) {
+                const f = 1.0 - (s.age / 0.46);
+                s.flareMat.opacity = f * f * 0.92;
+                const sc = (1.6 + (1.0 - f) * 7.8) * s.mat.uniforms.uScale.value;
                 s.flare.scale.set(sc, sc, 1);
-            } else {
+            } else if (s.flare.visible) {
                 s.flareMat.opacity = 0.0;
+                s.flare.visible = false;
             }
 
-            if (s.age > 5.2) {
+            if (s.age > 5.8) {
                 s.age = -1.0;
                 s.mat.uniforms.uAge.value = -1.0;
+                s.points.visible = false;
+                s.flare.visible = false;
             }
         }
 
         skyFlash = Math.max(0, skyFlash - dt * 1.45);
-        skyWaterMat.uniforms.uTime.value = elapsedTime;
-        skyWaterMat.uniforms.uFlash.value = skyFlash + dropImpact * 0.85;
-        skyWaterMat.uniforms.uTension.value = tension;
-        skyWaterMat.uniforms.uFlashColor.value.lerp(_flashColor, 0.14);
-        skylineMesh.visible = Boolean(config.skylineVisible);
     }
 
     function updateConfig(patch = {}) {
@@ -562,13 +603,15 @@ export function createNyePyroBurstsScene(rootGroup, { camera, starburstTex } = {
             shells[i].age = -1.0;
             shells[i].mat.uniforms.uAge.value = -1.0;
             shells[i].flareMat.opacity = 0.0;
+            shells[i].points.visible = false;
+            shells[i].flare.visible = false;
         }
         for (let i = 0; i < ROCKET_POOL; i++) {
             rockets[i].active = false;
             rockets[i].mat.opacity = 0.0;
+            rockets[i].mesh.visible = false;
         }
-        // Immediate opening burst so scene is vibrant the instant it's selected
-        fireDropSalvo(1.0);
+        fireDropSalvo(1.08);
     }
 
     function getHueColor(time, bpm = 126) {
@@ -579,11 +622,9 @@ export function createNyePyroBurstsScene(rootGroup, { camera, starburstTex } = {
         return hues[step % hues.length];
     }
 
-    fitBackdrop();
-
     return {
         update,
-        onResize: fitBackdrop,
+        onResize: () => {},
         updateConfig,
         getConfig: () => ({ ...config }),
         fireDropSalvo,
