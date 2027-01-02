@@ -3,29 +3,36 @@
 // Powers:
 //   1. Live Scrolling Ticker DOM overlay ON TOP of the VFX Stage / OBS Feed
 //   2. Real-time WebSocket sync to Standalone Transparent OBS Browser Source
-//      (http://localhost:8080/ticker) for use on ANY other OBS scene!
-//   3. Dedicated Web Console Ticker Menu (#pane-ticker) with jkmclaren.com
-//      fonts, color controls, social icons, live track injection & custom messages.
+//      (http://localhost:8080/ticker) & Native Mac Launcher Ticker Tab
+//   3. Configurable Auto-Schedule (e.g. show for 2 min, hide, return every 15 min)
+//      with Bridge-authoritative timer, live countdown & Show/Hide Now overrides!
 // =============================================================================
 
-const STORAGE_KEY = 'dj_vfx_obs_ticker_state_v1';
+const STORAGE_KEY = 'dj_vfx_obs_ticker_state_v2';
 
 export const DEFAULT_TICKER_STATE = {
     enabled: false,
     showOnVfx: true,
     showOnStandalone: true,
     includeWebsitePromo: true,
+    websitePromoText: 'Live track & playlist updated in real time — see jkmclaren.com',
     includeSocials: true,
     includeLiveTrack: true,
     customMessages: [],
     textColor: '#ffffff',
     accentColor: '#f59e0b',
-    barStyle: 'glass', // 'glass' | 'solid' | 'sunset' | 'floating'
+    barStyle: 'glass',
     fontFamily: "'Space Grotesk', sans-serif",
     fontSize: 24,
     speed: 65,
-    position: 'bottom', // 'bottom' | 'lower-third' | 'top'
+    position: 'bottom', // 'top' | 'bottom' | 'lower-third'
     barOpacity: 0.80,
+    scheduleMode: 'interval', // 'always' | 'interval'
+    showMinutes: 2,
+    intervalMinutes: 15,
+    currentlyVisible: false,
+    phase: 'off',
+    nextPhaseAt: 0,
     socials: {
         instagram: '@jkmclaren',
         facebook: '@jkmclaren',
@@ -50,6 +57,13 @@ function escHtml(str) {
         .replace(/</g, '&lt;')
         .replace(/>/g, '&gt;')
         .replace(/"/g, '&quot;');
+}
+
+function formatRemaining(targetMs) {
+    const diffSec = Math.max(0, Math.ceil((targetMs - Date.now()) / 1000));
+    const m = Math.floor(diffSec / 60);
+    const s = diffSec % 60;
+    return `${m}:${String(s).padStart(2, '0')}`;
 }
 
 export function initObsTickerController({ sendBridgeMessage, showToast, isControllerMode = false } = {}) {
@@ -77,9 +91,7 @@ export function initObsTickerController({ sendBridgeMessage, showToast, isContro
     }
 
     function saveState() {
-        try {
-            localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
-        } catch (_) {}
+        try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch (_) {}
     }
 
     function buildTickerHtml() {
@@ -95,7 +107,10 @@ export function initObsTickerController({ sendBridgeMessage, showToast, isContro
         }
 
         if (state.includeWebsitePromo) {
-            parts.push(`<span class="obs-ticker-item"><span class="obs-ticker-pill">${SVG_ICONS.web} LIVE TRACKLIST</span><span>Follow live track listings &amp; set archives at <strong style="color:var(--ticker-accent)">${web}</strong></span></span>`);
+            const promoRaw = (state.websitePromoText && String(state.websitePromoText).trim())
+                ? escHtml(state.websitePromoText)
+                : `Live track &amp; playlist updated in real time — see <strong style="color:var(--ticker-accent)">${web}</strong>`;
+            parts.push(`<span class="obs-ticker-item"><span class="obs-ticker-pill">${SVG_ICONS.web} LIVE TRACKLIST</span><span>${promoRaw}</span></span>`);
         }
 
         if (state.includeSocials) {
@@ -124,24 +139,55 @@ export function initObsTickerController({ sendBridgeMessage, showToast, isContro
         return parts.join('<span class="obs-ticker-sep">✦</span>');
     }
 
-    function renderOverlay() {
-        // Update status badges in Console & Ticker pane
+    function updateCountdownStatusUI() {
+        const phaseEl = document.getElementById('ticker-schedule-status');
         const paneBadge = document.getElementById('ticker-status-badge');
-        if (paneBadge) {
-            paneBadge.textContent = state.enabled ? '● LIVE ON AIR' : 'STANDBY';
-            paneBadge.style.color = state.enabled ? '#00ff88' : '#8c95ad';
-            paneBadge.style.borderColor = state.enabled ? '#00ff88' : '#323542';
-            paneBadge.style.background = state.enabled ? 'rgba(0, 255, 136, 0.14)' : 'rgba(255, 255, 255, 0.05)';
-        }
         const perfBadge = document.getElementById('console-badge-ticker');
-        if (perfBadge) {
-            perfBadge.textContent = state.enabled ? '📢 TICKER' : '📢 OFF';
-            perfBadge.classList.toggle('badge-green', Boolean(state.enabled));
-            perfBadge.classList.toggle('badge-dim', !state.enabled);
+
+        let statusText = 'STANDBY';
+        let phaseLabel = 'Ticker is OFF';
+        let isVisNow = false;
+
+        if (state.enabled) {
+            if (state.scheduleMode === 'always' || state.phase === 'always') {
+                isVisNow = true;
+                statusText = '● LIVE ALWAYS ON';
+                phaseLabel = '🟢 Showing continuously (Always On)';
+            } else if (state.currentlyVisible || state.phase === 'showing') {
+                isVisNow = true;
+                const rem = state.nextPhaseAt ? formatRemaining(state.nextPhaseAt) : `${state.showMinutes}m`;
+                statusText = `● ON AIR (${rem})`;
+                phaseLabel = `🟢 SHOWING NOW • hides in ${rem} (cycles every ${state.intervalMinutes}m)`;
+            } else {
+                isVisNow = false;
+                const rem = state.nextPhaseAt ? formatRemaining(state.nextPhaseAt) : `${state.intervalMinutes}m`;
+                statusText = `⏳ NEXT ${rem}`;
+                phaseLabel = `⏳ HIDDEN • comes back in ${rem} for ${state.showMinutes}m`;
+            }
         }
 
+        if (phaseEl) {
+            phaseEl.textContent = phaseLabel;
+            phaseEl.style.color = isVisNow ? '#00ff88' : (state.enabled ? '#fde68a' : '#8c95ad');
+        }
+        if (paneBadge) {
+            paneBadge.textContent = statusText;
+            paneBadge.style.color = isVisNow ? '#00ff88' : (state.enabled ? '#f59e0b' : '#8c95ad');
+            paneBadge.style.borderColor = isVisNow ? '#00ff88' : (state.enabled ? '#f59e0b' : '#323542');
+            paneBadge.style.background = isVisNow ? 'rgba(0, 255, 136, 0.14)' : (state.enabled ? 'rgba(245, 158, 11, 0.14)' : 'rgba(255, 255, 255, 0.05)');
+        }
+        if (perfBadge) {
+            perfBadge.textContent = isVisNow ? '📢 LIVE' : (state.enabled ? '📢 AUTO' : '📢 OFF');
+            perfBadge.className = 'console-status-pill ' + (isVisNow ? 'badge-green' : (state.enabled ? 'badge-amber' : 'badge-dim'));
+        }
+    }
+
+    function renderOverlay() {
+        updateCountdownStatusUI();
         if (!overlayEl || !segA || !segB || !trackEl) return;
-        const showHere = Boolean(state.enabled && state.showOnVfx && !isControllerMode);
+
+        const isVis = state.currentlyVisible !== undefined ? Boolean(state.currentlyVisible) : Boolean(state.enabled);
+        const showHere = Boolean(state.enabled && isVis && state.showOnVfx && !isControllerMode);
         overlayEl.className = `obs-ticker-overlay pos-${state.position || 'bottom'} style-${state.barStyle || 'glass'}${showHere ? ' visible' : ''}`;
         overlayEl.style.setProperty('--ticker-text', state.textColor || '#ffffff');
         overlayEl.style.setProperty('--ticker-accent', state.accentColor || '#f59e0b');
@@ -163,7 +209,7 @@ export function initObsTickerController({ sendBridgeMessage, showToast, isContro
 
     function syncFormFromState() {
         const setChk = (id, val) => { const el = document.getElementById(id); if (el) el.checked = Boolean(val); };
-        const setVal = (id, val) => { const el = document.getElementById(id); if (el) el.value = val; };
+        const setVal = (id, val) => { const el = document.getElementById(id); if (el && document.activeElement !== el) el.value = val; };
         const setTxt = (id, txt) => { const el = document.getElementById(id); if (el) el.textContent = txt; };
 
         setChk('chk-ticker-enabled', state.enabled);
@@ -173,18 +219,27 @@ export function initObsTickerController({ sendBridgeMessage, showToast, isContro
         setChk('chk-ticker-preset-socials', state.includeSocials);
         setChk('chk-ticker-preset-track', state.includeLiveTrack);
 
+        setVal('input-ticker-web-promo', state.websitePromoText || DEFAULT_TICKER_STATE.websitePromoText);
         setVal('input-ticker-custom', Array.isArray(state.customMessages) ? state.customMessages.join('\n') : '');
         setVal('input-ticker-text-color', state.textColor || '#ffffff');
         setVal('input-ticker-accent-color', state.accentColor || '#f59e0b');
         setVal('select-ticker-style', state.barStyle || 'glass');
         setVal('select-ticker-font', state.fontFamily || "'Space Grotesk', sans-serif");
         setVal('select-ticker-position', state.position || 'bottom');
+        setVal('select-ticker-schedule-mode', state.scheduleMode || 'interval');
+        setVal('input-ticker-show-mins', state.showMinutes ?? 2);
+        setVal('input-ticker-interval-mins', state.intervalMinutes ?? 15);
         setVal('slider-ticker-size', state.fontSize || 24);
         setTxt('val-ticker-size', `${state.fontSize || 24}px`);
         setVal('slider-ticker-speed', state.speed || 65);
         setTxt('val-ticker-speed', `${state.speed || 65} px/s`);
         setVal('slider-ticker-opacity', Math.round((state.barOpacity ?? 0.8) * 100));
         setTxt('val-ticker-opacity', `${Math.round((state.barOpacity ?? 0.8) * 100)}%`);
+
+        // Highlight active Top / Bottom / Lower-Third position pills
+        document.querySelectorAll('[data-ticker-pos]').forEach((btn) => {
+            btn.classList.toggle('active', btn.getAttribute('data-ticker-pos') === (state.position || 'bottom'));
+        });
 
         const s = state.socials || DEFAULT_TICKER_STATE.socials;
         setVal('input-ticker-ig', s.instagram || '');
@@ -195,7 +250,7 @@ export function initObsTickerController({ sendBridgeMessage, showToast, isContro
 
         const toggleBtn = document.getElementById('btn-ticker-master-toggle');
         if (toggleBtn) {
-            toggleBtn.textContent = state.enabled ? '🟢 TICKER LIVE (CLICK TO STOP)' : '⚪ START SCROLLING TICKER';
+            toggleBtn.textContent = state.enabled ? '🟢 TICKER ARMED / LIVE (CLICK TO STOP)' : '⚪ START SCROLLING TICKER';
             toggleBtn.classList.toggle('is-live', Boolean(state.enabled));
         }
 
@@ -206,23 +261,42 @@ export function initObsTickerController({ sendBridgeMessage, showToast, isContro
         }
     }
 
-    function pushState(announce = false) {
+    function pushState(announce = false, extraAction = null) {
+        const payload = extraAction ? { ...state, action: extraAction } : { ...state };
+        if (extraAction === 'show_now') {
+            state.enabled = true;
+            state.currentlyVisible = true;
+        } else if (extraAction === 'hide_now') {
+            state.currentlyVisible = false;
+        } else if (state.enabled && state.scheduleMode === 'always') {
+            state.currentlyVisible = true;
+            state.phase = 'always';
+        } else if (!state.enabled) {
+            state.currentlyVisible = false;
+            state.phase = 'off';
+        }
+
         saveState();
         renderOverlay();
         syncFormFromState();
 
         if (typeof sendBridgeMessage === 'function') {
-            sendBridgeMessage({ type: 'ticker_state', ticker: state });
+            sendBridgeMessage({ type: 'ticker_state', ticker: payload });
         }
         const host = window.location.hostname || 'localhost';
         fetch(`http://${host}:8080/api/ticker`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify(state)
-        }).catch(() => {});
+            body: JSON.stringify(payload)
+        })
+            .then(r => (r.ok ? r.json() : null))
+            .then(d => { if (d && d.ticker) applyRemoteState(d.ticker); })
+            .catch(() => {});
 
         if (announce && typeof showToast === 'function') {
-            showToast(state.enabled ? '📢 Scrolling Ticker pushed LIVE to OBS' : '📢 Scrolling Ticker updated (Standby)');
+            if (extraAction === 'show_now') showToast(`⚡ Ticker showing NOW for ${state.showMinutes} min`);
+            else if (extraAction === 'hide_now') showToast('🙈 Ticker hidden until next scheduled cycle');
+            else showToast(state.enabled ? '📢 Scrolling Ticker updated LIVE across OBS' : '📢 Scrolling Ticker stopped');
         }
     }
 
@@ -235,13 +309,15 @@ export function initObsTickerController({ sendBridgeMessage, showToast, isContro
             });
         }
 
+        const showNowBtn = document.getElementById('btn-ticker-show-now');
+        if (showNowBtn) showNowBtn.addEventListener('click', () => pushState(true, 'show_now'));
+        const hideNowBtn = document.getElementById('btn-ticker-hide-now');
+        if (hideNowBtn) hideNowBtn.addEventListener('click', () => pushState(true, 'hide_now'));
+
         const bindChk = (id, key) => {
             const el = document.getElementById(id);
             if (!el) return;
-            el.addEventListener('change', () => {
-                state[key] = el.checked;
-                pushState(false);
-            });
+            el.addEventListener('change', () => { state[key] = el.checked; pushState(false); });
         };
         bindChk('chk-ticker-enabled', 'enabled');
         bindChk('chk-ticker-on-vfx', 'showOnVfx');
@@ -253,40 +329,54 @@ export function initObsTickerController({ sendBridgeMessage, showToast, isContro
         const bindVal = (id, key, transform = v => v) => {
             const el = document.getElementById(id);
             if (!el) return;
-            el.addEventListener('input', () => {
-                state[key] = transform(el.value);
-                pushState(false);
-            });
+            el.addEventListener('input', () => { state[key] = transform(el.value); pushState(false); });
         };
         bindVal('input-ticker-text-color', 'textColor');
         bindVal('input-ticker-accent-color', 'accentColor');
         bindVal('select-ticker-style', 'barStyle');
         bindVal('select-ticker-font', 'fontFamily');
         bindVal('select-ticker-position', 'position');
+        bindVal('select-ticker-schedule-mode', 'scheduleMode');
+        bindVal('input-ticker-show-mins', 'showMinutes', v => Math.max(0.25, Math.min(60, Number(v) || 2)));
+        bindVal('input-ticker-interval-mins', 'intervalMinutes', v => Math.max(1, Math.min(180, Number(v) || 15)));
         bindVal('slider-ticker-size', 'fontSize', Number);
         bindVal('slider-ticker-speed', 'speed', Number);
         bindVal('slider-ticker-opacity', 'barOpacity', v => Math.max(0, Math.min(1, Number(v) / 100)));
 
-        // Color quick swatches
-        document.querySelectorAll('[data-ticker-text-swatch]').forEach((btn) => {
+        // Top / Bottom / Lower-Third quick toggle buttons
+        document.querySelectorAll('[data-ticker-pos]').forEach((btn) => {
             btn.addEventListener('click', () => {
-                state.textColor = btn.getAttribute('data-ticker-text-swatch');
-                pushState(false);
-            });
-        });
-        document.querySelectorAll('[data-ticker-accent-swatch]').forEach((btn) => {
-            btn.addEventListener('click', () => {
-                state.accentColor = btn.getAttribute('data-ticker-accent-swatch');
+                state.position = btn.getAttribute('data-ticker-pos');
                 pushState(false);
             });
         });
 
-        const pushCustomBtn = document.getElementById('btn-ticker-push-custom');
-        const readCustomAndSocials = () => {
+        // Quick-add text snippets into additional scrolling text
+        document.querySelectorAll('[data-ticker-quick-add]').forEach((btn) => {
+            btn.addEventListener('click', () => {
+                const snippet = btn.getAttribute('data-ticker-quick-add') || '';
+                if (!snippet) return;
+                const customEl = document.getElementById('input-ticker-custom');
+                const existing = customEl ? customEl.value.split('\n').map(s => s.trim()).filter(Boolean) : [...(state.customMessages || [])];
+                if (!existing.includes(snippet)) existing.push(snippet);
+                state.customMessages = existing;
+                if (customEl) customEl.value = existing.join('\n');
+                pushState(true);
+            });
+        });
+
+        document.querySelectorAll('[data-ticker-text-swatch]').forEach((btn) => {
+            btn.addEventListener('click', () => { state.textColor = btn.getAttribute('data-ticker-text-swatch'); pushState(false); });
+        });
+        document.querySelectorAll('[data-ticker-accent-swatch]').forEach((btn) => {
+            btn.addEventListener('click', () => { state.accentColor = btn.getAttribute('data-ticker-accent-swatch'); pushState(false); });
+        });
+
+        const readTextFields = () => {
+            const promoEl = document.getElementById('input-ticker-web-promo');
+            if (promoEl) state.websitePromoText = promoEl.value.trim();
             const customEl = document.getElementById('input-ticker-custom');
-            if (customEl) {
-                state.customMessages = customEl.value.split('\n').map(s => s.trim()).filter(Boolean);
-            }
+            if (customEl) state.customMessages = customEl.value.split('\n').map(s => s.trim()).filter(Boolean);
             const getV = (id) => (document.getElementById(id)?.value || '').trim();
             state.socials = {
                 instagram: getV('input-ticker-ig'),
@@ -296,15 +386,14 @@ export function initObsTickerController({ sendBridgeMessage, showToast, isContro
                 website: getV('input-ticker-web') || 'jkmclaren.com'
             };
         };
+
+        const pushCustomBtn = document.getElementById('btn-ticker-push-custom');
         if (pushCustomBtn) {
-            pushCustomBtn.addEventListener('click', () => {
-                readCustomAndSocials();
-                pushState(true);
-            });
+            pushCustomBtn.addEventListener('click', () => { readTextFields(); pushState(true); });
         }
-        ['input-ticker-ig', 'input-ticker-fb', 'input-ticker-mc', 'input-ticker-sc', 'input-ticker-web'].forEach((id) => {
+        ['input-ticker-web-promo', 'input-ticker-ig', 'input-ticker-fb', 'input-ticker-mc', 'input-ticker-sc', 'input-ticker-web'].forEach((id) => {
             const el = document.getElementById(id);
-            if (el) el.addEventListener('change', () => { readCustomAndSocials(); pushState(false); });
+            if (el) el.addEventListener('change', () => { readTextFields(); pushState(false); });
         });
 
         const copyBtn = document.getElementById('btn-copy-ticker-url');
@@ -312,9 +401,7 @@ export function initObsTickerController({ sendBridgeMessage, showToast, isContro
             copyBtn.addEventListener('click', () => {
                 const urlInput = document.getElementById('input-ticker-obs-url');
                 const url = urlInput ? urlInput.value : `http://${window.location.hostname || 'localhost'}:8080/ticker`;
-                if (navigator.clipboard && navigator.clipboard.writeText) {
-                    navigator.clipboard.writeText(url).catch(() => {});
-                }
+                if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(url).catch(() => {});
                 if (typeof showToast === 'function') showToast(`📋 Copied OBS Ticker URL: ${url}`);
             });
         }
@@ -352,13 +439,17 @@ export function initObsTickerController({ sendBridgeMessage, showToast, isContro
     syncFormFromState();
     renderOverlay();
 
-    // Hydrate from bridge on boot so all windows stay synced
+    // Refresh countdown text every 1s when schedule timer is active
+    setInterval(() => {
+        if (state.enabled && state.scheduleMode === 'interval') {
+            updateCountdownStatusUI();
+        }
+    }, 1000);
+
     const host = window.location.hostname || 'localhost';
     fetch(`http://${host}:8080/api/ticker`)
         .then(r => (r.ok ? r.json() : null))
-        .then(data => {
-            if (data && data.ticker) applyRemoteState(data.ticker);
-        })
+        .then(data => { if (data && data.ticker) applyRemoteState(data.ticker); })
         .catch(() => {});
 
     return {

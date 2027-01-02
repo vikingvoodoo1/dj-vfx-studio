@@ -151,6 +151,7 @@
     showOnVfx: true,
     showOnStandalone: true,
     includeWebsitePromo: true,
+    websitePromoText: 'Live track & playlist updated in real time — see jkmclaren.com',
     includeSocials: true,
     includeLiveTrack: true,
     customMessages: [],
@@ -162,6 +163,12 @@
     speed: 65,
     position: 'bottom',
     barOpacity: 0.80,
+    scheduleMode: 'interval',
+    showMinutes: 2,
+    intervalMinutes: 15,
+    currentlyVisible: false,
+    phase: 'off',
+    nextPhaseAt: 0,
     socials: {
       instagram: '@jkmclaren',
       facebook: '@jkmclaren',
@@ -198,7 +205,10 @@
     }
 
     if (state.includeWebsitePromo) {
-      parts.push('<span class="ticker-item"><span class="ticker-pill">' + ICONS.web + ' LIVE TRACKLIST</span><span>Follow live track listings &amp; set archives at <strong style="color:var(--accent)">' + web + '</strong></span></span>');
+      var promoRaw = (state.websitePromoText && String(state.websitePromoText).trim())
+        ? esc(state.websitePromoText)
+        : ('Live track &amp; playlist updated in real time — see <strong style="color:var(--accent)">' + web + '</strong>');
+      parts.push('<span class="ticker-item"><span class="ticker-pill">' + ICONS.web + ' LIVE TRACKLIST</span><span>' + promoRaw + '</span></span>');
     }
 
     if (state.includeSocials) {
@@ -229,7 +239,8 @@
   }
 
   function render() {
-    var shouldShow = Boolean(state.enabled && state.showOnStandalone !== false);
+    var isScheduledVisible = state.currentlyVisible !== undefined ? Boolean(state.currentlyVisible) : Boolean(state.enabled);
+    var shouldShow = Boolean(state.enabled && isScheduledVisible && state.showOnStandalone !== false);
     wrapEl.className = 'ticker-wrap pos-' + (state.position || 'bottom') + ' style-' + (state.barStyle || 'glass') + (shouldShow ? ' visible' : '');
     wrapEl.style.setProperty('--text-color', state.textColor || '#ffffff');
     wrapEl.style.setProperty('--accent', state.accentColor || '#f59e0b');

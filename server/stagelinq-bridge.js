@@ -513,6 +513,7 @@ let obsTickerState = {
     showOnVfx: true,
     showOnStandalone: true,
     includeWebsitePromo: true,
+    websitePromoText: 'Live track & playlist updated in real time — see jkmclaren.com',
     includeSocials: true,
     includeLiveTrack: true,
     customMessages: [],
@@ -524,6 +525,13 @@ let obsTickerState = {
     speed: 65,
     position: 'bottom',
     barOpacity: 0.80,
+    // Auto-Cycle Schedule: show for `showMinutes` (e.g. 2 min), hide, return every `intervalMinutes` (e.g. 15 min)
+    scheduleMode: 'interval', // 'always' | 'interval'
+    showMinutes: 2,
+    intervalMinutes: 15,
+    currentlyVisible: false,
+    phase: 'off', // 'off' | 'always' | 'showing' | 'waiting'
+    nextPhaseAt: 0,
     socials: {
         instagram: '@jkmclaren',
         facebook: '@jkmclaren',
@@ -533,6 +541,99 @@ let obsTickerState = {
     }
 };
 const OBS_TICKER_UI_PATH = path.join(__dirname, 'obs-ticker-ui.html');
+
+function applyTickerUpdate(patch = {}, { broadcastNow = true, excludeWs = null } = {}) {
+    const prevEnabled = obsTickerState.enabled;
+    const prevMode = obsTickerState.scheduleMode;
+    const action = patch.action;
+    const cleanPatch = { ...patch };
+    delete cleanPatch.action;
+
+    obsTickerState = {
+        ...obsTickerState,
+        ...cleanPatch,
+        showMinutes: Math.max(0.25, Math.min(60, Number(cleanPatch.showMinutes ?? obsTickerState.showMinutes) || 2)),
+        intervalMinutes: Math.max(1, Math.min(180, Number(cleanPatch.intervalMinutes ?? obsTickerState.intervalMinutes) || 15)),
+        socials: { ...obsTickerState.socials, ...(cleanPatch.socials || {}) }
+    };
+
+    const now = Date.now();
+    const showMs = obsTickerState.showMinutes * 60 * 1000;
+    const intervalMs = Math.max(showMs + 10000, obsTickerState.intervalMinutes * 60 * 1000);
+    const waitMs = Math.max(10000, intervalMs - showMs);
+
+    if (action === 'show_now') {
+        obsTickerState.enabled = true;
+        obsTickerState.currentlyVisible = true;
+        if (obsTickerState.scheduleMode === 'interval') {
+            obsTickerState.phase = 'showing';
+            obsTickerState.nextPhaseAt = now + showMs;
+        } else {
+            obsTickerState.phase = 'always';
+            obsTickerState.nextPhaseAt = 0;
+        }
+    } else if (action === 'hide_now') {
+        if (obsTickerState.enabled && obsTickerState.scheduleMode === 'interval') {
+            obsTickerState.currentlyVisible = false;
+            obsTickerState.phase = 'waiting';
+            obsTickerState.nextPhaseAt = now + waitMs;
+        } else {
+            obsTickerState.enabled = false;
+            obsTickerState.currentlyVisible = false;
+            obsTickerState.phase = 'off';
+            obsTickerState.nextPhaseAt = 0;
+        }
+    } else if (!obsTickerState.enabled) {
+        obsTickerState.currentlyVisible = false;
+        obsTickerState.phase = 'off';
+        obsTickerState.nextPhaseAt = 0;
+    } else if (obsTickerState.scheduleMode === 'always') {
+        obsTickerState.currentlyVisible = true;
+        obsTickerState.phase = 'always';
+        obsTickerState.nextPhaseAt = 0;
+    } else {
+        // Schedule Mode === 'interval': start fresh showing window when newly enabled or switched to interval
+        if (!prevEnabled || prevMode !== 'interval' || obsTickerState.phase === 'off' || obsTickerState.phase === 'always') {
+            obsTickerState.currentlyVisible = true;
+            obsTickerState.phase = 'showing';
+            obsTickerState.nextPhaseAt = now + showMs;
+        } else if (obsTickerState.phase === 'showing' && cleanPatch.showMinutes !== undefined) {
+            obsTickerState.nextPhaseAt = Math.min(obsTickerState.nextPhaseAt, now + showMs);
+        }
+    }
+
+    if (broadcastNow) {
+        if (excludeWs) {
+            relayToOthers(excludeWs, { type: 'ticker_state', ticker: obsTickerState });
+            try { excludeWs.send(JSON.stringify({ type: 'ticker_state', ticker: obsTickerState })); } catch (_) {}
+        } else {
+            broadcast({ type: 'ticker_state', ticker: obsTickerState });
+        }
+    }
+    return obsTickerState;
+}
+
+// Authoritative 1-second Bridge Auto-Schedule Timer (runs reliably even if Console is closed!)
+setInterval(() => {
+    if (!obsTickerState.enabled || obsTickerState.scheduleMode !== 'interval' || !obsTickerState.nextPhaseAt) return;
+    const now = Date.now();
+    if (now < obsTickerState.nextPhaseAt) return;
+
+    const showMs = Math.max(15000, (Number(obsTickerState.showMinutes) || 2) * 60 * 1000);
+    const intervalMs = Math.max(showMs + 10000, (Number(obsTickerState.intervalMinutes) || 15) * 60 * 1000);
+    const waitMs = Math.max(10000, intervalMs - showMs);
+
+    if (obsTickerState.phase === 'showing') {
+        obsTickerState.currentlyVisible = false;
+        obsTickerState.phase = 'waiting';
+        obsTickerState.nextPhaseAt = now + waitMs;
+    } else {
+        obsTickerState.currentlyVisible = true;
+        obsTickerState.phase = 'showing';
+        obsTickerState.nextPhaseAt = now + showMs;
+    }
+    broadcast({ type: 'ticker_state', ticker: obsTickerState });
+}, 1000);
 
 // Setup HTTP + WebSocket Server
 const server = http.createServer(async (req, res) => {
@@ -572,14 +673,9 @@ const server = http.createServer(async (req, res) => {
             req.on('end', () => {
                 try {
                     const patch = JSON.parse(body || '{}');
-                    obsTickerState = {
-                        ...obsTickerState,
-                        ...patch,
-                        socials: { ...obsTickerState.socials, ...(patch.socials || {}) }
-                    };
-                    broadcast({ type: 'ticker_state', ticker: obsTickerState });
+                    const updated = applyTickerUpdate(patch, { broadcastNow: true });
                     res.writeHead(200, { 'Content-Type': 'application/json' });
-                    res.end(JSON.stringify({ ok: true, ticker: obsTickerState }));
+                    res.end(JSON.stringify({ ok: true, ticker: updated }));
                 } catch (e) {
                     res.writeHead(400, { 'Content-Type': 'application/json' });
                     res.end(JSON.stringify({ ok: false, error: 'Invalid ticker JSON' }));
@@ -1721,12 +1817,7 @@ wss.on('connection', (ws, req) => {
             } else if (msg.type === 'ticker_get') {
                 ws.send(JSON.stringify({ type: 'ticker_state', ticker: obsTickerState }));
             } else if (msg.type === 'ticker_state' && msg.ticker) {
-                obsTickerState = {
-                    ...obsTickerState,
-                    ...msg.ticker,
-                    socials: { ...obsTickerState.socials, ...(msg.ticker.socials || {}) }
-                };
-                relayToOthers(ws, { type: 'ticker_state', ticker: obsTickerState });
+                applyTickerUpdate(msg.ticker, { broadcastNow: true, excludeWs: ws });
             } else if (msg.type === 'set_fx') {
                 lastActiveFX = msg.fx;
                 saveBridgeState();

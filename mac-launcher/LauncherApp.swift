@@ -1853,8 +1853,8 @@ final class VFXLauncherController: ObservableObject {
 
         let desiredW: CGFloat
         let desiredH: CGFloat
-        if tab == 4 || tab == 1 || tab == 2 || tab == 5 {
-            // Spacious studio layout for Detached Console, Flight Deck, Touch Pad Deck & Website Stats
+        if tab == 4 || tab == 1 || tab == 2 || tab == 5 || tab == 6 {
+            // Spacious studio layout for Detached Console, Flight Deck, Touch Pad Deck, Stats & OBS Ticker
             desiredW = min(1320, visibleFrame.width - 36)
             desiredH = min(940, visibleFrame.height - 36)
         } else {
@@ -1864,8 +1864,8 @@ final class VFXLauncherController: ObservableObject {
 
         // Only expand if current window is smaller than desired (never annoyingly shrink if user maximized it!)
         let cur = win.frame
-        let nextW = (tab == 4 || tab == 1 || tab == 2 || tab == 5) ? max(cur.width, desiredW) : cur.width
-        let nextH = (tab == 4 || tab == 1 || tab == 2 || tab == 5) ? max(cur.height, desiredH) : cur.height
+        let nextW = (tab == 4 || tab == 1 || tab == 2 || tab == 5 || tab == 6) ? max(cur.width, desiredW) : cur.width
+        let nextH = (tab == 4 || tab == 1 || tab == 2 || tab == 5 || tab == 6) ? max(cur.height, desiredH) : cur.height
         if abs(nextW - cur.width) < 4 && abs(nextH - cur.height) < 4 { return }
 
         let nextX = max(visibleFrame.minX + 12, min(cur.midX - nextW * 0.5, visibleFrame.maxX - nextW - 12))
@@ -5812,7 +5812,7 @@ struct NextScheduledSetStripView: View {
 struct LauncherRootView: View {
     @ObservedObject var controller = VFXLauncherController.shared
     @ObservedObject var webSync = WebsiteLiveSyncService.shared
-    @State private var selectedLauncherTab: Int = 0 // 0: Launch Studio, 1: Website & Flight Deck, 2: Touch Pad Deck, 3: Setup, 4: Detached Console, 5: Site Stats
+    @State private var selectedLauncherTab: Int = 0 // 0: Launch Studio, 1: Website & Flight Deck, 2: Touch Pad Deck, 3: Setup, 4: Detached Console, 5: Site Stats, 6: OBS Ticker
     @State private var showAdvancedModes: Bool = false
     @State private var padDeckReloadNonce: Int = 0
     @State private var consoleReloadNonce: Int = 0
@@ -5882,6 +5882,9 @@ struct LauncherRootView: View {
                 } else if selectedLauncherTab == 5 {
                     TimeIsBannerView()
                     siteStatsView
+                } else if selectedLauncherTab == 6 {
+                    TimeIsBannerView()
+                    ObsTickerControlView(controller: controller)
                 } else {
                     TimeIsBannerView()
                     setupPermissionsView
@@ -6071,6 +6074,34 @@ struct LauncherRootView: View {
                             .stroke(selectedLauncherTab == 5 ? Color(hex: "#38BDF8") : Color.clear, lineWidth: 1)
                     )
                     .foregroundColor(selectedLauncherTab == 5 ? Color(hex: "#7DD3FC") : Color.white.opacity(0.65))
+                }
+                .buttonStyle(.plain)
+
+                Button(action: {
+                    selectedLauncherTab = 6
+                    if !controller.bridgeOnline {
+                        controller.ensureBridgeStarted()
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 1.1) {
+                            controller.checkPorts()
+                        }
+                    }
+                }) {
+                    HStack(spacing: 5) {
+                        Text("📢")
+                        Text("Ticker")
+                            .font(.system(size: 12, weight: .bold))
+                    }
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 7)
+                    .background(
+                        RoundedRectangle(cornerRadius: 8)
+                            .fill(selectedLauncherTab == 6 ? Color(hex: "#F59E0B").opacity(0.24) : Color.clear)
+                    )
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 8)
+                            .stroke(selectedLauncherTab == 6 ? Color(hex: "#F59E0B") : Color.clear, lineWidth: 1)
+                    )
+                    .foregroundColor(selectedLauncherTab == 6 ? Color(hex: "#FDE68A") : Color.white.opacity(0.65))
                 }
                 .buttonStyle(.plain)
 
@@ -8562,6 +8593,719 @@ struct TriangleNeedle: Shape {
         path.addLine(to: CGPoint(x: rect.minX, y: rect.maxY))
         path.closeSubpath()
         return path
+    }
+}
+
+struct ObsTickerControlView: View {
+    @ObservedObject var controller: VFXLauncherController
+
+    @State private var enabled: Bool = false
+    @State private var currentlyVisible: Bool = false
+    @State private var phase: String = "off"
+    @State private var nextPhaseAtMs: Double = 0
+    @State private var nowMs: Double = Date().timeIntervalSince1970 * 1000.0
+
+    @State private var showOnVfx: Bool = true
+    @State private var showOnStandalone: Bool = true
+    @State private var includeWebsitePromo: Bool = true
+    @State private var websitePromoText: String = "Live track & playlist updated in real time — see jkmclaren.com"
+    @State private var includeSocials: Bool = true
+    @State private var includeLiveTrack: Bool = true
+    @State private var customMessages: [String] = []
+    @State private var newMessageInput: String = ""
+
+    @State private var position: String = "bottom" // top | bottom | lower-third
+    @State private var scheduleMode: String = "interval" // interval | always
+    @State private var showMinutes: Double = 2.0
+    @State private var intervalMinutes: Double = 15.0
+
+    @State private var textColor: String = "#ffffff"
+    @State private var accentColor: String = "#f59e0b"
+    @State private var barStyle: String = "glass"
+    @State private var fontFamily: String = "'Space Grotesk', sans-serif"
+    @State private var fontSize: Double = 24
+    @State private var speed: Double = 65
+    @State private var barOpacity: Double = 0.80
+
+    @State private var igHandle: String = "@jkmclaren"
+    @State private var fbHandle: String = "@jkmclaren"
+    @State private var mcHandle: String = "mixcloud.com/jkmclaren"
+    @State private var scHandle: String = "soundcloud.com/jkmclaren"
+    @State private var webDomain: String = "jkmclaren.com"
+
+    @State private var statusMsg: String = ""
+    @State private var isHydrated: Bool = false
+    @State private var pollTimer: Timer? = nil
+
+    private let colorSwatches: [(String, String)] = [
+        ("White", "#ffffff"),
+        ("Amber", "#f59e0b"),
+        ("Sunset", "#ff5a1f"),
+        ("Ice Blue", "#38bdf8"),
+        ("Mint", "#00ffcc"),
+        ("Pink", "#f472b6")
+    ]
+
+    private let fontChoices: [(String, String)] = [
+        ("Space Grotesk (Website Body)", "'Space Grotesk', sans-serif"),
+        ("Oswald (Website Headings)", "'Oswald', 'Barlow Condensed', sans-serif"),
+        ("Barlow Condensed", "'Barlow Condensed', sans-serif"),
+        ("Montserrat (Website Brand)", "'Montserrat', sans-serif"),
+        ("Share Tech Mono", "'Share Tech Mono', monospace")
+    ]
+
+    private let styleChoices: [(String, String)] = [
+        ("Frosted Glass", "glass"),
+        ("Alpine Sunset", "sunset"),
+        ("Midnight Solid", "solid"),
+        ("Floating Text", "floating")
+    ]
+
+    private var scheduleStatusLabel: String {
+        if !enabled { return "Ticker is OFF" }
+        if scheduleMode == "always" || phase == "always" {
+            return "🟢 SHOWING LIVE (Always On)"
+        }
+        let remSec = max(0, Int(ceil((nextPhaseAtMs - nowMs) / 1000.0)))
+        let m = remSec / 60
+        let s = remSec % 60
+        let formatted = String(format: "%d:%02d", m, s)
+        if currentlyVisible || phase == "showing" {
+            return "🟢 ON AIR NOW • hides in \(formatted) (repeats every \(Int(intervalMinutes))m)"
+        } else {
+            return "⏳ HIDDEN • comes back in \(formatted) for \(showMinutes == floor(showMinutes) ? "\(Int(showMinutes))" : String(format: "%.1f", showMinutes))m"
+        }
+    }
+
+    var body: some View {
+        ScrollView(.vertical, showsIndicators: true) {
+            VStack(spacing: 14) {
+                // 1. Hero Broadcast Master & Schedule Status Card
+                HStack(spacing: 14) {
+                    VStack(alignment: .leading, spacing: 5) {
+                        HStack(spacing: 8) {
+                            Text("📢 OBS SCROLLING TICKER & SOCIALS")
+                                .font(.system(size: 14, weight: .heavy, design: .rounded))
+                                .foregroundColor(.white)
+                            Text(enabled ? (currentlyVisible ? "● ON AIR" : "● ARMED") : "STANDBY")
+                                .font(.system(size: 10, weight: .black, design: .monospaced))
+                                .padding(.horizontal, 8)
+                                .padding(.vertical, 3)
+                                .background(
+                                    Capsule().fill(
+                                        currentlyVisible ? Color(hex: "#00FF88").opacity(0.20)
+                                        : (enabled ? Color(hex: "#F59E0B").opacity(0.20) : Color.white.opacity(0.08))
+                                    )
+                                )
+                                .overlay(
+                                    Capsule().stroke(
+                                        currentlyVisible ? Color(hex: "#00FF88")
+                                        : (enabled ? Color(hex: "#F59E0B") : Color.white.opacity(0.2)),
+                                        lineWidth: 1
+                                    )
+                                )
+                                .foregroundColor(currentlyVisible ? Color(hex: "#00FF88") : (enabled ? Color(hex: "#FDE68A") : Color.white.opacity(0.6)))
+                        }
+                        Text(scheduleStatusLabel)
+                            .font(.system(size: 11.5, weight: .semibold, design: .monospaced))
+                            .foregroundColor(currentlyVisible ? Color(hex: "#00FF88") : (enabled ? Color(hex: "#FDE68A") : Color.white.opacity(0.65)))
+                        if !statusMsg.isEmpty {
+                            Text(statusMsg)
+                                .font(.system(size: 10.5, weight: .medium))
+                                .foregroundColor(Color(hex: "#00FFCC"))
+                        }
+                    }
+
+                    Spacer()
+
+                    HStack(spacing: 8) {
+                        Button(action: {
+                            enabled.toggle()
+                            pushTickerState(toast: enabled ? "Ticker started!" : "Ticker stopped")
+                        }) {
+                            Text(enabled ? "⏹️ STOP TICKER" : "▶️ START TICKER")
+                                .font(.system(size: 12, weight: .heavy))
+                                .padding(.horizontal, 14)
+                                .padding(.vertical, 9)
+                                .background(
+                                    RoundedRectangle(cornerRadius: 9)
+                                        .fill(enabled ? Color(hex: "#EF4444").opacity(0.24) : Color(hex: "#00FF88").opacity(0.22))
+                                )
+                                .overlay(
+                                    RoundedRectangle(cornerRadius: 9)
+                                        .stroke(enabled ? Color(hex: "#EF4444") : Color(hex: "#00FF88"), lineWidth: 1.2)
+                                )
+                                .foregroundColor(enabled ? Color(hex: "#FCA5A5") : Color(hex: "#00FF88"))
+                        }
+                        .buttonStyle(.plain)
+
+                        Button(action: {
+                            pushTickerState(action: "show_now", toast: "Showing ticker NOW!")
+                        }) {
+                            Text("⚡ Show Now")
+                                .font(.system(size: 11.5, weight: .bold))
+                                .padding(.horizontal, 11)
+                                .padding(.vertical, 9)
+                                .background(RoundedRectangle(cornerRadius: 9).fill(Color(hex: "#00F2FE").opacity(0.18)))
+                                .overlay(RoundedRectangle(cornerRadius: 9).stroke(Color(hex: "#00F2FE").opacity(0.6), lineWidth: 1))
+                                .foregroundColor(Color(hex: "#7DD3FC"))
+                        }
+                        .buttonStyle(.plain)
+
+                        Button(action: {
+                            pushTickerState(action: "hide_now", toast: "Hidden until next cycle")
+                        }) {
+                            Text("🙈 Hide Now")
+                                .font(.system(size: 11.5, weight: .bold))
+                                .padding(.horizontal, 11)
+                                .padding(.vertical, 9)
+                                .background(RoundedRectangle(cornerRadius: 9).fill(Color.white.opacity(0.08)))
+                                .overlay(RoundedRectangle(cornerRadius: 9).stroke(Color.white.opacity(0.2), lineWidth: 1))
+                                .foregroundColor(.white.opacity(0.85))
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+                .padding(14)
+                .background(RoundedRectangle(cornerRadius: 12).fill(Color.white.opacity(0.045)))
+                .overlay(RoundedRectangle(cornerRadius: 12).stroke(Color(hex: "#F59E0B").opacity(0.35), lineWidth: 1))
+
+                // 2. Two-Column Main Controls Grid
+                HStack(alignment: .top, spacing: 14) {
+                    // LEFT COLUMN: Messages, Playlist Text & Socials
+                    VStack(spacing: 12) {
+                        // Live Track / Playlist & Built-In Modules
+                        VStack(alignment: .leading, spacing: 9) {
+                            Text("✨ LIVE TRACKLIST, PLAYLIST & AUTO MODULES")
+                                .font(.system(size: 11, weight: .heavy, design: .monospaced))
+                                .foregroundColor(Color(hex: "#FDE68A"))
+
+                            Toggle(isOn: $includeWebsitePromo) {
+                                Text("🌐 Show Live Track / Playlist Promo (jkmclaren.com)")
+                                    .font(.system(size: 12, weight: .semibold))
+                                    .foregroundColor(.white)
+                            }
+                            .toggleStyle(.checkbox)
+                            .onChange(of: includeWebsitePromo) { _ in if isHydrated { pushTickerState() } }
+
+                            HStack(spacing: 6) {
+                                TextField("Live track & playlist text...", text: $websitePromoText)
+                                    .textFieldStyle(.roundedBorder)
+                                    .font(.system(size: 12))
+                                Button("Update") {
+                                    pushTickerState(toast: "Playlist promo updated!")
+                                }
+                                .buttonStyle(.borderedProminent)
+                                .tint(Color(hex: "#F59E0B"))
+                            }
+
+                            Toggle(isOn: $includeLiveTrack) {
+                                Text("🎧 Auto-Inject Currently Playing Track into Scroller")
+                                    .font(.system(size: 12, weight: .semibold))
+                                    .foregroundColor(.white)
+                            }
+                            .toggleStyle(.checkbox)
+                            .onChange(of: includeLiveTrack) { _ in if isHydrated { pushTickerState() } }
+
+                            Toggle(isOn: $includeSocials) {
+                                Text("📱 Show Follow on Socials with Platform Icons")
+                                    .font(.system(size: 12, weight: .semibold))
+                                    .foregroundColor(.white)
+                            }
+                            .toggleStyle(.checkbox)
+                            .onChange(of: includeSocials) { _ in if isHydrated { pushTickerState() } }
+                        }
+                        .padding(13)
+                        .background(RoundedRectangle(cornerRadius: 12).fill(Color.white.opacity(0.04)))
+                        .overlay(RoundedRectangle(cornerRadius: 12).stroke(Color.white.opacity(0.10), lineWidth: 1))
+
+                        // Additional Scrolling Text Builder
+                        VStack(alignment: .leading, spacing: 9) {
+                            Text("💬 ADDITIONAL SCROLLING TEXT")
+                                .font(.system(size: 11, weight: .heavy, design: .monospaced))
+                                .foregroundColor(Color(hex: "#00FFCC"))
+
+                            // Quick-add chips
+                            HStack(spacing: 6) {
+                                quickAddChip("+ Playlist", text: "For full live track & playlist — see jkmclaren.com")
+                                quickAddChip("+ Shoutout", text: "Drop a message in chat & let me know where you're tuned in from!")
+                                quickAddChip("+ Archive", text: "Past live sets, tracklists & upcoming shows at jkmclaren.com")
+                            }
+
+                            HStack(spacing: 6) {
+                                TextField("Type additional message to scroll...", text: $newMessageInput)
+                                    .textFieldStyle(.roundedBorder)
+                                    .font(.system(size: 12))
+                                    .onSubmit { addNewCustomMessage() }
+                                Button(action: addNewCustomMessage) {
+                                    Text("+ Add")
+                                        .font(.system(size: 11.5, weight: .bold))
+                                        .padding(.horizontal, 12)
+                                        .padding(.vertical, 5)
+                                        .background(RoundedRectangle(cornerRadius: 6).fill(Color(hex: "#00FFCC").opacity(0.20)))
+                                        .overlay(RoundedRectangle(cornerRadius: 6).stroke(Color(hex: "#00FFCC"), lineWidth: 1))
+                                        .foregroundColor(Color(hex: "#00FFCC"))
+                                }
+                                .buttonStyle(.plain)
+                            }
+
+                            if customMessages.isEmpty {
+                                Text("No extra messages added yet. Add any custom shoutouts, gig dates, or playlist promos above.")
+                                    .font(.system(size: 11))
+                                    .foregroundColor(Color.white.opacity(0.45))
+                                    .padding(.vertical, 4)
+                            } else {
+                                VStack(spacing: 6) {
+                                    ForEach(Array(customMessages.enumerated()), id: \.offset) { idx, msg in
+                                        HStack(spacing: 8) {
+                                            Text("✦")
+                                                .foregroundColor(Color(hex: "#F59E0B"))
+                                            Text(msg)
+                                                .font(.system(size: 11.5, weight: .medium))
+                                                .foregroundColor(.white)
+                                                .lineLimit(2)
+                                            Spacer()
+                                            Button(action: {
+                                                customMessages.remove(at: idx)
+                                                pushTickerState(toast: "Removed message")
+                                            }) {
+                                                Text("✕")
+                                                    .font(.system(size: 10, weight: .bold))
+                                                    .foregroundColor(Color(hex: "#FCA5A5"))
+                                                    .padding(.horizontal, 6)
+                                                    .padding(.vertical, 3)
+                                                    .background(RoundedRectangle(cornerRadius: 4).fill(Color(hex: "#EF4444").opacity(0.18)))
+                                            }
+                                            .buttonStyle(.plain)
+                                        }
+                                        .padding(.horizontal, 9)
+                                        .padding(.vertical, 6)
+                                        .background(RoundedRectangle(cornerRadius: 7).fill(Color.black.opacity(0.32)))
+                                        .overlay(RoundedRectangle(cornerRadius: 7).stroke(Color.white.opacity(0.08), lineWidth: 1))
+                                    }
+                                }
+                            }
+                        }
+                        .padding(13)
+                        .background(RoundedRectangle(cornerRadius: 12).fill(Color.white.opacity(0.04)))
+                        .overlay(RoundedRectangle(cornerRadius: 12).stroke(Color.white.opacity(0.10), lineWidth: 1))
+
+                        // OBS Browser Source URL & Destinations
+                        VStack(alignment: .leading, spacing: 8) {
+                            Text("📡 OBS BROWSER SOURCE & DESTINATIONS")
+                                .font(.system(size: 11, weight: .heavy, design: .monospaced))
+                                .foregroundColor(Color(hex: "#7DD3FC"))
+
+                            HStack(spacing: 12) {
+                                Toggle("📺 Overlay on VFX / OBS Scene", isOn: $showOnVfx)
+                                    .toggleStyle(.checkbox)
+                                    .font(.system(size: 11.5, weight: .semibold))
+                                    .foregroundColor(.white)
+                                    .onChange(of: showOnVfx) { _ in if isHydrated { pushTickerState() } }
+
+                                Toggle("🌐 Standalone /ticker Source", isOn: $showOnStandalone)
+                                    .toggleStyle(.checkbox)
+                                    .font(.system(size: 11.5, weight: .semibold))
+                                    .foregroundColor(.white)
+                                    .onChange(of: showOnStandalone) { _ in if isHydrated { pushTickerState() } }
+                            }
+
+                            HStack(spacing: 8) {
+                                Text("http://localhost:8080/ticker")
+                                    .font(.system(size: 11.5, weight: .bold, design: .monospaced))
+                                    .foregroundColor(Color(hex: "#00FFCC"))
+                                    .padding(.horizontal, 9)
+                                    .padding(.vertical, 6)
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                                    .background(RoundedRectangle(cornerRadius: 6).fill(Color.black.opacity(0.45)))
+                                    .overlay(RoundedRectangle(cornerRadius: 6).stroke(Color.white.opacity(0.14), lineWidth: 1))
+
+                                Button("📋 Copy URL") {
+                                    NSPasteboard.general.clearContents()
+                                    NSPasteboard.general.setString("http://localhost:8080/ticker", forType: .string)
+                                    statusMsg = "📋 Copied http://localhost:8080/ticker to clipboard"
+                                }
+                                .buttonStyle(.bordered)
+
+                                Button("👁️ Preview") {
+                                    if let u = URL(string: "http://localhost:8080/ticker") {
+                                        NSWorkspace.shared.open(u)
+                                    }
+                                }
+                                .buttonStyle(.bordered)
+                            }
+                        }
+                        .padding(13)
+                        .background(RoundedRectangle(cornerRadius: 12).fill(Color.white.opacity(0.04)))
+                        .overlay(RoundedRectangle(cornerRadius: 12).stroke(Color.white.opacity(0.10), lineWidth: 1))
+                    }
+                    .frame(maxWidth: .infinity)
+
+                    // RIGHT COLUMN: Auto-Schedule, Position & Styling
+                    VStack(spacing: 12) {
+                        // Auto-Cycle Schedule Card
+                        VStack(alignment: .leading, spacing: 10) {
+                            Text("⏱️ AUTO-CYCLE SCHEDULE")
+                                .font(.system(size: 11, weight: .heavy, design: .monospaced))
+                                .foregroundColor(Color(hex: "#00FFCC"))
+
+                            Picker("Schedule Mode", selection: $scheduleMode) {
+                                Text("⏱️ Auto-Cycle Timer").tag("interval")
+                                Text("🔒 Always Visible").tag("always")
+                            }
+                            .pickerStyle(.segmented)
+                            .onChange(of: scheduleMode) { _ in if isHydrated { pushTickerState(toast: "Schedule mode updated") } }
+
+                            if scheduleMode == "interval" {
+                                HStack(spacing: 12) {
+                                    VStack(alignment: .leading, spacing: 4) {
+                                        Text("SHOW FOR (MINS)")
+                                            .font(.system(size: 9.5, weight: .bold, design: .monospaced))
+                                            .foregroundColor(Color.white.opacity(0.65))
+                                        Stepper(value: $showMinutes, in: 0.5...30, step: 0.5) {
+                                            Text(showMinutes == floor(showMinutes) ? "\(Int(showMinutes)) min" : String(format: "%.1f min", showMinutes))
+                                                .font(.system(size: 13, weight: .heavy, design: .monospaced))
+                                                .foregroundColor(Color(hex: "#00FFCC"))
+                                        }
+                                        .onChange(of: showMinutes) { _ in if isHydrated { pushTickerState() } }
+                                    }
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+
+                                    VStack(alignment: .leading, spacing: 4) {
+                                        Text("COME BACK EVERY (MINS)")
+                                            .font(.system(size: 9.5, weight: .bold, design: .monospaced))
+                                            .foregroundColor(Color.white.opacity(0.65))
+                                        Stepper(value: $intervalMinutes, in: 2...120, step: 1) {
+                                            Text("\(Int(intervalMinutes)) min")
+                                                .font(.system(size: 13, weight: .heavy, design: .monospaced))
+                                                .foregroundColor(Color(hex: "#F59E0B"))
+                                        }
+                                        .onChange(of: intervalMinutes) { _ in if isHydrated { pushTickerState() } }
+                                    }
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                                }
+
+                                // Quick Schedule Presets
+                                HStack(spacing: 6) {
+                                    schedulePresetBtn("2m / 15m", show: 2, every: 15)
+                                    schedulePresetBtn("1m / 10m", show: 1, every: 10)
+                                    schedulePresetBtn("3m / 20m", show: 3, every: 20)
+                                    schedulePresetBtn("5m / 30m", show: 5, every: 30)
+                                }
+                            }
+                        }
+                        .padding(13)
+                        .background(RoundedRectangle(cornerRadius: 12).fill(Color(hex: "#00FFCC").opacity(0.05)))
+                        .overlay(RoundedRectangle(cornerRadius: 12).stroke(Color(hex: "#00FFCC").opacity(0.28), lineWidth: 1))
+
+                        // Screen Position Card (Top / Bottom / Lower Third)
+                        VStack(alignment: .leading, spacing: 9) {
+                            Text("📍 SCREEN POSITION")
+                                .font(.system(size: 11, weight: .heavy, design: .monospaced))
+                                .foregroundColor(Color(hex: "#FDE68A"))
+
+                            HStack(spacing: 8) {
+                                positionButton("⬆️ Top", value: "top")
+                                positionButton("⬇️ Bottom", value: "bottom")
+                                positionButton("↕️ Lower 3rd", value: "lower-third")
+                            }
+                        }
+                        .padding(13)
+                        .background(RoundedRectangle(cornerRadius: 12).fill(Color.white.opacity(0.04)))
+                        .overlay(RoundedRectangle(cornerRadius: 12).stroke(Color.white.opacity(0.10), lineWidth: 1))
+
+                        // Website Typography, Colours & Speed Card
+                        VStack(alignment: .leading, spacing: 10) {
+                            Text("🎨 WEBSITE STYLE, COLOURS & SPEED")
+                                .font(.system(size: 11, weight: .heavy, design: .monospaced))
+                                .foregroundColor(Color(hex: "#D8B4FE"))
+
+                            VStack(alignment: .leading, spacing: 4) {
+                                Text("TEXT COLOUR")
+                                    .font(.system(size: 9.5, weight: .bold, design: .monospaced))
+                                    .foregroundColor(Color.white.opacity(0.6))
+                                HStack(spacing: 6) {
+                                    ForEach(colorSwatches, id: \.1) { name, hex in
+                                        swatchButton(name: name, hex: hex, selected: textColor.lowercased() == hex) {
+                                            textColor = hex
+                                            pushTickerState()
+                                        }
+                                    }
+                                }
+                            }
+
+                            VStack(alignment: .leading, spacing: 4) {
+                                Text("ACCENT & ICON COLOUR")
+                                    .font(.system(size: 9.5, weight: .bold, design: .monospaced))
+                                    .foregroundColor(Color.white.opacity(0.6))
+                                HStack(spacing: 6) {
+                                    ForEach(colorSwatches, id: \.1) { name, hex in
+                                        swatchButton(name: name, hex: hex, selected: accentColor.lowercased() == hex) {
+                                            accentColor = hex
+                                            pushTickerState()
+                                        }
+                                    }
+                                }
+                            }
+
+                            HStack(spacing: 10) {
+                                VStack(alignment: .leading, spacing: 3) {
+                                    Text("FONT (JKMCLAREN.COM)")
+                                        .font(.system(size: 9, weight: .bold, design: .monospaced))
+                                        .foregroundColor(Color.white.opacity(0.6))
+                                    Picker("Font", selection: $fontFamily) {
+                                        ForEach(fontChoices, id: \.1) { label, val in
+                                            Text(label).tag(val)
+                                        }
+                                    }
+                                    .labelsHidden()
+                                    .onChange(of: fontFamily) { _ in if isHydrated { pushTickerState() } }
+                                }
+
+                                VStack(alignment: .leading, spacing: 3) {
+                                    Text("BAR STYLE")
+                                        .font(.system(size: 9, weight: .bold, design: .monospaced))
+                                        .foregroundColor(Color.white.opacity(0.6))
+                                    Picker("Bar Style", selection: $barStyle) {
+                                        ForEach(styleChoices, id: \.1) { label, val in
+                                            Text(label).tag(val)
+                                        }
+                                    }
+                                    .labelsHidden()
+                                    .onChange(of: barStyle) { _ in if isHydrated { pushTickerState() } }
+                                }
+                            }
+
+                            HStack {
+                                Text("Font Size: \(Int(fontSize))px")
+                                    .font(.system(size: 11, weight: .semibold, design: .monospaced))
+                                    .foregroundColor(.white.opacity(0.85))
+                                    .frame(width: 118, alignment: .leading)
+                                Slider(value: $fontSize, in: 16...44, step: 1) { editing in
+                                    if !editing { pushTickerState() }
+                                }
+                                .tint(Color(hex: "#00FFCC"))
+                            }
+
+                            HStack {
+                                Text("Speed: \(Int(speed)) px/s")
+                                    .font(.system(size: 11, weight: .semibold, design: .monospaced))
+                                    .foregroundColor(.white.opacity(0.85))
+                                    .frame(width: 118, alignment: .leading)
+                                Slider(value: $speed, in: 30...180, step: 5) { editing in
+                                    if !editing { pushTickerState() }
+                                }
+                                .tint(Color(hex: "#F59E0B"))
+                            }
+                        }
+                        .padding(13)
+                        .background(RoundedRectangle(cornerRadius: 12).fill(Color.white.opacity(0.04)))
+                        .overlay(RoundedRectangle(cornerRadius: 12).stroke(Color.white.opacity(0.10), lineWidth: 1))
+                    }
+                    .frame(maxWidth: .infinity)
+                }
+            }
+            .padding(.bottom, 12)
+        }
+        .onAppear {
+            fetchTickerState()
+            pollTimer?.invalidate()
+            pollTimer = Timer.scheduledTimer(withTimeInterval: 1.0, repeats: true) { _ in
+                DispatchQueue.main.async {
+                    nowMs = Date().timeIntervalSince1970 * 1000.0
+                    if Int(nowMs / 1000.0) % 3 == 0 {
+                        fetchTickerState(silent: true)
+                    }
+                }
+            }
+        }
+        .onDisappear {
+            pollTimer?.invalidate()
+            pollTimer = nil
+        }
+    }
+
+    private func quickAddChip(_ title: String, text: String) -> some View {
+        Button(action: {
+            if !customMessages.contains(text) {
+                customMessages.append(text)
+                pushTickerState(toast: "Added to scroller!")
+            }
+        }) {
+            Text(title)
+                .font(.system(size: 10.5, weight: .bold))
+                .padding(.horizontal, 8)
+                .padding(.vertical, 4)
+                .background(RoundedRectangle(cornerRadius: 6).fill(Color(hex: "#F59E0B").opacity(0.16)))
+                .overlay(RoundedRectangle(cornerRadius: 6).stroke(Color(hex: "#F59E0B").opacity(0.45), lineWidth: 1))
+                .foregroundColor(Color(hex: "#FDE68A"))
+        }
+        .buttonStyle(.plain)
+    }
+
+    private func schedulePresetBtn(_ label: String, show: Double, every: Double) -> some View {
+        let isMatch = abs(showMinutes - show) < 0.01 && abs(intervalMinutes - every) < 0.01
+        return Button(action: {
+            showMinutes = show
+            intervalMinutes = every
+            pushTickerState(toast: "Schedule set: \(label)")
+        }) {
+            Text(label)
+                .font(.system(size: 10.5, weight: .bold, design: .monospaced))
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 5)
+                .background(RoundedRectangle(cornerRadius: 6).fill(isMatch ? Color(hex: "#00FFCC").opacity(0.22) : Color.white.opacity(0.06)))
+                .overlay(RoundedRectangle(cornerRadius: 6).stroke(isMatch ? Color(hex: "#00FFCC") : Color.white.opacity(0.14), lineWidth: 1))
+                .foregroundColor(isMatch ? Color(hex: "#00FFCC") : .white.opacity(0.8))
+        }
+        .buttonStyle(.plain)
+    }
+
+    private func positionButton(_ label: String, value: String) -> some View {
+        let active = position == value
+        return Button(action: {
+            position = value
+            pushTickerState(toast: "Position set to \(label)")
+        }) {
+            Text(label)
+                .font(.system(size: 12, weight: .bold))
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 8)
+                .background(RoundedRectangle(cornerRadius: 8).fill(active ? Color(hex: "#F59E0B").opacity(0.24) : Color.white.opacity(0.06)))
+                .overlay(RoundedRectangle(cornerRadius: 8).stroke(active ? Color(hex: "#F59E0B") : Color.white.opacity(0.14), lineWidth: 1))
+                .foregroundColor(active ? Color(hex: "#FDE68A") : .white.opacity(0.75))
+        }
+        .buttonStyle(.plain)
+    }
+
+    private func swatchButton(name: String, hex: String, selected: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Circle()
+                .fill(Color(hex: hex))
+                .frame(width: 22, height: 22)
+                .overlay(Circle().stroke(selected ? Color.white : Color.white.opacity(0.25), lineWidth: selected ? 2.5 : 1))
+                .shadow(color: selected ? Color(hex: hex).opacity(0.7) : .clear, radius: 4)
+        }
+        .buttonStyle(.plain)
+        .help(name)
+    }
+
+    private func addNewCustomMessage() {
+        let clean = newMessageInput.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !clean.isEmpty else { return }
+        customMessages.append(clean)
+        newMessageInput = ""
+        pushTickerState(toast: "Message pushed live!")
+    }
+
+    private func applyTickerDict(_ t: [String: Any]) {
+        if let v = t["enabled"] as? Bool { enabled = v }
+        if let v = t["currentlyVisible"] as? Bool { currentlyVisible = v }
+        if let v = t["phase"] as? String { phase = v }
+        if let v = t["nextPhaseAt"] as? Double { nextPhaseAtMs = v }
+        if let v = t["showOnVfx"] as? Bool { showOnVfx = v }
+        if let v = t["showOnStandalone"] as? Bool { showOnStandalone = v }
+        if let v = t["includeWebsitePromo"] as? Bool { includeWebsitePromo = v }
+        if let v = t["websitePromoText"] as? String, !v.isEmpty { websitePromoText = v }
+        if let v = t["includeSocials"] as? Bool { includeSocials = v }
+        if let v = t["includeLiveTrack"] as? Bool { includeLiveTrack = v }
+        if let v = t["customMessages"] as? [String] { customMessages = v }
+        if let v = t["position"] as? String { position = v }
+        if let v = t["scheduleMode"] as? String { scheduleMode = v }
+        if let v = t["showMinutes"] as? Double { showMinutes = v }
+        else if let v = t["showMinutes"] as? Int { showMinutes = Double(v) }
+        if let v = t["intervalMinutes"] as? Double { intervalMinutes = v }
+        else if let v = t["intervalMinutes"] as? Int { intervalMinutes = Double(v) }
+        if let v = t["textColor"] as? String { textColor = v }
+        if let v = t["accentColor"] as? String { accentColor = v }
+        if let v = t["barStyle"] as? String { barStyle = v }
+        if let v = t["fontFamily"] as? String { fontFamily = v }
+        if let v = t["fontSize"] as? Double { fontSize = v }
+        else if let v = t["fontSize"] as? Int { fontSize = Double(v) }
+        if let v = t["speed"] as? Double { speed = v }
+        else if let v = t["speed"] as? Int { speed = Double(v) }
+        if let v = t["barOpacity"] as? Double { barOpacity = v }
+        if let s = t["socials"] as? [String: Any] {
+            if let v = s["instagram"] as? String { igHandle = v }
+            if let v = s["facebook"] as? String { fbHandle = v }
+            if let v = s["mixcloud"] as? String { mcHandle = v }
+            if let v = s["soundcloud"] as? String { scHandle = v }
+            if let v = s["website"] as? String { webDomain = v }
+        }
+        isHydrated = true
+    }
+
+    private func fetchTickerState(silent: Bool = false) {
+        guard let url = URL(string: "http://localhost:8080/api/ticker") else { return }
+        URLSession.shared.dataTask(with: url) { data, _, _ in
+            guard let data = data,
+                  let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+                  let t = json["ticker"] as? [String: Any] else { return }
+            DispatchQueue.main.async {
+                if !silent {
+                    applyTickerDict(t)
+                } else {
+                    // Silent poll only syncs live runtime schedule/visibility without disturbing typing!
+                    if let v = t["enabled"] as? Bool { enabled = v }
+                    if let v = t["currentlyVisible"] as? Bool { currentlyVisible = v }
+                    if let v = t["phase"] as? String { phase = v }
+                    if let v = t["nextPhaseAt"] as? Double { nextPhaseAtMs = v }
+                }
+            }
+        }.resume()
+    }
+
+    private func pushTickerState(action: String? = nil, toast: String? = nil) {
+        guard let url = URL(string: "http://localhost:8080/api/ticker") else { return }
+        var req = URLRequest(url: url)
+        req.httpMethod = "POST"
+        req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        var payload: [String: Any] = [
+            "enabled": enabled,
+            "showOnVfx": showOnVfx,
+            "showOnStandalone": showOnStandalone,
+            "includeWebsitePromo": includeWebsitePromo,
+            "websitePromoText": websitePromoText,
+            "includeSocials": includeSocials,
+            "includeLiveTrack": includeLiveTrack,
+            "customMessages": customMessages,
+            "position": position,
+            "scheduleMode": scheduleMode,
+            "showMinutes": showMinutes,
+            "intervalMinutes": intervalMinutes,
+            "textColor": textColor,
+            "accentColor": accentColor,
+            "barStyle": barStyle,
+            "fontFamily": fontFamily,
+            "fontSize": Int(fontSize),
+            "speed": Int(speed),
+            "barOpacity": barOpacity,
+            "socials": [
+                "instagram": igHandle,
+                "facebook": fbHandle,
+                "mixcloud": mcHandle,
+                "soundcloud": scHandle,
+                "website": webDomain
+            ]
+        ]
+        if let action = action { payload["action"] = action }
+        req.httpBody = try? JSONSerialization.data(withJSONObject: payload)
+        URLSession.shared.dataTask(with: req) { data, _, err in
+            DispatchQueue.main.async {
+                if err != nil {
+                    statusMsg = "⚠️ Bridge (:8080) offline — start Bridge to sync OBS"
+                    return
+                }
+                if let data = data,
+                   let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+                   let t = json["ticker"] as? [String: Any] {
+                    applyTickerDict(t)
+                }
+                if let toast = toast {
+                    statusMsg = "✅ \(toast)"
+                }
+            }
+        }.resume()
     }
 }
 

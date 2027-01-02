@@ -3225,11 +3225,16 @@
                     <span class="hud-badge" id="ticker-status-badge" style="background:rgba(255,255,255,0.05); color:#8c95ad; border-color:#323542;">STANDBY</span>
                 </div>
 
-                <!-- Master Broadcast Power & Destination Switches -->
+                <!-- Master Broadcast Power, Auto-Schedule & Instant Overrides -->
                 <div class="hud-section" style="background:#13151d; border:1px solid #282c3a; border-radius:6px; padding:9px 10px;">
                     <button type="button" class="ticker-master-btn" id="btn-ticker-master-toggle">⚪ START SCROLLING TICKER</button>
                     <input type="checkbox" id="chk-ticker-enabled" style="display:none;" />
-                    <div style="display:grid; grid-template-columns:1fr 1fr; gap:6px; margin-top:8px;">
+                    <div id="ticker-schedule-status" style="margin-top:6px; font-family:'JetBrains Mono',monospace; font-size:9px; font-weight:700; color:#8c95ad; text-align:center;">Ticker is OFF</div>
+                    <div style="display:grid; grid-template-columns:1fr 1fr; gap:6px; margin-top:6px;">
+                        <button type="button" id="btn-ticker-show-now" class="btn-mini" style="background:rgba(0,255,136,0.16); border:1px solid #00ff88; color:#00ff88; font-size:9px; font-weight:800; padding:5px 8px; border-radius:4px; cursor:pointer;">⚡ SHOW NOW</button>
+                        <button type="button" id="btn-ticker-hide-now" class="btn-mini" style="background:rgba(255,255,255,0.06); border:1px solid rgba(255,255,255,0.22); color:#cbd5e1; font-size:9px; font-weight:800; padding:5px 8px; border-radius:4px; cursor:pointer;">🙈 HIDE NOW</button>
+                    </div>
+                    <div style="display:grid; grid-template-columns:1fr 1fr; gap:6px; margin-top:7px;">
                         <label style="display:flex; align-items:center; gap:6px; font-size:9px; color:#dce4f7; cursor:pointer;">
                             <input type="checkbox" id="chk-ticker-on-vfx" checked style="accent-color:#00ffcc;" />
                             <span>📺 Overlay on VFX / OBS Scene</span>
@@ -3238,6 +3243,27 @@
                             <input type="checkbox" id="chk-ticker-on-standalone" checked style="accent-color:#f59e0b;" />
                             <span>🌐 Standalone OBS Source</span>
                         </label>
+                    </div>
+                </div>
+
+                <!-- Configurable Auto-Schedule (e.g. Show 2 mins, return every 15 mins) -->
+                <div class="hud-section" style="background:rgba(0,255,204,0.05); border:1px solid rgba(0,255,204,0.28); border-radius:6px; padding:8px 10px;">
+                    <div class="hud-row" style="margin-bottom:5px;">
+                        <span class="hud-label" style="color:#7efce0;">⏱️ AUTO-CYCLE SCHEDULE</span>
+                        <select id="select-ticker-schedule-mode" class="hud-select" style="width:155px;">
+                            <option value="interval" selected>⏱️ Auto-Cycle Timer</option>
+                            <option value="always">🔒 Always Visible</option>
+                        </select>
+                    </div>
+                    <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">
+                        <div>
+                            <div class="hud-label" style="margin-bottom:2px;">SHOW FOR (MINS)</div>
+                            <input type="number" id="input-ticker-show-mins" min="0.5" max="60" step="0.5" value="2" style="width:100%; background:#090b12; border:1px solid #2d3345; color:#00ffcc; font-family:'JetBrains Mono',monospace; font-size:10.5px; font-weight:800; padding:4px 7px; border-radius:4px;" />
+                        </div>
+                        <div>
+                            <div class="hud-label" style="margin-bottom:2px;">COME BACK EVERY (MINS)</div>
+                            <input type="number" id="input-ticker-interval-mins" min="1" max="180" step="1" value="15" style="width:100%; background:#090b12; border:1px solid #2d3345; color:#f59e0b; font-family:'JetBrains Mono',monospace; font-size:10.5px; font-weight:800; padding:4px 7px; border-radius:4px;" />
+                        </div>
                     </div>
                 </div>
 
@@ -3251,41 +3277,60 @@
                         <button type="button" id="btn-copy-ticker-url" class="btn-mini" style="background:rgba(0,255,204,0.16); border:1px solid #00ffcc; color:#00ffcc; font-size:8.5px; font-weight:800; padding:5px 8px; border-radius:4px; cursor:pointer;">📋 COPY</button>
                         <button type="button" id="btn-open-ticker-preview" class="btn-mini" style="background:rgba(245,158,11,0.18); border:1px solid #f59e0b; color:#fde68a; font-size:8.5px; font-weight:800; padding:5px 8px; border-radius:4px; cursor:pointer;">👁️ TEST</button>
                     </div>
-                    <div style="font-size:8px; color:#9aa5bf; margin-top:4px;">Add in OBS as a <strong>Browser Source (1920×1080 or 1920×120)</strong> with transparent background — updates live across all OBS scenes!</div>
                 </div>
 
                 <!-- Built-In Website, Socials & Live Track Rotation Switches -->
                 <div class="hud-section" style="background:#13151d; border:1px solid #282c3a; border-radius:6px; padding:8px 10px;">
                     <div class="hud-row" style="margin-bottom:5px;">
-                        <span class="hud-label">✨ AUTO-ROTATING MESSAGE MODULES</span>
+                        <span class="hud-label">✨ LIVE TRACKLIST, PLAYLIST &amp; SOCIALS</span>
                     </div>
                     <div style="display:flex; flex-direction:column; gap:5px; font-size:9.5px; color:#e5ecff;">
                         <label style="display:flex; align-items:center; gap:7px; cursor:pointer;">
                             <input type="checkbox" id="chk-ticker-preset-web" checked style="accent-color:#f59e0b;" />
-                            <span>🌐 Website Live Tracklist Promo (<strong>jkmclaren.com</strong>)</span>
+                            <span>🌐 Live Tracklist / Playlist Text (<strong>jkmclaren.com</strong>)</span>
                         </label>
+                        <input type="text" id="input-ticker-web-promo" value="Live track &amp; playlist updated in real time — see jkmclaren.com" placeholder="e.g. Live track & playlist — see jkmclaren.com" style="width:100%; background:#090b12; border:1px solid #2d3345; color:#fde68a; font-family:'Space Grotesk',sans-serif; font-size:10px; padding:5px 7px; border-radius:4px;" />
                         <label style="display:flex; align-items:center; gap:7px; cursor:pointer;">
                             <input type="checkbox" id="chk-ticker-preset-socials" checked style="accent-color:#f59e0b;" />
-                            <span>📱 Follow on Socials with Platform Icons (IG • FB • Mixcloud • SoundCloud)</span>
+                            <span>📱 Follow on Socials with Icons (IG • FB • Mixcloud • SoundCloud)</span>
                         </label>
                         <label style="display:flex; align-items:center; gap:7px; cursor:pointer;">
                             <input type="checkbox" id="chk-ticker-preset-track" checked style="accent-color:#00ffcc;" />
-                            <span>🎧 Auto-Inject Currently Playing Track into Ticker</span>
+                            <span>🎧 Auto-Inject Currently Playing Track into Scroller</span>
                         </label>
                     </div>
                 </div>
 
-                <!-- Custom Live Message Queue -->
+                <!-- Additional Scrolling Messages + Quick-Add Chips -->
                 <div class="hud-section" style="background:#13151d; border:1px solid #282c3a; border-radius:6px; padding:8px 10px;">
                     <div class="hud-row" style="margin-bottom:4px;">
-                        <span class="hud-label">💬 CUSTOM LIVE MESSAGES (ONE PER LINE)</span>
+                        <span class="hud-label">💬 ADDITIONAL SCROLLING TEXT (ONE LINE PER MESSAGE)</span>
                     </div>
-                    <textarea id="input-ticker-custom" rows="3" placeholder="e.g. Shoutout to everyone locked in tonight!&#10;Next live show Saturday 8PM GMT on 4TheMusic" style="width:100%; background:#090b12; border:1px solid #2d3345; color:#ffffff; font-family:'Space Grotesk',sans-serif; font-size:10.5px; padding:6px 8px; border-radius:4px; resize:vertical;"></textarea>
-                    <button type="button" id="btn-ticker-push-custom" style="margin-top:6px; width:100%; padding:6px 10px; border-radius:4px; border:1px solid #00ffcc; background:rgba(0,255,204,0.16); color:#00ffcc; font-family:'JetBrains Mono',monospace; font-size:9.5px; font-weight:800; cursor:pointer;">🚀 PUSH MESSAGE &amp; SOCIALS LIVE</button>
+                    <div style="display:flex; flex-wrap:wrap; gap:4px; margin-bottom:5px;">
+                        <button type="button" class="btn-mini" data-ticker-quick-add="For full live track &amp; playlist — see jkmclaren.com" style="font-size:8px; padding:2px 6px; background:rgba(245,158,11,0.16); border:1px solid rgba(245,158,11,0.45); color:#fde68a; border-radius:3px; cursor:pointer;">+ Playlist Text</button>
+                        <button type="button" class="btn-mini" data-ticker-quick-add="Drop a comment &amp; let me know where you're listening from!" style="font-size:8px; padding:2px 6px; background:rgba(0,255,204,0.12); border:1px solid rgba(0,255,204,0.35); color:#7efce0; border-radius:3px; cursor:pointer;">+ Shoutout</button>
+                        <button type="button" class="btn-mini" data-ticker-quick-add="Catch past sets, mixes &amp; upcoming dates at jkmclaren.com" style="font-size:8px; padding:2px 6px; background:rgba(56,189,248,0.14); border:1px solid rgba(56,189,248,0.4); color:#bae6fd; border-radius:3px; cursor:pointer;">+ Set Archive</button>
+                    </div>
+                    <textarea id="input-ticker-custom" rows="3" placeholder="Add any extra scrolling messages here (one per line)..." style="width:100%; background:#090b12; border:1px solid #2d3345; color:#ffffff; font-family:'Space Grotesk',sans-serif; font-size:10.5px; padding:6px 8px; border-radius:4px; resize:vertical;"></textarea>
+                    <button type="button" id="btn-ticker-push-custom" style="margin-top:6px; width:100%; padding:6px 10px; border-radius:4px; border:1px solid #00ffcc; background:rgba(0,255,204,0.16); color:#00ffcc; font-family:'JetBrains Mono',monospace; font-size:9.5px; font-weight:800; cursor:pointer;">🚀 PUSH MESSAGE &amp; SETTINGS LIVE</button>
                 </div>
 
-                <!-- Website Typography, Colour & Layout Styling -->
+                <!-- Screen Position (1-Click Top / Bottom / Lower Third) & Website Typography -->
                 <div class="hud-section" style="background:#13151d; border:1px solid #282c3a; border-radius:6px; padding:8px 10px;">
+                    <div class="hud-row" style="margin-bottom:5px;">
+                        <span class="hud-label">📍 SCREEN POSITION</span>
+                    </div>
+                    <div style="display:grid; grid-template-columns:1fr 1fr 1fr; gap:5px; margin-bottom:8px;">
+                        <button type="button" class="active-speed-preset-btn" data-ticker-pos="top" style="padding:5px 6px; font-size:9px; font-weight:800;">⬆️ TOP</button>
+                        <button type="button" class="active-speed-preset-btn active" data-ticker-pos="bottom" style="padding:5px 6px; font-size:9px; font-weight:800;">⬇️ BOTTOM</button>
+                        <button type="button" class="active-speed-preset-btn" data-ticker-pos="lower-third" style="padding:5px 6px; font-size:9px; font-weight:800;">↕️ LOWER 3RD</button>
+                    </div>
+                    <select id="select-ticker-position" style="display:none;">
+                        <option value="bottom" selected>Bottom Edge</option>
+                        <option value="lower-third">Lower Third</option>
+                        <option value="top">Top Edge</option>
+                    </select>
+
                     <div class="hud-row" style="margin-bottom:6px;">
                         <span class="hud-label">🎨 WEBSITE TYPOGRAPHY &amp; COLOUR STYLE</span>
                     </div>
@@ -3334,14 +3379,6 @@
                         </div>
                     </div>
 
-                    <div class="hud-row" style="margin-bottom:3px;">
-                        <span class="hud-label">POSITION</span>
-                        <select id="select-ticker-position" class="hud-select" style="width:140px;">
-                            <option value="bottom" selected>Bottom Edge</option>
-                            <option value="lower-third">Lower Third (Raised)</option>
-                            <option value="top">Top Edge</option>
-                        </select>
-                    </div>
                     <div class="hud-row" style="margin-top:5px;">
                         <span class="hud-label">FONT SIZE</span>
                         <span class="hud-val" id="val-ticker-size" style="color:#00ffcc;">24px</span>
