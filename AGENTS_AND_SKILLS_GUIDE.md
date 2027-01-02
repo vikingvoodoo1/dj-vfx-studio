@@ -136,7 +136,7 @@ These agents run after every build (`npm run build`) and can be called standalon
   - Dispatches email advisory to `jari@kuhanen.co.uk` via system MTA / mail transport.
 * **Execution:** `npm run security:audit` (in either repository) or invoke subagent `security-vulnerability-auditor`.
 
-### 3.5 🧹 `mac-hygiene-guardian` ([`scripts/mac-hygiene-purge.mjs`](file:///Users/jarikuhanen/agy/dj-vfx-studio/scripts/mac-hygiene-purge.mjs))
+### 3.5 🧹 `mac-hygiene-guardian` (Standalone repo: [`../mac-hygiene/scripts/mac-hygiene-purge.mjs`](file:///Users/jarikuhanen/agy/mac-hygiene/scripts/mac-hygiene-purge.mjs))
 * **Mission:** Prevents macOS disk-space outages and background bloat by safely purging recurring temp/cache buildup and alerting if free disk space drops below 35 GiB.
 * **Safe Automated Purge Targets (never touches user documents, music, recordings, or open files):**
   - Stale `djvfx-bench-*` / `djdiag-*` temporary Chromium profiles (>30 min old).
@@ -146,7 +146,7 @@ These agents run after every build (`npm run build`) and can be called standalon
   - Stale Sleeve Disco Prep decoded `.wav` cache (`Audio` / `DJ Edit Cache` >7 days old when app is closed; preserves mixes/settings).
   - Oversized auto-regenerating dev/app caches (`ShipIt`, `Codex`, `helpd`, `~/.npm`, user `DerivedData`/`CoreSimulator`).
 * **Watchdogs & Periodic Scheduling:**
-  - Runs automatically daily at **11:00 AM** via `~/Library/LaunchAgents/com.djvfx.mac-hygiene.plist`, logging to `~/Library/Logs/dj-vfx-mac-hygiene.log`.
+  - Runs automatically daily at **11:00 AM** via `~/Library/LaunchAgents/com.machygiene.daily.plist`, logging to `~/Library/Logs/mac-hygiene.log` (or interactively via `/Applications/Mac Hygiene.app`).
   - Sends a macOS notification if free space drops below 35 GiB, if `~/Music/PN Backup` (>5 GiB), `Sleeve Disco Prep/Audio` (>10 GiB), `MixSleuth` cache (>25 GiB), Xcode/Simulator bloat, or `CleanMyMac5.HealthMonitor` (>80% CPU) spikes, or when >500 MiB is reclaimed.
 * **Execution:** `npm run hygiene:check` (dry-run), `npm run hygiene:purge` (clean now), `npm run hygiene:schedule` (enable daily LaunchAgent), `npm run hygiene:unschedule` (disable).
 
