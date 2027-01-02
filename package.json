@@ -34,6 +34,8 @@
     "hygiene:purge": "node scripts/mac-hygiene-purge.mjs --purge",
     "hygiene:schedule": "node scripts/mac-hygiene-purge.mjs --install-schedule",
     "hygiene:unschedule": "node scripts/mac-hygiene-purge.mjs --uninstall-schedule",
+    "hygiene:app:build": "bash scripts/build-mac-hygiene-app.sh",
+    "hygiene:app": "open \"DJ VFX Mac Hygiene.app\"",
     "preview": "vite preview",
     "electron:dev": "electron electron/main.cjs --dev",
     "electron:launcher": "electron electron/main.cjs --dev --launcher",
