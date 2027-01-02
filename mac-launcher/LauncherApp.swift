@@ -2228,22 +2228,47 @@ final class VFXLauncherController: ObservableObject {
         return pids.count
     }
 
-    private nonisolated func resetChromeProfileWindowPlacement(profileDir: String) {
-        let prefsPath = "\(profileDir)/Default/Preferences"
-        guard FileManager.default.fileExists(atPath: prefsPath),
-              let data = try? Data(contentsOf: URL(fileURLWithPath: prefsPath)),
-              var json = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] else {
-            return
+    private nonisolated func prepareChromeProfileForLaunch(
+        profileDir: String,
+        bLeft: Int,
+        bTop: Int,
+        bRight: Int,
+        bBottom: Int
+    ) {
+        let fm = FileManager.default
+        let defaultDir = "\(profileDir)/Default"
+        try? fm.createDirectory(atPath: defaultDir, withIntermediateDirectories: true)
+        let prefsPath = "\(defaultDir)/Preferences"
+
+        var json: [String: Any] = [:]
+        if fm.fileExists(atPath: prefsPath),
+           let data = try? Data(contentsOf: URL(fileURLWithPath: prefsPath)),
+           let parsed = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] {
+            json = parsed
         }
-        if var browserDict = json["browser"] as? [String: Any] {
-            browserDict.removeValue(forKey: "window_placement")
-            json["browser"] = browserDict
-        }
-        if var profileDict = json["profile"] as? [String: Any] {
-            profileDict["exit_type"] = "Normal"
-            profileDict["exited_cleanly"] = true
-            json["profile"] = profileDict
-        }
+
+        // Disable Chrome's macOS "Always Show Toolbar in Full Screen" so the URL bar & tabs NEVER reappear
+        // and seed exact target external display window_placement so Chrome opens straight on that monitor!
+        var browserDict = (json["browser"] as? [String: Any]) ?? [:]
+        browserDict["show_fullscreen_toolbar"] = false
+        browserDict["window_placement"] = [
+            "left": bLeft,
+            "top": bTop,
+            "right": bRight,
+            "bottom": bBottom,
+            "maximized": true,
+            "work_area_left": bLeft,
+            "work_area_top": bTop,
+            "work_area_right": bRight,
+            "work_area_bottom": bBottom
+        ]
+        json["browser"] = browserDict
+
+        var profileDict = (json["profile"] as? [String: Any]) ?? [:]
+        profileDict["exit_type"] = "Normal"
+        profileDict["exited_cleanly"] = true
+        json["profile"] = profileDict
+
         if let updated = try? JSONSerialization.data(withJSONObject: json) {
             try? updated.write(to: URL(fileURLWithPath: prefsPath), options: .atomic)
         }
@@ -2283,11 +2308,17 @@ final class VFXLauncherController: ObservableObject {
                 _ = self.terminateDedicatedChrome(profileDir: profileDir)
 
                 try? FileManager.default.createDirectory(atPath: profileDir, withIntermediateDirectories: true)
-                self.resetChromeProfileWindowPlacement(profileDir: profileDir)
+                self.prepareChromeProfileForLaunch(
+                    profileDir: profileDir,
+                    bLeft: bLeft,
+                    bTop: bTop,
+                    bRight: bRight,
+                    bBottom: bBottom
+                )
 
                 // Launch an isolated Chrome window via LaunchServices (`open -na`) directly on the exact target display.
-                // Works 100% reliably with ZERO Automation (-1743) and ZERO Accessibility requirements, and honors
-                // --window-position / --window-size / --start-fullscreen on Built-in Retina, TV, and external monitors!
+                // For Full Screen Stage mode (`useFullscreen`), use `--app=<url>` + `--kiosk` so BOTH the Chrome URL/tab bar
+                // AND the macOS Menu Bar + Dock are completely hidden on external screens (zero Accessibility required!).
                 var openArgs: [String] = [
                     "-na", "Google Chrome",
                     "--args",
@@ -2298,14 +2329,16 @@ final class VFXLauncherController: ObservableObject {
                     "--disable-session-crashed-bubble",
                     "--disable-features=ChromeWhatsNewUI",
                     "--autoplay-policy=no-user-gesture-required",
-                    "--new-window",
                     "--window-position=\(bLeft),\(bTop)",
                     "--window-size=\(targetW),\(targetH)"
                 ]
                 if useFullscreen {
-                    openArgs.append("--start-fullscreen")
+                    openArgs.append("--kiosk")
+                    openArgs.append("--app=\(urlString)")
+                } else {
+                    openArgs.append("--new-window")
+                    openArgs.append(urlString)
                 }
-                openArgs.append(urlString)
 
                 let openProc = Process()
                 openProc.executableURL = URL(fileURLWithPath: "/usr/bin/open")
