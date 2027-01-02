@@ -8,6 +8,8 @@
 //      with Bridge-authoritative timer, live countdown & Show/Hide Now overrides!
 // =============================================================================
 
+import { initPreflightChecklistModal } from './preflight-checklist-modal.js';
+
 const STORAGE_KEY = 'dj_vfx_obs_ticker_state_v2';
 
 export const DEFAULT_TICKER_STATE = {
@@ -33,6 +35,19 @@ export const DEFAULT_TICKER_STATE = {
     currentlyVisible: false,
     phase: 'off',
     nextPhaseAt: 0,
+    autoColorMatch: true,
+    obsSceneName: '',
+    autoTheme: null,
+    outroEnabled: true,
+    outroLeadMinutes: 5,
+    outroHeadline: 'THANK YOU FOR TUNING IN!',
+    outroSubtext: 'Full tracklist, mixes & upcoming shows at jkmclaren.com',
+    outroVisible: false,
+    outroMode: 'off',
+    outroShowTitle: '',
+    outroStation: '',
+    outroNextShow: '',
+    outroRemainingSec: 0,
     socials: {
         instagram: '@jkmclaren',
         facebook: '@jkmclaren',
@@ -182,15 +197,84 @@ export function initObsTickerController({ sendBridgeMessage, showToast, isContro
         }
     }
 
+    function getActivePalette() {
+        if (state.autoColorMatch && state.autoTheme && state.autoTheme.accent) {
+            return {
+                accent: state.autoTheme.accent,
+                secondary: state.autoTheme.secondary || state.autoTheme.accent,
+                textColor: state.autoTheme.textColor || '#ffffff',
+                bgTint: state.autoTheme.bgTint || 'rgba(5, 6, 11, 0.84)'
+            };
+        }
+        const op = state.barOpacity !== undefined ? Number(state.barOpacity) : 0.80;
+        return {
+            accent: state.accentColor || '#f59e0b',
+            secondary: '#ff5a1f',
+            textColor: state.textColor || '#ffffff',
+            bgTint: `rgba(5, 6, 11, ${op})`
+        };
+    }
+
+    function renderOutroOverlay(pal) {
+        const outroEl = document.getElementById('obs-outro-overlay');
+        if (!outroEl) return;
+        const showHere = Boolean(state.outroVisible && state.showOnVfx && !isControllerMode);
+        outroEl.className = `obs-outro-overlay${showHere ? ' visible' : ''}`;
+        outroEl.style.setProperty('--outro-accent', pal.accent);
+        outroEl.style.setProperty('--outro-secondary', pal.secondary);
+        outroEl.style.setProperty('--outro-text', pal.textColor);
+        outroEl.style.setProperty('--outro-bg', pal.bgTint);
+
+        const showPill = document.getElementById('obs-outro-show-pill');
+        const cdPill = document.getElementById('obs-outro-countdown-pill');
+        const headEl = document.getElementById('obs-outro-headline');
+        const subEl = document.getElementById('obs-outro-subtext');
+        const footEl = document.getElementById('obs-outro-footer');
+
+        if (showPill) {
+            showPill.textContent = state.outroShowTitle
+                ? `🙏 ${state.outroShowTitle}${state.outroStation ? ` • ${state.outroStation}` : ''}`
+                : '🙏 JKMCLAREN LIVE BROADCAST';
+        }
+        if (cdPill) {
+            if (state.outroRemainingSec > 0) {
+                const m = Math.floor(state.outroRemainingSec / 60);
+                const s = state.outroRemainingSec % 60;
+                cdPill.style.display = 'inline-flex';
+                cdPill.textContent = `⏱️ FINAL ${m}:${String(s).padStart(2, '0')}`;
+            } else {
+                cdPill.style.display = 'none';
+            }
+        }
+        if (headEl) headEl.textContent = (state.outroHeadline && state.outroHeadline.trim()) || 'THANK YOU FOR TUNING IN!';
+        if (subEl) {
+            const rawSub = (state.outroSubtext && state.outroSubtext.trim()) || 'Full tracklist, mixes & upcoming shows at jkmclaren.com';
+            subEl.innerHTML = escHtml(rawSub).replace(/(jkmclaren\.com)/gi, '<strong>$1</strong>');
+        }
+        if (footEl) {
+            const s = state.socials || DEFAULT_TICKER_STATE.socials;
+            const chips = [];
+            if (s.website) chips.push(`<span class="obs-outro-chip">${SVG_ICONS.web} ${escHtml(s.website)}</span>`);
+            if (s.instagram) chips.push(`<span class="obs-outro-chip">${SVG_ICONS.ig} ${escHtml(s.instagram)}</span>`);
+            if (s.mixcloud) chips.push(`<span class="obs-outro-chip">${SVG_ICONS.mc} ${escHtml(s.mixcloud)}</span>`);
+            if (state.outroNextShow) chips.push(`<span class="obs-outro-next-chip">📅 ${escHtml(state.outroNextShow)}</span>`);
+            footEl.innerHTML = chips.join('');
+        }
+    }
+
     function renderOverlay() {
         updateCountdownStatusUI();
+        const pal = getActivePalette();
+        renderOutroOverlay(pal);
         if (!overlayEl || !segA || !segB || !trackEl) return;
 
         const isVis = state.currentlyVisible !== undefined ? Boolean(state.currentlyVisible) : Boolean(state.enabled);
-        const showHere = Boolean(state.enabled && isVis && state.showOnVfx && !isControllerMode);
+        const showHere = Boolean(!state.outroVisible && state.enabled && isVis && state.showOnVfx && !isControllerMode);
         overlayEl.className = `obs-ticker-overlay pos-${state.position || 'bottom'} style-${state.barStyle || 'glass'}${showHere ? ' visible' : ''}`;
-        overlayEl.style.setProperty('--ticker-text', state.textColor || '#ffffff');
-        overlayEl.style.setProperty('--ticker-accent', state.accentColor || '#f59e0b');
+        overlayEl.style.setProperty('--ticker-text', pal.textColor);
+        overlayEl.style.setProperty('--ticker-accent', pal.accent);
+        overlayEl.style.setProperty('--ticker-secondary', pal.secondary);
+        overlayEl.style.setProperty('--ticker-bg', pal.bgTint);
         overlayEl.style.setProperty('--ticker-font', state.fontFamily || "'Space Grotesk', sans-serif");
         overlayEl.style.setProperty('--ticker-size', `${Number(state.fontSize) || 24}px`);
         overlayEl.style.setProperty('--ticker-opacity', String(state.barOpacity !== undefined ? state.barOpacity : 0.80));
@@ -218,6 +302,42 @@ export function initObsTickerController({ sendBridgeMessage, showToast, isContro
         setChk('chk-ticker-preset-web', state.includeWebsitePromo);
         setChk('chk-ticker-preset-socials', state.includeSocials);
         setChk('chk-ticker-preset-track', state.includeLiveTrack);
+        setChk('chk-ticker-auto-color', state.autoColorMatch);
+        setChk('chk-ticker-outro-enabled', state.outroEnabled);
+
+        setVal('input-ticker-outro-mins', state.outroLeadMinutes ?? 5);
+        setVal('input-ticker-outro-headline', state.outroHeadline || DEFAULT_TICKER_STATE.outroHeadline);
+        setVal('input-ticker-outro-subtext', state.outroSubtext || DEFAULT_TICKER_STATE.outroSubtext);
+
+        const autoSwatch = document.getElementById('ticker-auto-color-preview');
+        if (autoSwatch) {
+            const theme = state.autoTheme;
+            if (state.autoColorMatch && theme) {
+                autoSwatch.innerHTML = `<span style="display:inline-block;width:9px;height:9px;border-radius:50%;background:${escHtml(theme.accent)};box-shadow:0 0 6px ${escHtml(theme.accent)};"></span> ${escHtml(theme.sourceLabel || 'Synced to Screen')}`;
+                autoSwatch.style.borderColor = theme.accent;
+                autoSwatch.style.color = '#f8fafc';
+            } else {
+                autoSwatch.textContent = 'Manual Colour Mode';
+                autoSwatch.style.borderColor = '#323542';
+                autoSwatch.style.color = '#94a3b8';
+            }
+        }
+
+        const outroStatusEl = document.getElementById('ticker-outro-status');
+        if (outroStatusEl) {
+            if (state.outroVisible) {
+                outroStatusEl.textContent = state.outroMode === 'auto'
+                    ? `🟢 LIVE ON OBS (Auto 5-Min Outro)`
+                    : '🟢 LIVE ON OBS (Manual Preview)';
+                outroStatusEl.style.color = '#4ade80';
+            } else if (state.outroEnabled) {
+                outroStatusEl.textContent = `⏳ Armed — triggers ${state.outroLeadMinutes || 5} min before show end`;
+                outroStatusEl.style.color = '#fde68a';
+            } else {
+                outroStatusEl.textContent = 'Outro Auto-Trigger OFF';
+                outroStatusEl.style.color = '#8c95ad';
+            }
+        }
 
         setVal('input-ticker-web-promo', state.websitePromoText || DEFAULT_TICKER_STATE.websitePromoText);
         setVal('input-ticker-custom', Array.isArray(state.customMessages) ? state.customMessages.join('\n') : '');
@@ -294,7 +414,9 @@ export function initObsTickerController({ sendBridgeMessage, showToast, isContro
             .catch(() => {});
 
         if (announce && typeof showToast === 'function') {
-            if (extraAction === 'show_now') showToast(`⚡ Ticker showing NOW for ${state.showMinutes} min`);
+            if (extraAction === 'outro_show') showToast('🙏 Thank-You Outro Overlay LIVE on OBS /ticker!');
+            else if (extraAction === 'outro_hide') showToast('🙈 Thank-You Outro Overlay hidden');
+            else if (extraAction === 'show_now') showToast(`⚡ Ticker showing NOW for ${state.showMinutes} min`);
             else if (extraAction === 'hide_now') showToast('🙈 Ticker hidden until next scheduled cycle');
             else showToast(state.enabled ? '📢 Scrolling Ticker updated LIVE across OBS' : '📢 Scrolling Ticker stopped');
         }
@@ -325,6 +447,29 @@ export function initObsTickerController({ sendBridgeMessage, showToast, isContro
         bindChk('chk-ticker-preset-web', 'includeWebsitePromo');
         bindChk('chk-ticker-preset-socials', 'includeSocials');
         bindChk('chk-ticker-preset-track', 'includeLiveTrack');
+        bindChk('chk-ticker-auto-color', 'autoColorMatch');
+        bindChk('chk-ticker-outro-enabled', 'outroEnabled');
+
+        const outroShowBtn = document.getElementById('btn-ticker-outro-show');
+        if (outroShowBtn) outroShowBtn.addEventListener('click', () => {
+            const hl = document.getElementById('input-ticker-outro-headline');
+            const sub = document.getElementById('input-ticker-outro-subtext');
+            if (hl) state.outroHeadline = hl.value.trim();
+            if (sub) state.outroSubtext = sub.value.trim();
+            pushState(true, 'outro_show');
+        });
+        const outroHideBtn = document.getElementById('btn-ticker-outro-hide');
+        if (outroHideBtn) outroHideBtn.addEventListener('click', () => pushState(true, 'outro_hide'));
+
+        bindVal('input-ticker-outro-mins', 'outroLeadMinutes', v => Math.max(1, Math.min(30, Number(v) || 5)));
+        ['input-ticker-outro-headline', 'input-ticker-outro-subtext'].forEach((id) => {
+            const el = document.getElementById(id);
+            if (el) el.addEventListener('change', () => {
+                if (id === 'input-ticker-outro-headline') state.outroHeadline = el.value.trim();
+                else state.outroSubtext = el.value.trim();
+                pushState(false);
+            });
+        });
 
         const bindVal = (id, key, transform = v => v) => {
             const el = document.getElementById(id);
@@ -438,6 +583,11 @@ export function initObsTickerController({ sendBridgeMessage, showToast, isContro
     wireControls();
     syncFormFromState();
     renderOverlay();
+
+    // Initialize 15-Minute Pre-Flight Show Checklist Modal (auto-triggers at T-15 min in Console)
+    if (!window.preflightChecklistController) {
+        window.preflightChecklistController = initPreflightChecklistModal({ showToast });
+    }
 
     // Refresh countdown text every 1s when schedule timer is active
     setInterval(() => {

@@ -457,6 +457,7 @@ import { FlightDeckService } from './flight-deck-service.js';
 import { createPadDeckService } from './pad-deck-routes.js';
 import { WebsiteLivePushService } from './website-live-push.js';
 import { WebsiteStatsService } from './website-stats-service.js';
+import { resolveAutoColorTheme } from './scene-color-themes.js';
 
 const websiteStatsService = new WebsiteStatsService();
 
@@ -542,6 +543,22 @@ let obsTickerState = {
     currentlyVisible: false,
     phase: 'off', // 'off' | 'always' | 'showing' | 'waiting'
     nextPhaseAt: 0,
+    // Auto-Color Match from OBS Scene & Active VFX Scene
+    autoColorMatch: true,
+    obsSceneName: '',
+    autoTheme: resolveAutoColorTheme({ vfxSceneIndex: 47, vfxSceneName: 'Studio Test Screen' }),
+    // Larger "Thank You for Tuning In" Outro Overlay (fires automatically 5 mins before scheduled end)
+    outroEnabled: true,
+    outroLeadMinutes: 5,
+    outroHeadline: 'THANK YOU FOR TUNING IN!',
+    outroSubtext: 'Full tracklist, mixes & upcoming shows at jkmclaren.com',
+    outroVisible: false,
+    outroMode: 'off', // 'off' | 'auto' | 'manual'
+    outroShowTitle: '',
+    outroStation: '',
+    outroNextShow: '',
+    outroRemainingSec: 0,
+    outroDismissedShowId: '',
     socials: {
         instagram: '@jkmclaren',
         facebook: '@jkmclaren',
@@ -611,6 +628,43 @@ function saveWhatsappShareState(patch = {}) {
     return whatsappShareState;
 }
 
+function refreshTickerAutoTheme({ broadcastIfChanged = true } = {}) {
+    const nextObsScene = (obsService && obsService.currentSceneName) ? obsService.currentSceneName : (obsTickerState.obsSceneName || '');
+    const fxIdx = (lastVfxTelemetry && Number.isFinite(lastVfxTelemetry.sceneIndex) && lastVfxTelemetry.sceneIndex >= 0)
+        ? lastVfxTelemetry.sceneIndex
+        : lastActiveFX;
+    const fxName = (lastVfxTelemetry && lastVfxTelemetry.sceneName) ? lastVfxTelemetry.sceneName : '';
+    const nextTheme = resolveAutoColorTheme({
+        obsSceneName: nextObsScene,
+        vfxSceneIndex: fxIdx,
+        vfxSceneName: fxName
+    });
+    const prev = obsTickerState.autoTheme || {};
+    const changed = (
+        obsTickerState.obsSceneName !== nextObsScene ||
+        prev.accent !== nextTheme.accent ||
+        prev.secondary !== nextTheme.secondary ||
+        prev.bgTint !== nextTheme.bgTint ||
+        prev.sourceLabel !== nextTheme.sourceLabel
+    );
+    obsTickerState.obsSceneName = nextObsScene;
+    obsTickerState.autoTheme = nextTheme;
+    if (changed && broadcastIfChanged) {
+        broadcast({ type: 'ticker_state', ticker: obsTickerState });
+    }
+    return changed;
+}
+
+function buildOutroScheduleMeta() {
+    const snap = websiteLivePushService.getScheduleSnapshot();
+    const live = snap?.liveScheduledShow || null;
+    const next = snap?.nextScheduledShow || null;
+    const nextLabel = next
+        ? `Next Live: ${next.title || next.station || 'Upcoming Show'}${next.dateLabel ? ` • ${next.dateLabel}` : ''}${next.time ? ` ${next.time}` : ''}`
+        : '';
+    return { live, next, nextLabel };
+}
+
 function applyTickerUpdate(patch = {}, { broadcastNow = true, excludeWs = null } = {}) {
     const prevEnabled = obsTickerState.enabled;
     const prevMode = obsTickerState.scheduleMode;
@@ -623,15 +677,36 @@ function applyTickerUpdate(patch = {}, { broadcastNow = true, excludeWs = null }
         ...cleanPatch,
         showMinutes: Math.max(0.25, Math.min(60, Number(cleanPatch.showMinutes ?? obsTickerState.showMinutes) || 2)),
         intervalMinutes: Math.max(1, Math.min(180, Number(cleanPatch.intervalMinutes ?? obsTickerState.intervalMinutes) || 15)),
+        outroLeadMinutes: Math.max(1, Math.min(30, Number(cleanPatch.outroLeadMinutes ?? obsTickerState.outroLeadMinutes) || 5)),
         socials: { ...obsTickerState.socials, ...(cleanPatch.socials || {}) }
     };
+
+    refreshTickerAutoTheme({ broadcastIfChanged: false });
 
     const now = Date.now();
     const showMs = obsTickerState.showMinutes * 60 * 1000;
     const intervalMs = Math.max(showMs + 10000, obsTickerState.intervalMinutes * 60 * 1000);
     const waitMs = Math.max(10000, intervalMs - showMs);
 
-    if (action === 'show_now') {
+    if (action === 'outro_show') {
+        const { live, nextLabel } = buildOutroScheduleMeta();
+        obsTickerState.outroVisible = true;
+        obsTickerState.outroMode = 'manual';
+        obsTickerState.outroShowTitle = live?.title || obsTickerState.outroShowTitle || 'Live DJ Session';
+        obsTickerState.outroStation = live?.station || obsTickerState.outroStation || '';
+        obsTickerState.outroNextShow = nextLabel || obsTickerState.outroNextShow || '';
+        obsTickerState.outroRemainingSec = (live?.expectedEndAtIso)
+            ? Math.max(0, Math.ceil((Date.parse(live.expectedEndAtIso) - now) / 1000))
+            : 0;
+    } else if (action === 'outro_hide') {
+        const { live } = buildOutroScheduleMeta();
+        if (obsTickerState.outroMode === 'auto' && live?.id) {
+            obsTickerState.outroDismissedShowId = `${live.id}_${live.date || ''}`;
+        }
+        obsTickerState.outroVisible = false;
+        obsTickerState.outroMode = 'off';
+        obsTickerState.outroRemainingSec = 0;
+    } else if (action === 'show_now') {
         obsTickerState.enabled = true;
         obsTickerState.currentlyVisible = true;
         if (obsTickerState.scheduleMode === 'interval') {
@@ -682,26 +757,64 @@ function applyTickerUpdate(patch = {}, { broadcastNow = true, excludeWs = null }
     return obsTickerState;
 }
 
-// Authoritative 1-second Bridge Auto-Schedule Timer (runs reliably even if Console is closed!)
+// Authoritative 1-second Bridge Auto-Schedule & 5-Min Outro Timer (runs reliably even if Console is closed!)
 setInterval(() => {
-    if (!obsTickerState.enabled || obsTickerState.scheduleMode !== 'interval' || !obsTickerState.nextPhaseAt) return;
     const now = Date.now();
-    if (now < obsTickerState.nextPhaseAt) return;
+    let dirty = false;
 
-    const showMs = Math.max(15000, (Number(obsTickerState.showMinutes) || 2) * 60 * 1000);
-    const intervalMs = Math.max(showMs + 10000, (Number(obsTickerState.intervalMinutes) || 15) * 60 * 1000);
-    const waitMs = Math.max(10000, intervalMs - showMs);
+    // 1. Regular scrolling ticker interval scheduler
+    if (obsTickerState.enabled && obsTickerState.scheduleMode === 'interval' && obsTickerState.nextPhaseAt && now >= obsTickerState.nextPhaseAt) {
+        const showMs = Math.max(15000, (Number(obsTickerState.showMinutes) || 2) * 60 * 1000);
+        const intervalMs = Math.max(showMs + 10000, (Number(obsTickerState.intervalMinutes) || 15) * 60 * 1000);
+        const waitMs = Math.max(10000, intervalMs - showMs);
 
-    if (obsTickerState.phase === 'showing') {
-        obsTickerState.currentlyVisible = false;
-        obsTickerState.phase = 'waiting';
-        obsTickerState.nextPhaseAt = now + waitMs;
-    } else {
-        obsTickerState.currentlyVisible = true;
-        obsTickerState.phase = 'showing';
-        obsTickerState.nextPhaseAt = now + showMs;
+        if (obsTickerState.phase === 'showing') {
+            obsTickerState.currentlyVisible = false;
+            obsTickerState.phase = 'waiting';
+            obsTickerState.nextPhaseAt = now + waitMs;
+        } else {
+            obsTickerState.currentlyVisible = true;
+            obsTickerState.phase = 'showing';
+            obsTickerState.nextPhaseAt = now + showMs;
+        }
+        dirty = true;
     }
-    broadcast({ type: 'ticker_state', ticker: obsTickerState });
+
+    // 2. Automatic "Thank You for Tuning In" Outro Overlay (fires N mins before scheduled show end!)
+    if (obsTickerState.outroEnabled && obsTickerState.outroMode !== 'manual') {
+        const { live, nextLabel } = buildOutroScheduleMeta();
+        const leadMs = Math.max(60000, (Number(obsTickerState.outroLeadMinutes) || 5) * 60 * 1000);
+        const endMs = (live && live.expectedEndAtIso) ? Date.parse(live.expectedEndAtIso) : 0;
+        const msUntilEnd = endMs ? (endMs - now) : -1;
+        const showKey = live ? `${live.id || live.title}_${live.date || ''}` : '';
+        const inOutroWindow = Boolean(
+            live && !live.preRecorded && live.isExactLive && msUntilEnd > 0 && msUntilEnd <= leadMs
+        );
+
+        if (inOutroWindow && obsTickerState.outroDismissedShowId !== showKey) {
+            const remSec = Math.max(0, Math.ceil(msUntilEnd / 1000));
+            const wasVisible = obsTickerState.outroVisible;
+            obsTickerState.outroVisible = true;
+            obsTickerState.outroMode = 'auto';
+            obsTickerState.outroShowTitle = live.title || 'Live DJ Session';
+            obsTickerState.outroStation = live.station || '';
+            obsTickerState.outroNextShow = nextLabel || '';
+            // Broadcast immediately on enter, and every 5s to keep countdown synced without chatter
+            if (!wasVisible || Math.abs((obsTickerState.outroRemainingSec || 0) - remSec) >= 5) {
+                obsTickerState.outroRemainingSec = remSec;
+                dirty = true;
+            }
+        } else if (obsTickerState.outroMode === 'auto' && obsTickerState.outroVisible) {
+            obsTickerState.outroVisible = false;
+            obsTickerState.outroMode = 'off';
+            obsTickerState.outroRemainingSec = 0;
+            dirty = true;
+        }
+    }
+
+    if (dirty) {
+        broadcast({ type: 'ticker_state', ticker: obsTickerState });
+    }
 }, 1000);
 
 // Setup HTTP + WebSocket Server
@@ -785,6 +898,55 @@ const server = http.createServer(async (req, res) => {
             });
             return;
         }
+    }
+
+    // Pre-Flight Show Checklist Unified Status API (/api/preflight/status)
+    if (reqUrl.pathname === '/api/preflight/status') {
+        res.setHeader('Access-Control-Allow-Origin', '*');
+        const allDecks = Array.from(deckStatuses.values());
+        const hwOnline = Boolean(connectedDevices.size > 0 || isHardwareOnline || allDecks.some(d => d.isHardware && (d.play || d.title)));
+        const primary = getPrimaryOnAirDeck();
+        const sched = websiteLivePushService.getScheduleSnapshot();
+        const wpStatus = websiteLivePushService.getPublicStatus();
+        const obsSt = obsService.getStatus();
+        const buttSt = buttService.getStatus();
+        const hueSt = hueService.getStatus();
+        const dmxSt = dmxService.getStatus();
+        res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-cache' });
+        res.end(JSON.stringify({
+            ok: true,
+            nowIso: new Date().toISOString(),
+            schedule: sched,
+            decks: {
+                online: hwOnline,
+                deviceCount: connectedDevices.size,
+                deviceName: (connectedDevices.size > 0 ? Array.from(connectedDevices.values())[0] : '') || (hwOnline ? 'Denon Prime' : ''),
+                loadedTitle: (primary && primary.title) ? primary.title : '',
+                loadedArtist: (primary && primary.artist) ? primary.artist : '',
+                play: Boolean(primary && primary.play)
+            },
+            obs: obsSt,
+            butt: buttSt,
+            lighting: {
+                hueConnected: Boolean(hueSt.connected || hueSt.bridgeIp),
+                hueEnabled: Boolean(hueSt.enabled),
+                dmxConnected: Boolean(dmxSt.connected)
+            },
+            websitePush: {
+                mode: wpStatus.mode,
+                isPushingLive: wpStatus.isPushingLive,
+                secretConfigured: wpStatus.secretConfigured,
+                endpointUrl: wpStatus.endpointUrl
+            },
+            ticker: {
+                enabled: Boolean(obsTickerState.enabled),
+                outroEnabled: Boolean(obsTickerState.outroEnabled),
+                outroLeadMinutes: obsTickerState.outroLeadMinutes,
+                autoColorMatch: Boolean(obsTickerState.autoColorMatch),
+                autoThemeLabel: obsTickerState.autoTheme?.sourceLabel || ''
+            }
+        }));
+        return;
     }
 
     // Handle Live On-Air Deck Telemetry REST API (/api/decks/live) for Native Launchers
@@ -1598,6 +1760,7 @@ obsService.on('scene_change', (sceneName) => {
             sceneName
         });
     }
+    refreshTickerAutoTheme({ broadcastIfChanged: true });
 });
 obsService.start();
 
@@ -1735,6 +1898,7 @@ wss.on('connection', (ws, req) => {
                     memMb: Number(msg.memMb) || 0,
                     updatedAt: Date.now()
                 };
+                refreshTickerAutoTheme({ broadcastIfChanged: true });
                 return;
             }
             if (padDeckService.handleWsMessage(ws, msg)) {
@@ -1922,9 +2086,14 @@ wss.on('connection', (ws, req) => {
                 applyTickerUpdate(msg.ticker, { broadcastNow: true, excludeWs: ws });
             } else if (msg.type === 'set_fx') {
                 lastActiveFX = msg.fx;
+                if (Number.isFinite(Number(msg.fx))) {
+                    lastVfxTelemetry.sceneIndex = Number(msg.fx);
+                    if (typeof msg.sceneName === 'string') lastVfxTelemetry.sceneName = msg.sceneName;
+                }
                 saveBridgeState();
                 globalSyncState.set('set_fx', msg);
                 relayToOthers(ws, msg);
+                refreshTickerAutoTheme({ broadcastIfChanged: true });
             } else if (msg.type === 'set_bpm') {
                 lastBpm = msg.bpm;
                 relayToOthers(ws, msg);

@@ -8660,6 +8660,14 @@ struct ObsTickerControlView: View {
     @State private var speed: Double = 65
     @State private var barOpacity: Double = 0.80
 
+    @State private var autoColorMatch: Bool = true
+    @State private var autoThemeLabel: String = "Synced to Screen"
+    @State private var outroEnabled: Bool = true
+    @State private var outroLeadMinutes: Double = 5.0
+    @State private var outroHeadline: String = "THANK YOU FOR TUNING IN!"
+    @State private var outroSubtext: String = "Full tracklist, mixes & upcoming shows at jkmclaren.com"
+    @State private var outroVisible: Bool = false
+
     @State private var igHandle: String = "@jkmclaren"
     @State private var fbHandle: String = "@jkmclaren"
     @State private var mcHandle: String = "mixcloud.com/jkmclaren"
@@ -8802,6 +8810,77 @@ struct ObsTickerControlView: View {
                 .padding(14)
                 .background(RoundedRectangle(cornerRadius: 12).fill(Color.white.opacity(0.045)))
                 .overlay(RoundedRectangle(cornerRadius: 12).stroke(Color(hex: "#F59E0B").opacity(0.35), lineWidth: 1))
+
+                // 1B. Larger "Thank You for Tuning In" 5-Min End-of-Set Outro & Auto-Color Card
+                HStack(spacing: 14) {
+                    VStack(alignment: .leading, spacing: 6) {
+                        HStack(spacing: 8) {
+                            Text("🙏 5-MIN END-OF-SET THANK-YOU OVERLAY (LARGER OBS CARD)")
+                                .font(.system(size: 11, weight: .heavy, design: .monospaced))
+                                .foregroundColor(Color(hex: "#FDE68A"))
+                            Toggle("Auto-Fire", isOn: $outroEnabled)
+                                .toggleStyle(.checkbox)
+                                .font(.system(size: 11, weight: .bold))
+                                .foregroundColor(.white)
+                                .onChange(of: outroEnabled) { _ in if isHydrated { pushTickerState() } }
+                            Spacer()
+                            Toggle("🎨 Auto-Match Screen Colours (\(autoThemeLabel))", isOn: $autoColorMatch)
+                                .toggleStyle(.checkbox)
+                                .font(.system(size: 11, weight: .bold))
+                                .foregroundColor(Color(hex: "#7DD3FC"))
+                                .onChange(of: autoColorMatch) { _ in if isHydrated { pushTickerState(toast: autoColorMatch ? "Auto-Color Match ON" : "Manual Colour Mode") } }
+                        }
+
+                        HStack(spacing: 8) {
+                            HStack(spacing: 4) {
+                                Text("Lead:")
+                                    .font(.system(size: 11, weight: .semibold))
+                                    .foregroundColor(.white.opacity(0.7))
+                                TextField("5", value: $outroLeadMinutes, format: .number)
+                                    .textFieldStyle(.roundedBorder)
+                                    .frame(width: 44)
+                                Text("min")
+                                    .font(.system(size: 11))
+                                    .foregroundColor(.white.opacity(0.7))
+                            }
+                            TextField("Headline...", text: $outroHeadline)
+                                .textFieldStyle(.roundedBorder)
+                                .font(.system(size: 11.5, weight: .bold))
+                            TextField("Subtext...", text: $outroSubtext)
+                                .textFieldStyle(.roundedBorder)
+                                .font(.system(size: 11))
+
+                            Button(action: {
+                                pushTickerState(action: "outro_show", toast: "Thank-You Outro LIVE on OBS /ticker!")
+                            }) {
+                                Text(outroVisible ? "🟢 OUTRO LIVE" : "🙏 Show Outro")
+                                    .font(.system(size: 11, weight: .heavy))
+                                    .padding(.horizontal, 10)
+                                    .padding(.vertical, 6)
+                                    .background(RoundedRectangle(cornerRadius: 7).fill(Color(hex: "#F59E0B").opacity(0.24)))
+                                    .overlay(RoundedRectangle(cornerRadius: 7).stroke(Color(hex: "#F59E0B"), lineWidth: 1))
+                                    .foregroundColor(Color(hex: "#FFFBEB"))
+                            }
+                            .buttonStyle(.plain)
+
+                            Button(action: {
+                                pushTickerState(action: "outro_hide", toast: "Thank-You Outro hidden")
+                            }) {
+                                Text("🙈 Hide")
+                                    .font(.system(size: 11, weight: .bold))
+                                    .padding(.horizontal, 9)
+                                    .padding(.vertical, 6)
+                                    .background(RoundedRectangle(cornerRadius: 7).fill(Color.white.opacity(0.08)))
+                                    .overlay(RoundedRectangle(cornerRadius: 7).stroke(Color.white.opacity(0.2), lineWidth: 1))
+                                    .foregroundColor(.white.opacity(0.85))
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                }
+                .padding(12)
+                .background(RoundedRectangle(cornerRadius: 12).fill(Color(hex: "#F59E0B").opacity(0.07)))
+                .overlay(RoundedRectangle(cornerRadius: 12).stroke(Color(hex: "#F59E0B").opacity(0.32), lineWidth: 1))
 
                 // 2. Two-Column Main Controls Grid
                 HStack(alignment: .top, spacing: 14) {
@@ -9258,6 +9337,16 @@ struct ObsTickerControlView: View {
         if let v = t["speed"] as? Double { speed = v }
         else if let v = t["speed"] as? Int { speed = Double(v) }
         if let v = t["barOpacity"] as? Double { barOpacity = v }
+        if let v = t["autoColorMatch"] as? Bool { autoColorMatch = v }
+        if let theme = t["autoTheme"] as? [String: Any], let lbl = theme["sourceLabel"] as? String, !lbl.isEmpty {
+            autoThemeLabel = lbl
+        }
+        if let v = t["outroEnabled"] as? Bool { outroEnabled = v }
+        if let v = t["outroLeadMinutes"] as? Double { outroLeadMinutes = v }
+        else if let v = t["outroLeadMinutes"] as? Int { outroLeadMinutes = Double(v) }
+        if let v = t["outroHeadline"] as? String, !v.isEmpty { outroHeadline = v }
+        if let v = t["outroSubtext"] as? String, !v.isEmpty { outroSubtext = v }
+        if let v = t["outroVisible"] as? Bool { outroVisible = v }
         if let s = t["socials"] as? [String: Any] {
             if let v = s["instagram"] as? String { igHandle = v }
             if let v = s["facebook"] as? String { fbHandle = v }
@@ -9283,6 +9372,10 @@ struct ObsTickerControlView: View {
                     if let v = t["currentlyVisible"] as? Bool { currentlyVisible = v }
                     if let v = t["phase"] as? String { phase = v }
                     if let v = t["nextPhaseAt"] as? Double { nextPhaseAtMs = v }
+                    if let v = t["outroVisible"] as? Bool { outroVisible = v }
+                    if let theme = t["autoTheme"] as? [String: Any], let lbl = theme["sourceLabel"] as? String, !lbl.isEmpty {
+                        autoThemeLabel = lbl
+                    }
                 }
             }
         }.resume()
@@ -9313,6 +9406,11 @@ struct ObsTickerControlView: View {
             "fontSize": Int(fontSize),
             "speed": Int(speed),
             "barOpacity": barOpacity,
+            "autoColorMatch": autoColorMatch,
+            "outroEnabled": outroEnabled,
+            "outroLeadMinutes": outroLeadMinutes,
+            "outroHeadline": outroHeadline,
+            "outroSubtext": outroSubtext,
             "socials": [
                 "instagram": igHandle,
                 "facebook": fbHandle,

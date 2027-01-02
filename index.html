@@ -438,6 +438,7 @@
                         <span class="console-status-pill badge-cyan" id="console-badge-obs" title="OBS Studio Feed Status">📡 OBS</span>
                         <span class="console-status-pill badge-green" id="console-badge-net" title="Network &amp; Bridge Connection Status">🌐 NET</span>
                         <span class="console-status-pill badge-dim" id="console-badge-ticker" style="cursor:pointer;" title="OBS Scrolling Ticker Status (Click to open Ticker Controls)" onclick="const t=document.querySelector('.activity-tab[data-tab=ticker]'); if(t) t.click();">📢 OFF</span>
+                        <span class="console-status-pill badge-cyan" id="console-badge-preflight" style="cursor:pointer;" title="Pre-Flight Show Checklist (Auto-opens 15 mins before show — click to open anytime)">✈️ CHECK</span>
                         <button class="btn-stage-advisor-glowing" id="btn-open-stage-advisor" title="Open Studio Setup &amp; Stage Readiness Advisor [Alt+A]" onclick="if(window.openStageAdvisorModal)window.openStageAdvisorModal();">
                             <span class="advisor-shield-icon">
                                 <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="#00ffcc" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
@@ -3274,6 +3275,33 @@
                     </div>
                 </div>
 
+                <!-- Larger "Thank You for Tuning In" 5-Min End-of-Set Outro Overlay -->
+                <div class="hud-section" style="background:rgba(245,158,11,0.08); border:1px solid rgba(245,158,11,0.38); border-radius:6px; padding:8px 10px;">
+                    <div class="hud-row" style="margin-bottom:5px;">
+                        <span class="hud-label" style="color:#fde68a;">🙏 END-OF-SET "THANK YOU" OVERLAY (LARGER OBS CARD)</span>
+                        <label style="display:flex; align-items:center; gap:5px; font-size:9px; color:#fde68a; cursor:pointer; font-weight:700;">
+                            <input type="checkbox" id="chk-ticker-outro-enabled" checked style="accent-color:#f59e0b;" />
+                            <span>Auto-Fire</span>
+                        </label>
+                    </div>
+                    <div id="ticker-outro-status" style="font-family:'JetBrains Mono',monospace; font-size:8.5px; color:#fde68a; margin-bottom:6px;">⏳ Armed — triggers 5 min before show end</div>
+                    <div style="display:grid; grid-template-columns:88px 1fr; gap:6px; margin-bottom:5px;">
+                        <div>
+                            <div class="hud-label" style="margin-bottom:2px;">MINS BEFORE END</div>
+                            <input type="number" id="input-ticker-outro-mins" min="1" max="30" step="1" value="5" style="width:100%; background:#090b12; border:1px solid #2d3345; color:#fde68a; font-family:'JetBrains Mono',monospace; font-size:10.5px; font-weight:800; padding:4px 6px; border-radius:4px;" />
+                        </div>
+                        <div>
+                            <div class="hud-label" style="margin-bottom:2px;">LARGE HEADLINE</div>
+                            <input type="text" id="input-ticker-outro-headline" value="THANK YOU FOR TUNING IN!" style="width:100%; background:#090b12; border:1px solid #2d3345; color:#ffffff; font-size:10px; font-weight:700; padding:4px 7px; border-radius:4px;" />
+                        </div>
+                    </div>
+                    <input type="text" id="input-ticker-outro-subtext" value="Full tracklist, mixes &amp; upcoming shows at jkmclaren.com" placeholder="Sub-message..." style="width:100%; background:#090b12; border:1px solid #2d3345; color:#cbd5e1; font-size:9.5px; padding:4px 7px; border-radius:4px; margin-bottom:6px;" />
+                    <div style="display:grid; grid-template-columns:1fr 1fr; gap:6px;">
+                        <button type="button" id="btn-ticker-outro-show" class="btn-mini" style="background:rgba(245,158,11,0.22); border:1px solid #f59e0b; color:#fffbeb; font-size:9px; font-weight:800; padding:5px 8px; border-radius:4px; cursor:pointer;">🙏 SHOW OUTRO NOW</button>
+                        <button type="button" id="btn-ticker-outro-hide" class="btn-mini" style="background:rgba(255,255,255,0.06); border:1px solid rgba(255,255,255,0.22); color:#cbd5e1; font-size:9px; font-weight:800; padding:5px 8px; border-radius:4px; cursor:pointer;">🙈 HIDE OUTRO</button>
+                    </div>
+                </div>
+
                 <!-- Standalone OBS Browser Source URL for ANY other OBS Scene -->
                 <div class="hud-section" style="background:rgba(245,158,11,0.07); border:1px solid rgba(245,158,11,0.32); border-radius:6px; padding:8px 10px;">
                     <div class="hud-row" style="margin-bottom:4px;">
@@ -3340,6 +3368,13 @@
 
                     <div class="hud-row" style="margin-bottom:6px;">
                         <span class="hud-label">🎨 WEBSITE TYPOGRAPHY &amp; COLOUR STYLE</span>
+                    </div>
+                    <div style="display:flex; align-items:center; justify-content:space-between; gap:6px; padding:6px 8px; margin-bottom:8px; border-radius:5px; background:rgba(56,189,248,0.08); border:1px solid rgba(56,189,248,0.32);">
+                        <label style="display:flex; align-items:center; gap:6px; font-size:9.5px; font-weight:700; color:#e0f2fe; cursor:pointer;">
+                            <input type="checkbox" id="chk-ticker-auto-color" checked style="accent-color:#38bdf8;" />
+                            <span>✨ Auto-Match Screen Colours (OBS &amp; VFX Scene)</span>
+                        </label>
+                        <span id="ticker-auto-color-preview" style="display:inline-flex; align-items:center; gap:5px; font-size:8.5px; font-weight:700; padding:2px 7px; border-radius:999px; border:1px solid #38bdf8; background:rgba(0,0,0,0.4); color:#f8fafc; white-space:nowrap;">Synced</span>
                     </div>
                     <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-bottom:7px;">
                         <div>
@@ -5068,6 +5103,19 @@
                 <div class="obs-ticker-segment" id="obs-ticker-seg-a"></div>
                 <div class="obs-ticker-segment" id="obs-ticker-seg-b" aria-hidden="true"></div>
             </div>
+        </div>
+    </div>
+
+    <!-- Larger "Thank You for Tuning In" 5-Min End-of-Set Outro Overlay (In-Stage Mirror) -->
+    <div id="obs-outro-overlay" class="obs-outro-overlay" aria-live="polite">
+        <div class="obs-outro-card">
+            <div class="obs-outro-eyebrow-row">
+                <span class="obs-outro-pill" id="obs-outro-show-pill">🙏 JKMCLAREN LIVE BROADCAST</span>
+                <span class="obs-outro-countdown" id="obs-outro-countdown-pill" style="display:none;">⏱️ FINAL 5:00</span>
+            </div>
+            <div class="obs-outro-headline" id="obs-outro-headline">THANK YOU FOR TUNING IN!</div>
+            <div class="obs-outro-subtext" id="obs-outro-subtext">Full tracklist, mixes &amp; upcoming shows at <strong>jkmclaren.com</strong></div>
+            <div class="obs-outro-footer" id="obs-outro-footer"></div>
         </div>
     </div>
 
