@@ -1,19 +1,16 @@
 // =============================================================================
 // MOONLIT FROZEN LAKE (FX 45 / SCENE 46)
-// Full-Screen Photorealistic 60 FPS WebGL/Metal Nordic Winter Nightscape:
+// Full-Screen Photorealistic 60 FPS Nordic Nightscape with Swaying Realistic Pines:
 //   - Unified Clip-Space Full-Screen Nordic Sky + Perspective-Correct Glassy
-//     Black-Ice Frozen Lake Shader (100% edge-to-edge on EVERY aspect ratio —
-//     ZERO boxiness on the sides!):
-//     * Deep midnight Arctic sky with atmospheric moon-corona & 22-deg ice halo
-//     * Seamless dark reflective black-ice frozen lake mirroring the silver moon,
-//       starlight, realistic subsurface pressure cracks, wind-swept snow drifts,
-//       and luminous concentric audio-reactive ice-resonance ripples!
-//   - Pre-baked 512x512 Detailed Silver Winter Moon disc (lunar maria & craters).
-//   - Pre-baked 1024x512 4-Variant Photorealistic Snow-Laden Nordic Pine Tree
-//     Atlas (feathery layered evergreen boughs, irregular snowy crowns & silver
-//     moonlight rim highlights — NOT primitive cones!) instanced along both left
-//     & right shorelines + subtle mirrored tree reflections in the black ice!
-//   - 1,100 Crisp GPU Winter Stars + 900 Gentle Lakeside Snowflakes + Low Ice Fog.
+//     Black-Ice Frozen Lake Shader (zero side boxiness, branching ice pressure
+//     cracks, moonlit shimmer path, wind-swept snow patches & audio ripples).
+//   - Pre-baked 1024x512 4-Variant Ultra-Realistic Botanical Snow-Laden Nordic
+//     Spruce/Pine Atlas (layered fine needle strokes, organic asymmetric sweeping
+//     branches, snow pillows & moonlit silver frost rim highlights).
+//   - Smooth GPU Vertex-Shader Wind Swaying on all 44 pines (subdivided vertical
+//     strips bending naturally from a fixed trunk base up to the swaying crown,
+//     with locked-sync mirrored ice reflections swaying underneath!).
+//   - Giant Detailed Silver Winter Moon, 1,100 Stars, Low Ice Fog & Lakeside Snow.
 // =============================================================================
 
 import * as THREE from 'three';
@@ -30,7 +27,6 @@ function createWinterMoonTexture() {
     const cy = size * 0.5;
     const r = size * 0.40;
 
-    // Soft atmospheric lunar corona
     const outerGlow = ctx.createRadialGradient(cx, cy, r * 0.85, cx, cy, size * 0.5);
     outerGlow.addColorStop(0.0, 'rgba(225, 244, 255, 0.58)');
     outerGlow.addColorStop(0.45, 'rgba(145, 205, 255, 0.18)');
@@ -40,7 +36,6 @@ function createWinterMoonTexture() {
     ctx.arc(cx, cy, size * 0.5, 0, Math.PI * 2);
     ctx.fill();
 
-    // Moon disc
     ctx.save();
     ctx.beginPath();
     ctx.arc(cx, cy, r, 0, Math.PI * 2);
@@ -54,7 +49,6 @@ function createWinterMoonTexture() {
     ctx.fillStyle = discGrad;
     ctx.fillRect(0, 0, size, size);
 
-    // Realistic lunar maria shading
     const maria = [
         { x: -0.24, y: -0.18, rx: 0.28, ry: 0.22, a: 0.16 },
         { x: 0.15, y: -0.25, rx: 0.22, ry: 0.17, a: 0.13 },
@@ -71,7 +65,6 @@ function createWinterMoonTexture() {
         ctx.fill();
     }
 
-    // Subtle crater details & Tycho rays
     for (let i = 0; i < 24; i++) {
         const ang = i * 2.3999;
         const dist = (0.12 + ((i * 37) % 100) / 140) * r;
@@ -92,7 +85,7 @@ function createWinterMoonTexture() {
     return tex;
 }
 
-// Pre-bake 4 Photorealistic Snow-Laden Nordic Spruce/Pine Tree Silhouettes (init-only!)
+// Pre-bake 4 Ultra-Realistic Botanical Snow-Laden Nordic Spruce/Pine Silhouettes (init-only!)
 function createRealisticPineAtlasTexture() {
     const w = 1024;
     const h = 512;
@@ -105,98 +98,112 @@ function createRealisticPineAtlasTexture() {
 
     for (let v = 0; v < 4; v++) {
         const cx = v * cellW + cellW * 0.5;
-        const baseY = h - 18;
-        const topY = 26 + (v % 2) * 18;
+        const baseY = h - 10;
+        const topY = 22 + (v % 2) * 16;
         const treeH = baseY - topY;
 
-        // Deterministic PRNG per variant
-        let seed = 1337 + v * 997;
+        let seed = 2901 + v * 1307;
         const rand = () => {
             seed = (seed * 16807) % 2147483647;
             return (seed - 1) / 2147483646;
         };
 
-        // Dark organic trunk
-        ctx.strokeStyle = '#07111e';
-        ctx.lineWidth = 10;
+        // Tapered natural dark spruce trunk
+        ctx.strokeStyle = '#060e1a';
         ctx.lineCap = 'round';
+        ctx.lineWidth = 11;
         ctx.beginPath();
         ctx.moveTo(cx, baseY);
-        ctx.lineTo(cx + (rand() - 0.5) * 6, topY + 24);
+        ctx.quadraticCurveTo(cx + (rand() - 0.5) * 10, baseY - treeH * 0.5, cx + (rand() - 0.5) * 5, topY + 26);
         ctx.stroke();
 
-        // Paint 15 organic drooping bough tiers from bottom to crown with needle clusters & heavy snow caps
-        const tiers = 15;
-        for (let t = 0; t < tiers; t++) {
-            const prog = t / (tiers - 1); // 0 = bottom wide boughs, 1 = spire crown
-            const y = baseY - 26 - prog * (treeH - 36);
-            const maxSpan = (1.0 - Math.pow(prog, 0.85)) * (94 + (v % 3) * 8) + 12;
+        // Draw 28 organic overlapping bough clusters with hundreds of fine feathery needle strokes!
+        const boughRows = 28;
+        for (let r = 0; r < boughRows; r++) {
+            const prog = r / (boughRows - 1); // 0 = lower full skirt -> 1 = delicate spire crown
+            const y = baseY - 22 - prog * (treeH - 32);
+            // Natural asymmetric evergreen silhouette envelope (full bottom, graceful tapered top)
+            const env = Math.pow(1.0 - prog, 0.92) * (0.85 + 0.25 * Math.sin(prog * 9.0 + v)) * (98 + (v % 3) * 8) + 8;
 
-            // Left & right drooping spruce branches with jagged feathery needle clusters
-            for (const side of [-1, 1]) {
-                const span = maxSpan * (0.82 + rand() * 0.34);
-                const droop = 10 + (1.0 - prog) * 18 + rand() * 6;
-                const tipX = cx + side * span;
-                const tipY = y + droop;
+            // Left, center-depth & right boughs
+            const sides = [-1, 1, (r % 2 === 0 ? -0.42 : 0.42)];
+            for (let si = 0; si < sides.length; si++) {
+                const side = sides[si];
+                const isFront = Math.abs(side) < 0.8;
+                const span = env * (isFront ? 0.58 : (0.72 + rand() * 0.42));
+                const droop = (14 + (1.0 - prog) * 20) * (isFront ? 0.65 : 1.0) + rand() * 6;
+                const endX = cx + side * span;
+                const endY = y + droop;
+                const ctrlX = cx + side * span * 0.52;
+                const ctrlY = y + droop * 0.22 - 4;
 
-                // Dark evergreen shadow foliage
-                ctx.fillStyle = '#05101e';
+                // Woody dark branch stem
+                ctx.strokeStyle = '#040c17';
+                ctx.lineWidth = Math.max(1.5, 4.5 * (1 - prog * 0.7));
                 ctx.beginPath();
-                ctx.moveTo(cx, y - 10);
-                const segs = 7;
-                for (let s = 1; s <= segs; s++) {
-                    const st = s / segs;
-                    const bx = cx + side * span * st;
-                    const by = y + droop * Math.pow(st, 1.25) - 6 * (1 - st) + (rand() - 0.5) * 8;
-                    ctx.lineTo(bx, by);
-                    // Hanging needle fringe tooth
-                    ctx.lineTo(bx - side * 4, by + 10 + rand() * 10 * (1 - prog * 0.5));
-                }
-                ctx.lineTo(tipX, tipY + 4);
-                ctx.lineTo(cx, y + 14);
-                ctx.closePath();
-                ctx.fill();
+                ctx.moveTo(cx, y);
+                ctx.quadraticCurveTo(ctrlX, ctrlY, endX, endY);
+                ctx.stroke();
 
-                // Soft moonlit frost & snow pillow resting organically along upper edge of each pine bough!
-                const snowGrad = ctx.createLinearGradient(cx, y - 12, tipX, tipY);
-                snowGrad.addColorStop(0.0, 'rgba(185, 220, 248, 0.62)');
-                snowGrad.addColorStop(0.55, 'rgba(218, 240, 255, 0.78)');
-                snowGrad.addColorStop(1.0, 'rgba(165, 210, 245, 0.45)');
-                ctx.fillStyle = snowGrad;
-                ctx.beginPath();
-                ctx.moveTo(cx, y - 9);
-                for (let s = 1; s <= 6; s++) {
-                    const st = s / 6;
-                    const bx = cx + side * span * st * 0.96;
-                    const by = y + droop * Math.pow(st, 1.25) - 7 * (1 - st * 0.4) + (rand() - 0.5) * 4;
-                    ctx.lineTo(bx, by);
+                // Fine dark spruce needle twigs fanning along the bough (organic photographic texture!)
+                const needleCount = Math.max(5, Math.floor(span * 0.28));
+                for (let n = 0; n < needleCount; n++) {
+                    const nt = (n + 0.5) / needleCount;
+                    const inv = 1 - nt;
+                    const bx = inv * inv * cx + 2 * inv * nt * ctrlX + nt * nt * endX;
+                    const by = inv * inv * y + 2 * inv * nt * ctrlY + nt * nt * endY;
+
+                    const twigLen = (9 + (1 - nt * 0.55) * 14 * (1 - prog * 0.45)) * (0.75 + rand() * 0.5);
+                    const shade = isFront ? '#08182a' : '#040e1c';
+                    ctx.strokeStyle = shade;
+                    ctx.lineWidth = 1.6 + rand() * 1.4;
+
+                    // Downward hanging needle cluster
+                    ctx.beginPath();
+                    ctx.moveTo(bx, by);
+                    ctx.lineTo(bx + side * twigLen * 0.45 + (rand() - 0.5) * 5, by + twigLen * (0.65 + rand() * 0.4));
+                    ctx.moveTo(bx, by);
+                    ctx.lineTo(bx + side * twigLen * 0.72, by + twigLen * 0.35 - 3);
+                    ctx.stroke();
+
+                    // Delicate moonlit snow tuft resting naturally on top of needle clusters
+                    if (rand() > 0.22) {
+                        const snowAlpha = (0.36 + rand() * 0.40) * (0.65 + prog * 0.35);
+                        ctx.fillStyle = `rgba(210, 236, 255, ${snowAlpha.toFixed(2)})`;
+                        ctx.beginPath();
+                        ctx.ellipse(
+                            bx + side * 2,
+                            by - 2.2,
+                            twigLen * (0.36 + rand() * 0.22),
+                            2.2 + rand() * 2.4,
+                            side * 0.26,
+                            0,
+                            Math.PI * 2
+                        );
+                        ctx.fill();
+                    }
                 }
-                for (let s = 6; s >= 1; s--) {
-                    const st = s / 6;
-                    const bx = cx + side * span * st * 0.92;
-                    const by = y + droop * Math.pow(st, 1.25) - 1 + (rand() - 0.5) * 3;
-                    ctx.lineTo(bx, by);
-                }
-                ctx.closePath();
-                ctx.fill();
             }
         }
 
-        // Delicate snowy pine needle spire tip
-        ctx.fillStyle = '#071426';
+        // Delicate frosty leader spire tip at very crown
+        ctx.strokeStyle = '#071526';
+        ctx.lineWidth = 2.6;
         ctx.beginPath();
-        ctx.moveTo(cx, topY);
-        ctx.lineTo(cx - 10, topY + 28);
-        ctx.lineTo(cx + 10, topY + 28);
-        ctx.closePath();
-        ctx.fill();
-        ctx.fillStyle = 'rgba(220, 242, 255, 0.72)';
-        ctx.beginPath();
-        ctx.moveTo(cx, topY);
-        ctx.lineTo(cx - 5, topY + 18);
-        ctx.lineTo(cx + 5, topY + 18);
-        ctx.closePath();
-        ctx.fill();
+        ctx.moveTo(cx, topY + 26);
+        ctx.lineTo(cx, topY);
+        ctx.stroke();
+        ctx.strokeStyle = 'rgba(215, 240, 255, 0.72)';
+        ctx.lineWidth = 1.8;
+        for (let k = 0; k < 5; k++) {
+            const ky = topY + 4 + k * 4.5;
+            const kw = 3 + k * 2.2;
+            ctx.beginPath();
+            ctx.moveTo(cx - kw, ky + 3);
+            ctx.lineTo(cx, ky);
+            ctx.lineTo(cx + kw, ky + 3);
+            ctx.stroke();
+        }
     }
 
     const tex = new THREE.CanvasTexture(canvas);
@@ -207,8 +214,6 @@ function createRealisticPineAtlasTexture() {
     return tex;
 }
 
-// UNIFIED SEAMLESS FULL-SCREEN NORDIC SKY + PERSPECTIVE BLACK-ICE FROZEN LAKE SHADER
-// Eliminates ALL side-boxiness — sky, horizon mist & reflective frozen lake span 100% edge-to-edge!
 const UnifiedNordicLakeShader = {
     vertexShader: `
         varying vec2 vUv;
@@ -230,16 +235,13 @@ const UnifiedNordicLakeShader = {
             float horizonY = 0.43;
             vec2 moonCenter = vec2(0.5, 0.73);
 
-            // Distance mountain-ridge horizon contour across full screen width (gentle natural Nordic hills)
             float hx = (vUv.x - 0.5) * uAspect;
             float farHill = horizonY + 0.028 * (0.5 + 0.5 * sin(hx * 2.4 + 0.8))
                                      + 0.014 * (0.5 + 0.5 * cos(hx * 5.8 - 1.2));
-            // Open valley directly under the moon for dramatic unobstructed moonlight path
             float valleyOpen = smoothstep(0.08, 0.55, abs(hx));
             float hillLine = mix(horizonY + 0.004, farHill, valleyOpen);
 
             if (vUv.y >= horizonY) {
-                // --- UPPER HALF: SERENE NORDIC MOONLIT NIGHT SKY ---
                 float skyT = clamp((vUv.y - horizonY) / (1.0 - horizonY), 0.0, 1.0);
                 vec3 zenith  = vec3(0.008, 0.016, 0.042);
                 vec3 midSky  = vec3(0.024, 0.060, 0.128);
@@ -248,7 +250,6 @@ const UnifiedNordicLakeShader = {
                 vec3 col = mix(horGlow, midSky, smoothstep(0.0, 0.42, skyT));
                 col = mix(col, zenith, smoothstep(0.38, 0.96, skyT));
 
-                // Soft silver moon corona + subtle 22-degree winter ice-crystal moon dog halo
                 vec2 mD = vUv - moonCenter;
                 mD.x *= uAspect;
                 float mR = length(mD);
@@ -261,12 +262,10 @@ const UnifiedNordicLakeShader = {
                 float moonDog = 1.0 / (1.0 + rk2 + 0.42 * rk2 * rk2);
                 col += vec3(0.62, 0.86, 1.0) * moonDog * (0.11 + uBass * 0.14);
 
-                // Subtle high wispy winter cirrus clouds catching moonlight
                 float cirrus = 0.5 + 0.5 * sin(hx * 3.8 + uTime * 0.08 + sin(vUv.y * 12.0));
                 float cirrusMask = smoothstep(0.45, 0.92, cirrus) * smoothstep(0.08, 0.45, skyT) * (1.0 - smoothstep(0.65, 0.98, skyT));
                 col += vec3(0.24, 0.42, 0.64) * cirrusMask * (0.16 + halo * 0.35);
 
-                // Soft distant snow-covered Nordic shoreline hills along horizon
                 if (vUv.y < hillLine) {
                     float hillShade = smoothstep(horizonY, hillLine, vUv.y);
                     vec3 hillDark = vec3(0.018, 0.038, 0.072);
@@ -274,29 +273,23 @@ const UnifiedNordicLakeShader = {
                     col = mix(hillDark, hillSnow, hillShade * (0.45 + 0.55 * halo));
                 }
 
-                // Soft shoreline mist seam
                 float mistSeam = 1.0 - smoothstep(0.0, 0.065, vUv.y - horizonY);
                 col += vec3(0.22, 0.44, 0.66) * mistSeam * (0.28 + uMid * 0.15);
 
                 gl_FragColor = vec4(col, 1.0);
             } else {
-                // --- LOWER HALF: PHOTOREALISTIC PERSPECTIVE GLASSY BLACK-ICE FROZEN LAKE ---
-                float down = clamp((horizonY - vUv.y) / horizonY, 0.001, 1.0); // 0 at horizon -> 1 at camera bottom
-                // True perspective ground-plane projection onto the frozen lake!
+                float down = clamp((horizonY - vUv.y) / horizonY, 0.001, 1.0);
                 float iceZ = 0.55 / (down + 0.045);
                 float iceX = hx * iceZ * 1.15;
 
-                // Deep obsidian-navy frozen water under clear black ice + Fresnel sky reflection near horizon
                 float fresnel = pow(1.0 - down, 2.2);
                 vec3 deepBlackIce = vec3(0.010, 0.024, 0.052);
                 vec3 skyRefCol    = vec3(0.085, 0.175, 0.295);
                 vec3 col = mix(deepBlackIce, skyRefCol, fresnel * 0.82);
 
-                // Subtle organic ice surface roughness & gentle frozen ripples
                 float surfRipple = sin(iceZ * 4.2 + sin(iceX * 1.4) * 1.2) * 0.5 + 0.5;
                 float fineGrain  = sin(iceX * 9.5 + iceZ * 6.5) * cos(iceZ * 8.2 - iceX * 5.2);
 
-                // Photorealistic Moon Reflection Column shimmering naturally on the black ice
                 float moonWobble = sin(iceZ * 3.4 - uTime * 0.9) * 0.012 * (0.4 + down)
                                  + cos(iceZ * 7.2 + uTime * 0.6) * 0.006;
                 float mx = abs(hx + moonWobble);
@@ -306,27 +299,23 @@ const UnifiedNordicLakeShader = {
                 float sparkle = 0.68 + 0.32 * sin(iceZ * 11.0 - uTime * 1.4 + fineGrain * 2.5);
                 col += vec3(0.76, 0.90, 1.0) * moonPath * sparkle * (0.72 + uTreble * 0.32);
 
-                // Realistic branching subsurface black-ice pressure cracks catching silver moonlight!
                 float cr1 = abs(sin(iceX * 1.45 + iceZ * 0.85 + sin(iceZ * 0.9 + iceX * 0.6) * 1.6));
                 float cr2 = abs(cos(iceX * 1.15 - iceZ * 1.35 + cos(iceX * 0.8) * 1.4));
                 float crackHair = (smoothstep(0.032, 0.0, cr1) + smoothstep(0.026, 0.0, cr2) * 0.8)
                                 * smoothstep(0.04, 0.32, down);
                 col += vec3(0.58, 0.84, 1.0) * crackHair * (0.30 + moonPath * 0.45 + uPulse * 0.25);
 
-                // Subtle wind-swept powdery snow drifts resting across parts of the frozen lake
                 float snowPatch = 0.5 + 0.5 * sin(iceX * 0.55 + sin(iceZ * 0.45) * 1.5)
                                             * cos(iceZ * 0.38 - iceX * 0.28);
                 float snowMask = smoothstep(0.68, 0.92, snowPatch) * smoothstep(0.08, 0.65, down) * (1.0 - moonPath * 0.55);
                 col = mix(col, vec3(0.24, 0.38, 0.56) * (0.75 + 0.25 * surfRipple), snowMask * 0.48);
 
-                // Expanding concentric acoustic ice-resonance ripples radiating smoothly on bass & beats
                 vec2 lakeCenter = vec2(iceX * 0.38, (iceZ - 3.6) * 0.42);
                 float rDist = length(lakeCenter);
                 float ringWave = sin(rDist * 5.8 - uTime * 3.2);
                 float ringGlow = smoothstep(0.76, 0.99, ringWave) * (1.0 - smoothstep(0.6, 4.8, rDist)) * smoothstep(0.04, 0.22, down);
                 col += vec3(0.40, 0.84, 1.0) * ringGlow * (0.14 + uBass * 0.45 + uPulse * 0.35);
 
-                // Soft atmospheric mist blending the far shoreline into the horizon
                 float farFog = 1.0 - smoothstep(0.0, 0.14, down);
                 col = mix(col, vec3(0.14, 0.28, 0.44), farFog * 0.58);
 
@@ -336,11 +325,15 @@ const UnifiedNordicLakeShader = {
     `
 };
 
-const PineBillboardShader = {
+// GPU VERTEX-SHADER WIND-SWAYING PINE FOREST & LOCKED-SYNC LAKE REFLECTIONS!
+const SwayingPineShader = {
     vertexShader: `
         attribute float aVariant;
         attribute float aFlip;
         attribute float aIsRef;
+        attribute float aPhase;
+        uniform float uTime;
+        uniform float uWind;
         varying vec2 vUv;
         varying float vIsRef;
         varying float vDepth;
@@ -351,7 +344,21 @@ const PineBillboardShader = {
             vUv = vec2((aVariant + u) * 0.25, v);
             vIsRef = aIsRef;
 
-            vec4 worldPos = modelMatrix * instanceMatrix * vec4(position, 1.0);
+            // Natural botanical wind sway: trunk anchored at base (heightT = 0),
+            // bending gracefully with wind gusts toward the crown (heightT = 1)!
+            float heightT = aIsRef > 0.5 ? (1.0 - uv.y) : uv.y;
+            float bendCurve = heightT * heightT;
+
+            float mainGust = sin(uTime * 1.15 + aPhase) * 0.55 + sin(uTime * 2.45 + aPhase * 1.7) * 0.22;
+            float branchFlutter = sin(uTime * 3.8 + aPhase * 2.3 + heightT * 5.0) * 0.10 * heightT;
+            float swayX = (mainGust + branchFlutter) * bendCurve * (0.72 + uWind * 1.15);
+
+            vec3 localPos = position;
+            localPos.x += swayX;
+            // Subtle vertical dip when leaning sideways (preserves natural trunk length)
+            localPos.y -= abs(swayX) * 0.10 * (aIsRef > 0.5 ? -1.0 : 1.0);
+
+            vec4 worldPos = modelMatrix * instanceMatrix * vec4(localPos, 1.0);
             vDepth = smoothstep(-28.0, 0.0, worldPos.z);
             gl_Position = projectionMatrix * viewMatrix * worldPos;
         }
@@ -367,15 +374,13 @@ const PineBillboardShader = {
             vec4 tex = texture2D(uAtlas, vUv);
             if (tex.a < 0.08) discard;
 
-            // Atmospheric depth haze softens distant shoreline pines naturally
-            vec3 mistTint = vec3(0.09, 0.19, 0.32);
-            vec3 col = mix(mistTint, tex.rgb * (1.0 + uMid * 0.18), 0.45 + 0.55 * vDepth);
+            vec3 mistTint = vec3(0.08, 0.18, 0.31);
+            vec3 col = mix(mistTint, tex.rgb * (1.0 + uMid * 0.16), 0.45 + 0.55 * vDepth);
 
             if (vIsRef > 0.5) {
-                // Soft dark mirror reflection on the black ice fading toward bottom
                 float refAlpha = tex.a * 0.28 * (1.0 - vUv.y * 0.72);
                 if (refAlpha < 0.02) discard;
-                gl_FragColor = vec4(col * 0.45, refAlpha);
+                gl_FragColor = vec4(col * 0.42, refAlpha);
             } else {
                 gl_FragColor = vec4(col, tex.a);
             }
@@ -471,7 +476,6 @@ export function createWinterFrozenLakeScene(rootGroup, { camera } = {}) {
     const moonTex = createWinterMoonTexture();
     const pineAtlasTex = createRealisticPineAtlasTexture();
 
-    // 1. Unified Full-Screen Clip-Space Nordic Sky + Perspective Black-Ice Frozen Lake
     const bgMat = new THREE.ShaderMaterial({
         uniforms: {
             uTime: { value: 0 },
@@ -491,7 +495,6 @@ export function createWinterFrozenLakeScene(rootGroup, { camera } = {}) {
     bgMesh.renderOrder = -100;
     group.add(bgMesh);
 
-    // 2. 1,100 Crisp Winter Stars across full upper sky
     const STAR_COUNT = 1100;
     const starGeo = new THREE.BufferGeometry();
     const starPos = new Float32Array(STAR_COUNT * 3);
@@ -520,7 +523,6 @@ export function createWinterFrozenLakeScene(rootGroup, { camera } = {}) {
     starPoints.renderOrder = -20;
     group.add(starPoints);
 
-    // 3. Giant Detailed Silver Winter Moon Disc aligned with horizon & reflection
     const moonMat = new THREE.MeshBasicMaterial({
         map: moonTex,
         transparent: true,
@@ -531,21 +533,25 @@ export function createWinterFrozenLakeScene(rootGroup, { camera } = {}) {
     moonMesh.renderOrder = -10;
     group.add(moonMesh);
 
-    // 4. 44 Photorealistic Snow-Laden Nordic Pines + 44 Subtle Ice Reflections (Single InstancedMesh!)
-    const TREE_COUNT = 44;
+    // 48 Swaying Photorealistic Snow-Laden Nordic Pines + 48 Locked-Sync Reflections!
+    // Subdivided vertically (10 segments) so GPU wind bend curves organically like real trees!
+    const TREE_COUNT = 48;
     const TOTAL_INSTANCES = TREE_COUNT * 2;
-    const pineGeo = new THREE.PlaneGeometry(5.6, 11.2);
+    const pineGeo = new THREE.PlaneGeometry(6.0, 12.0, 2, 10);
     const pineVar = new Float32Array(TOTAL_INSTANCES);
     const pineFlip = new Float32Array(TOTAL_INSTANCES);
     const pineRef = new Float32Array(TOTAL_INSTANCES);
+    const pinePhase = new Float32Array(TOTAL_INSTANCES);
 
     const pineMat = new THREE.ShaderMaterial({
         uniforms: {
             uAtlas: { value: pineAtlasTex },
+            uTime: { value: 0 },
+            uWind: { value: 0.35 },
             uMid: { value: 0 }
         },
-        vertexShader: PineBillboardShader.vertexShader,
-        fragmentShader: PineBillboardShader.fragmentShader,
+        vertexShader: SwayingPineShader.vertexShader,
+        fragmentShader: SwayingPineShader.fragmentShader,
         transparent: true,
         depthWrite: false
     });
@@ -555,38 +561,37 @@ export function createWinterFrozenLakeScene(rootGroup, { camera } = {}) {
     pineMesh.frustumCulled = false;
     pineMesh.renderOrder = 3;
 
-    // Horizon plane in world space at z = -22 corresponds to y ≈ -2.65
     for (let i = 0; i < TREE_COUNT; i++) {
         const isLeft = i < TREE_COUNT / 2;
         const idx = isLeft ? i : (i - TREE_COUNT / 2);
         const side = isLeft ? -1 : 1;
 
-        // Frame left & right shorelines seamlessly out to ultrawide edges while keeping moon lake open!
-        const row = Math.floor(idx / 11); // 0 = back shoreline, 1 = closer framing pines
-        const colIdx = idx % 11;
-        const x = side * (11.5 + colIdx * 4.4 + (row * 1.9) + Math.sin(idx * 3.1) * 1.1);
+        const row = Math.floor(idx / 12);
+        const colIdx = idx % 12;
+        const x = side * (11.2 + colIdx * 4.2 + (row * 1.8) + Math.sin(idx * 3.1) * 1.2);
         const z = -24 + row * 7.5 + (colIdx % 3) * 1.4;
-        const scale = (0.72 + ((idx * 13) % 9) * 0.11) * (row === 1 ? 1.24 : 0.92);
-        const horizonAtZ = -0.14 * (16.0 - z) * 0.577; // matches vUv.y = 0.43 horizon line cleanly!
-        const treeH = 11.2 * scale;
+        const scale = (0.74 + ((idx * 13) % 9) * 0.11) * (row === 1 ? 1.22 : 0.92);
+        const horizonAtZ = -0.14 * (16.0 - z) * 0.577;
+        const treeH = 12.0 * scale;
         const variant = (i * 3) % 4;
         const flip = (i % 2 === 0) ? 0.0 : 1.0;
+        const phase = i * 0.73 + x * 0.08; // Traveling wind wave across the pine shoreline!
 
-        // Standing pine tree
         pineVar[i] = variant;
         pineFlip[i] = flip;
         pineRef[i] = 0.0;
+        pinePhase[i] = phase;
         dummy.position.set(x, horizonAtZ + treeH * 0.44, z);
         dummy.rotation.set(0, 0, 0);
         dummy.scale.set(scale, scale, 1.0);
         dummy.updateMatrix();
         pineMesh.setMatrixAt(i, dummy.matrix);
 
-        // Mirrored reflection on the frozen lake below the horizon line
         const ri = TREE_COUNT + i;
         pineVar[ri] = variant;
         pineFlip[ri] = flip;
         pineRef[ri] = 1.0;
+        pinePhase[ri] = phase; // Identical phase so reflection sways in 100% sync!
         dummy.position.set(x, horizonAtZ - treeH * 0.34, z);
         dummy.scale.set(scale, scale * 0.78, 1.0);
         dummy.updateMatrix();
@@ -595,10 +600,10 @@ export function createWinterFrozenLakeScene(rootGroup, { camera } = {}) {
     pineGeo.setAttribute('aVariant', new THREE.InstancedBufferAttribute(pineVar, 1));
     pineGeo.setAttribute('aFlip', new THREE.InstancedBufferAttribute(pineFlip, 1));
     pineGeo.setAttribute('aIsRef', new THREE.InstancedBufferAttribute(pineRef, 1));
+    pineGeo.setAttribute('aPhase', new THREE.InstancedBufferAttribute(pinePhase, 1));
     pineMesh.instanceMatrix.needsUpdate = true;
     group.add(pineMesh);
 
-    // 5. 4 Seamless Full-Width Drifting Low Ice Fog Veils
     const fogMats = [];
     const fogMeshes = [];
     for (let i = 0; i < 4; i++) {
@@ -622,7 +627,6 @@ export function createWinterFrozenLakeScene(rootGroup, { camera } = {}) {
         fogMeshes.push(mesh);
     }
 
-    // 6. 900 GPU Vertex-Shader Peaceful Lakeside Snowflakes spanning full ultrawide screen
     const SNOW_COUNT = 900;
     const snowGeo = new THREE.BufferGeometry();
     const snowPos = new Float32Array(SNOW_COUNT * 3);
@@ -683,6 +687,8 @@ export function createWinterFrozenLakeScene(rootGroup, { camera } = {}) {
         const moonScale = 1.0 + smoothBass * 0.04;
         moonMesh.scale.set(moonScale, moonScale, 1.0);
 
+        pineMat.uniforms.uTime.value = elapsedTime;
+        pineMat.uniforms.uWind.value = 0.42 + smoothBass * 0.85 + smoothMid * 0.45;
         pineMat.uniforms.uMid.value = smoothMid;
 
         for (let i = 0; i < fogMats.length; i++) {

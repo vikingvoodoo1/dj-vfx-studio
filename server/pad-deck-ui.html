@@ -1423,6 +1423,33 @@
         ctx.beginPath(); ctx.ellipse(w * 0.5, 64, rp * 1.5, rp * 0.25, 0, 0, Math.PI * 2); ctx.stroke();
         break;
       }
+      case 46: {
+        // 47: Golden Ember Drift
+        var g46 = ctx.createLinearGradient(0, 0, 0, h);
+        g46.addColorStop(0, '#140604'); g46.addColorStop(0.55, '#421706'); g46.addColorStop(1, '#8c3408');
+        ctx.fillStyle = g46; ctx.fillRect(0, 0, w, h);
+        for (var em = 0; em < 20; em++) {
+          var ex = ((em * 19 + Math.sin(t * 1.8 + em) * 10) % w + w) % w;
+          var ey = h - ((em * 13 + t * (22 + (em % 4) * 8)) % h);
+          ctx.fillStyle = em % 2 === 0 ? 'rgba(255,200,80,0.92)' : 'rgba(255,115,32,0.86)';
+          ctx.fillRect(ex, ey, 2.5, 2.5);
+        }
+        break;
+      }
+      case 47: {
+        // 48: Studio Test Screen
+        ctx.fillStyle = '#090c14'; ctx.fillRect(0, 0, w, h);
+        var tbars = ['#e5e7eb', '#f59e0b', '#06b6d4', '#10b981', '#d946ef', '#ef4444', '#3b82f6'];
+        for (var tb = 0; tb < tbars.length; tb++) {
+          ctx.fillStyle = tbars[tb];
+          ctx.fillRect(16 + tb * 18, 10, 17, 10);
+        }
+        ctx.strokeStyle = '#00ffcc'; ctx.lineWidth = 1.6;
+        ctx.beginPath(); ctx.arc(w * 0.5, h * 0.56, 20, 0, Math.PI * 2); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(w * 0.5, h * 0.56);
+        ctx.lineTo(w * 0.5 + Math.cos(t * 2.2) * 20, h * 0.56 + Math.sin(t * 2.2) * 20); ctx.stroke();
+        break;
+      }
       default: {
         // Subtle live shimmer pulse overlay over the crisp SVG artwork for all other themed scenes
         var pulse = 0.08 + 0.10 * Math.sin(t * 3.0 + fxId);

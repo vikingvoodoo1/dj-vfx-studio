@@ -508,9 +508,86 @@ let lastVfxTelemetry = {
     updatedAt: 0
 };
 
+let obsTickerState = {
+    enabled: false,
+    showOnVfx: true,
+    showOnStandalone: true,
+    includeWebsitePromo: true,
+    includeSocials: true,
+    includeLiveTrack: true,
+    customMessages: [],
+    textColor: '#ffffff',
+    accentColor: '#f59e0b',
+    barStyle: 'glass',
+    fontFamily: "'Space Grotesk', sans-serif",
+    fontSize: 24,
+    speed: 65,
+    position: 'bottom',
+    barOpacity: 0.80,
+    socials: {
+        instagram: '@jkmclaren',
+        facebook: '@jkmclaren',
+        mixcloud: 'mixcloud.com/jkmclaren',
+        soundcloud: 'soundcloud.com/jkmclaren',
+        website: 'jkmclaren.com'
+    }
+};
+const OBS_TICKER_UI_PATH = path.join(__dirname, 'obs-ticker-ui.html');
+
 // Setup HTTP + WebSocket Server
 const server = http.createServer(async (req, res) => {
     const reqUrl = new URL(req.url, `http://${req.headers.host || 'localhost'}`);
+
+    // Standalone Transparent OBS Scrolling Ticker Browser Source (/ticker or /obs-ticker)
+    if (reqUrl.pathname === '/ticker' || reqUrl.pathname === '/obs-ticker') {
+        try {
+            const html = fs.readFileSync(OBS_TICKER_UI_PATH, 'utf8');
+            res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-cache' });
+            res.end(html);
+        } catch (err) {
+            res.writeHead(500, { 'Content-Type': 'text/plain' });
+            res.end('Ticker overlay file not found');
+        }
+        return;
+    }
+
+    // OBS Ticker State REST API (/api/ticker)
+    if (reqUrl.pathname === '/api/ticker') {
+        res.setHeader('Access-Control-Allow-Origin', '*');
+        res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
+        res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
+        if (req.method === 'OPTIONS') {
+            res.writeHead(204);
+            res.end();
+            return;
+        }
+        if (req.method === 'GET') {
+            res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-cache' });
+            res.end(JSON.stringify({ ok: true, ticker: obsTickerState }));
+            return;
+        }
+        if (req.method === 'POST') {
+            let body = '';
+            req.on('data', chunk => { body += chunk; if (body.length > 65536) req.destroy(); });
+            req.on('end', () => {
+                try {
+                    const patch = JSON.parse(body || '{}');
+                    obsTickerState = {
+                        ...obsTickerState,
+                        ...patch,
+                        socials: { ...obsTickerState.socials, ...(patch.socials || {}) }
+                    };
+                    broadcast({ type: 'ticker_state', ticker: obsTickerState });
+                    res.writeHead(200, { 'Content-Type': 'application/json' });
+                    res.end(JSON.stringify({ ok: true, ticker: obsTickerState }));
+                } catch (e) {
+                    res.writeHead(400, { 'Content-Type': 'application/json' });
+                    res.end(JSON.stringify({ ok: false, error: 'Invalid ticker JSON' }));
+                }
+            });
+            return;
+        }
+    }
 
     // Handle Live On-Air Deck Telemetry REST API (/api/decks/live) for Native Launchers
     if (reqUrl.pathname === '/api/decks/live') {
@@ -1380,6 +1457,12 @@ wss.on('connection', (ws, req) => {
     // Send 16-Pad Touch Deck config & live status
     padDeckService.handleWsConnect(ws);
 
+    // Send live OBS Scrolling Ticker state to connecting client (VFX Stage / OBS / Standalone /ticker)
+    ws.send(JSON.stringify({
+        type: 'ticker_state',
+        ticker: obsTickerState
+    }));
+
     // Send active scene and global parameters to connecting client immediately (OBS Browser Source / 2nd screen / popout)
     if (lastActiveFX !== null && lastActiveFX !== undefined) {
         ws.send(JSON.stringify({
@@ -1635,6 +1718,15 @@ wss.on('connection', (ws, req) => {
             // Multi-Window & OBS Studio Real-Time Sync Relay
             else if (msg.type === 'audio_frame') {
                 relayToOthers(ws, msg);
+            } else if (msg.type === 'ticker_get') {
+                ws.send(JSON.stringify({ type: 'ticker_state', ticker: obsTickerState }));
+            } else if (msg.type === 'ticker_state' && msg.ticker) {
+                obsTickerState = {
+                    ...obsTickerState,
+                    ...msg.ticker,
+                    socials: { ...obsTickerState.socials, ...(msg.ticker.socials || {}) }
+                };
+                relayToOthers(ws, { type: 'ticker_state', ticker: obsTickerState });
             } else if (msg.type === 'set_fx') {
                 lastActiveFX = msg.fx;
                 saveBridgeState();

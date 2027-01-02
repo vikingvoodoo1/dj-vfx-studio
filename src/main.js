@@ -16,6 +16,7 @@ import { initLiveWebsiteSync } from './ui/live-website-sync.js';
 import { initSiteStatsPane } from './ui/site-stats-pane.js';
 import { initDeckLedVuMeter } from './ui/deck-led-vu.js';
 import { initLightingRescanControls } from './ui/lighting-rescan-controls.js';
+import { initObsTickerController } from './ui/obs-ticker-controller.js';
 import { sceneTriggersService } from './services/scene-triggers.js';
 import { getDjProfile, getDerivedDjName, saveDjProfile, resetDjProfile, onDjProfileChange } from './services/dj-profile.js';
 import {
@@ -76,11 +77,13 @@ const FX_NAMES = [
     'Scene 39: Christmas Wave',
     'Scene 40: VHS I Love You',
     'Scene 41: Crystal Snowfall',
-    'Scene 42: Frosted Ice Bloom',
+    'Scene 42: Frosted Window',
     'Scene 43: Aurora Borealis',
     'Scene 44: Glacial Ice Cavern',
-    'Scene 45: Midnight Blizzard',
-    'Scene 46: Moonlit Frozen Lake'
+    'Scene 45: Snowbelt Drift',
+    'Scene 46: Moonlit Frozen Lake',
+    'Scene 47: Golden Ember Drift',
+    'Scene 48: Studio Test Screen'
 ];
 window.FX_NAMES = FX_NAMES;
 
@@ -1504,6 +1507,9 @@ async function init() {
         }
 
         titleEl.textContent = trackData.title;
+        if (window.obsTickerController && typeof window.obsTickerController.updateLiveTrack === 'function') {
+            window.obsTickerController.updateLiveTrack(trackData.title, trackData.artist || '');
+        }
         const albumSuffix = trackData.album ? ` • ${trackData.album}` : '';
         artistEl.textContent = `${trackData.artist || 'Live Performance'}${albumSuffix}`;
         if (deckBadge) {
@@ -2790,6 +2796,10 @@ async function init() {
             }
         }
         if (window.padDeckManager && window.padDeckManager.handleBridgeMessage(msg)) return;
+        if (msg.type === 'ticker_state' && msg.ticker && window.obsTickerController) {
+            window.obsTickerController.applyRemoteState(msg.ticker);
+            return;
+        }
 
         if (msg.type === 'audio_frame') {
             const rawAudio = msg.audio || {};
@@ -3477,23 +3487,32 @@ async function init() {
 
             updateAudioFallbackUI(isFallback, devInfo.label, false);
 
-            audioStatus.innerHTML = `<span style="color:${isSysAudio ? '#00d2ff' : isExt ? '#00ffcc' : '#ffaa00'}" title="${devInfo.label}">● ${cleanLabel}</span>`;
-            if (audioDeviceBadge) audioDeviceBadge.textContent = isSysAudio ? 'SYS AUDIO' : isUmc404hdDevice(devInfo.label) ? 'UMC404HD' : isExt ? 'LINE-IN' : 'FALLBACK';
+            audioStatus.innerHTML = `<span style="color:${isSysAudio ? '#00d2ff' : isExt ? '#00ff88' : '#ffaa00'}" title="${devInfo.label}">● ${cleanLabel}</span>`;
+            if (audioDeviceBadge) {
+                audioDeviceBadge.textContent = isSysAudio ? '🎧 SYS AUDIO' : isUmc404hdDevice(devInfo.label) ? '🎧 UMC404HD' : isExt ? '🎧 LINE-IN' : '🎧 FALLBACK';
+                audioDeviceBadge.className = 'console-status-pill ' + (isSysAudio ? 'badge-cyan' : isExt ? 'badge-green' : 'badge-amber');
+            }
             const tabAudio = document.querySelector('.activity-tab[data-tab="perform"], .activity-tab[data-tab="audio"]');
             if (tabAudio) tabAudio.classList.add('has-dot');
             hudStatus.textContent = 'LIVE REACTIVE';
-            hudStatus.style.borderColor = isSysAudio ? '#00d2ff' : isExt ? '#00ffcc' : '#ffaa00';
-            hudStatus.style.color = isSysAudio ? '#00d2ff' : isExt ? '#00ffcc' : '#ffaa00';
+            hudStatus.style.borderColor = isSysAudio ? '#00d2ff' : isExt ? '#00ff88' : '#ffaa00';
+            hudStatus.style.color = isSysAudio ? '#00d2ff' : isExt ? '#00ff88' : '#ffaa00';
         } else if (audioProcessor && typeof audioProcessor.isAwaitingGesture === 'function' && audioProcessor.isAwaitingGesture()) {
             const devInfo = audioProcessor.getCurrentDevice();
             const cleanLabel = devInfo.label.length > 18 ? devInfo.label.slice(0, 16) + '...' : devInfo.label;
-            audioStatus.innerHTML = `<span style="color:#00ffcc" title="Click anywhere to activate ${devInfo.label}">● ${cleanLabel} (Click)</span>`;
-            if (audioDeviceBadge) audioDeviceBadge.textContent = isUmc404hdDevice(devInfo.label) ? 'UMC404HD' : 'READY';
+            audioStatus.innerHTML = `<span style="color:#00ff88" title="Click anywhere to activate ${devInfo.label}">● ${cleanLabel} (Click)</span>`;
+            if (audioDeviceBadge) {
+                audioDeviceBadge.textContent = isUmc404hdDevice(devInfo.label) ? '🎧 UMC404HD' : '🎧 READY';
+                audioDeviceBadge.className = 'console-status-pill badge-green';
+            }
             hudStatus.textContent = 'CLICK TO ARM AUDIO';
             updateAudioFallbackUI(false, devInfo.label, false);
         } else {
             audioStatus.innerHTML = `<span style="color:#ffaa00">● Simulated Audio</span>`;
-            if (audioDeviceBadge) audioDeviceBadge.textContent = 'SIM';
+            if (audioDeviceBadge) {
+                audioDeviceBadge.textContent = '🎧 SIM';
+                audioDeviceBadge.className = 'console-status-pill badge-amber';
+            }
             hudStatus.textContent = 'SIM ACTIVE';
             updateAudioFallbackUI(true, '', true);
         }
@@ -7218,42 +7237,24 @@ async function init() {
                 }, 900);
             }
         } else {
-            const savedFX = localStorage.getItem('dj_vfx_current_fx');
-            if (savedFX !== null) {
-                const parsed = parseInt(savedFX, 10);
-                if (!isNaN(parsed) && parsed >= 0 && parsed < TOTAL_FX) {
-                    selectFX(parsed, false);
-                } else if (typeof applySceneProfile === 'function') {
-                    applySceneProfile(0);
-                }
-            } else if (typeof applySceneProfile === 'function') {
-                applySceneProfile(0);
-            }
-
-            // Immediately sync shared cross-browser last scene from local server (/api/studio/last-scene -> server/bridge-state.json)
-            // so Safari, Chrome, and Launcher Console NEVER stay stuck on browser-isolated stale localStorage!
-            fetch('/api/studio/last-scene', { cache: 'no-store' })
-                .then((res) => (res.ok ? res.json() : null))
-                .then((data) => {
-                    if (!data || typeof data.fx !== 'number') return;
-                    const sharedFx = data.fx;
-                    if (sharedFx >= 0 && sharedFx < TOTAL_FX && !window.__djUserSelectedFxInSession) {
-                        window.__djAuthoritativeFxSynced = true;
-                        if (!vfx || vfx.getCurrentFX() !== sharedFx) {
-                            selectFX(sharedFx, false);
-                        }
-                        try { localStorage.setItem('dj_vfx_current_fx', String(sharedFx)); } catch (e) {}
-                    }
-                })
-                .catch(() => {});
-            // Note: Do NOT immediately broadcast stale localStorage FX over an already-live Bridge/OBS session on cold open.
-            // The bridge's live set_fx sync & /api/studio/last-scene align every browser to the running/last show.
+            // Default Startup Calibration Test Screen (Scene 48 / fx 47) whenever VFX starts with no explicit ?fx= param
+            const DEFAULT_STARTUP_TEST_FX = 47;
+            selectFX(DEFAULT_STARTUP_TEST_FX, false);
         }
     } catch (e) {
         if (typeof applySceneProfile === 'function') {
-            applySceneProfile(0);
+            applySceneProfile(47);
         }
     }
+
+    // Initialize OBS Scrolling Ticker Controller & In-Stage Overlay (Synced with /ticker Browser Source)
+    window.obsTickerController = initObsTickerController({
+        sendBridgeMessage: (payload) => {
+            if (typeof broadcastSync === 'function') broadcastSync(payload);
+        },
+        showToast,
+        isControllerMode
+    });
 
     // FX Pane Elements & Filtering
     const fxSearchInput = document.getElementById('fx-search-input');
@@ -9896,6 +9897,33 @@ async function init() {
         // Panel Trigger Text in Perform Tab
         if (panelNotchSummaryText) {
             panelNotchSummaryText.textContent = `${audioH.status === 'green' ? '✓' : '⚠️'} ${perfH.label}`;
+        }
+
+        // Sync compact Web Console Perform Header Status Pills (zero duplication!)
+        const cBadgeDecks = document.getElementById('console-badge-decks');
+        if (cBadgeDecks) {
+            cBadgeDecks.textContent = deckH.status === 'green' ? '🎛️ DECKS' : '🎛️ OFF';
+            cBadgeDecks.className = 'console-status-pill ' + (deckH.status === 'green' ? 'badge-green' : 'badge-red');
+        }
+        const cBadgeObs = document.getElementById('console-badge-obs');
+        if (cBadgeObs) {
+            cBadgeObs.textContent = obsH.status === 'green' ? '📡 OBS LIVE' : '📡 OBS';
+            cBadgeObs.className = 'console-status-pill ' + (obsH.status === 'green' ? 'badge-green' : 'badge-cyan');
+        }
+        const cBadgeNet = document.getElementById('console-badge-net');
+        if (cBadgeNet) {
+            cBadgeNet.textContent = netH.status === 'green' ? '🌐 LAN' : netH.status === 'amber' ? '🌐 WI-FI' : '🌐 OFF';
+            cBadgeNet.className = 'console-status-pill ' + (netH.status === 'green' ? 'badge-green' : netH.status === 'amber' ? 'badge-amber' : 'badge-red');
+        }
+        if (audioDeviceBadge) {
+            const devLbl = audioH.deviceName || '';
+            if (audioH.status === 'green') {
+                audioDeviceBadge.textContent = isUmc404hdDevice(devLbl) ? '🎧 UMC404HD' : (isExternalAudioInterface(devLbl) ? '🎧 LINE-IN' : '🎧 AUDIO');
+                audioDeviceBadge.className = 'console-status-pill badge-green';
+            } else if (audioH.status === 'amber') {
+                audioDeviceBadge.textContent = '🎧 MIC';
+                audioDeviceBadge.className = 'console-status-pill badge-amber';
+            }
         }
 
         // Detailed Subsystem Cards in Expanded Notch Dropdown
@@ -12854,6 +12882,7 @@ async function init() {
             if (e.key === '8') { e.preventDefault(); switchTab('lighting'); return; }
             if (e.key === '9') { e.preventDefault(); switchTab('tracklist'); return; }
             if (e.key === 'w' || e.key === 'W') { e.preventDefault(); switchTab('stats'); return; }
+            if (e.key === 't' || e.key === 'T') { e.preventDefault(); switchTab('ticker'); return; }
             if (e.key === '0') { e.preventDefault(); window.open('/flight-deck.html', 'JKMCLAREN_FLIGHT_DECK', 'width=1280,height=900,menubar=no,toolbar=no'); return; }
             if (e.key === 'a' || e.key === 'A') {
                 e.preventDefault();
@@ -12862,8 +12891,8 @@ async function init() {
             }
         }
 
-        // [Shift + 1..6] for instant Winter Special FX switching (Scenes 41..46)
-        if (e.shiftKey && !e.altKey && !e.ctrlKey && !e.metaKey && /^Digit[1-6]$/.test(e.code)) {
+        // [Shift + 1..8] for instant Winter Special & Test Screen FX switching (Scenes 41..48)
+        if (e.shiftKey && !e.altKey && !e.ctrlKey && !e.metaKey && /^Digit[1-8]$/.test(e.code)) {
             e.preventDefault();
             const winterOffset = Number(e.code.charAt(5)) - 1;
             selectFX(40 + winterOffset);

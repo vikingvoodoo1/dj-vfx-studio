@@ -62,6 +62,7 @@ const jsFilesToCheck = [
     'src/ui/site-stats-pane.js',
     'src/ui/world-map-data.js',
     'src/ui/deck-led-vu.js',
+    'src/ui/obs-ticker-controller.js',
     'src/services/session-tracker.js',
     'src/services/media-db.js',
     'src/services/dj-profile.js',
@@ -99,6 +100,8 @@ const jsFilesToCheck = [
     'src/vfx/winter-glacial-cavern.js',
     'src/vfx/winter-blizzard-vortex.js',
     'src/vfx/winter-frozen-lake.js',
+    'src/vfx/winter-golden-embers.js',
+    'src/vfx/studio-test-screen.js',
     'src/vfx/textures-christmas-garland.js',
     'src/vfx/newyear-overlays-rig.js',
     'src/vfx/guest-logo-rig.js',
@@ -172,7 +175,7 @@ const videoCogJs = readFile('src/ui/video-config-cog.js');
 
 // Check all activity-bar data-tab buttons have matching #pane-<tab>
 const activityTabMatches = [...indexHtml.matchAll(/class="activity-tab[^"]*"\s+data-tab="([^"]+)"/g)].map(m => m[1]);
-check('ui-wiring-verifier', `Activity Bar has 10 console tabs (${activityTabMatches.join(', ')})`, activityTabMatches.length === 10 && activityTabMatches.includes('tracklist') && activityTabMatches.includes('stats') && !activityTabMatches.includes('flightdeck'));
+check('ui-wiring-verifier', `Activity Bar has 11 console tabs (${activityTabMatches.join(', ')})`, activityTabMatches.length === 11 && activityTabMatches.includes('tracklist') && activityTabMatches.includes('stats') && activityTabMatches.includes('ticker') && !activityTabMatches.includes('flightdeck'));
 
 for (const tabId of activityTabMatches) {
     const hasPane = indexHtml.includes(`id="pane-${tabId}"`);

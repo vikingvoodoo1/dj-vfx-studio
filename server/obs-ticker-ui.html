@@ -1,0 +1,312 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>DJ VFX Studio — OBS Scrolling Ticker Overlay (jkmclaren.com)</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700;800&family=Montserrat:wght@400;600;700;800&family=Oswald:wght@500;600;700&family=Share+Tech+Mono&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body {
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+    background: transparent !important;
+    -webkit-font-smoothing: antialiased;
+  }
+  .ticker-wrap {
+    position: fixed;
+    left: 0;
+    right: 0;
+    z-index: 9999;
+    display: flex;
+    align-items: center;
+    overflow: hidden;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.35s ease, transform 0.35s ease;
+  }
+  .ticker-wrap.visible { opacity: 1; }
+  .ticker-wrap.pos-bottom { bottom: 0; }
+  .ticker-wrap.pos-lower-third { bottom: 48px; }
+  .ticker-wrap.pos-top { top: 0; }
+
+  .ticker-wrap.style-glass {
+    background: rgba(5, 6, 11, var(--bar-opacity, 0.78));
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
+    border-top: 2px solid var(--accent, #f59e0b);
+    border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+    box-shadow: 0 8px 32px rgba(0, 0, 0, 0.55);
+  }
+  .ticker-wrap.style-solid {
+    background: rgba(5, 6, 11, var(--bar-opacity, 0.94));
+    border-top: 2px solid var(--accent, #f59e0b);
+  }
+  .ticker-wrap.style-sunset {
+    background: linear-gradient(90deg, rgba(5,6,11,var(--bar-opacity, 0.86)), rgba(20,10,6,var(--bar-opacity, 0.86)), rgba(5,6,11,var(--bar-opacity, 0.86)));
+    border-top: 2px solid transparent;
+    border-image: linear-gradient(90deg, #f59e0b, #ff5a1f, #38bdf8, #f59e0b) 1;
+    box-shadow: 0 0 28px rgba(245, 158, 11, 0.22);
+  }
+  .ticker-wrap.style-floating {
+    background: transparent !important;
+    border: none !important;
+    box-shadow: none !important;
+    text-shadow: 0 2px 10px rgba(0, 0, 0, 0.95), 0 0 18px rgba(0, 0, 0, 0.85);
+  }
+
+  .ticker-viewport {
+    width: 100%;
+    overflow: hidden;
+    padding: 12px 0;
+  }
+  .ticker-track {
+    display: inline-flex;
+    align-items: center;
+    white-space: nowrap;
+    will-change: transform;
+    animation: ticker-scroll var(--duration, 28s) linear infinite;
+  }
+  @keyframes ticker-scroll {
+    0%   { transform: translate3d(0, 0, 0); }
+    100% { transform: translate3d(-50%, 0, 0); }
+  }
+  .ticker-segment {
+    display: inline-flex;
+    align-items: center;
+    gap: 38px;
+    padding-right: 38px;
+  }
+  .ticker-item {
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    font-family: var(--font-family, 'Space Grotesk', sans-serif);
+    font-size: var(--font-size, 24px);
+    font-weight: 700;
+    letter-spacing: 0.6px;
+    color: var(--text-color, #ffffff);
+  }
+  .ticker-sep {
+    color: var(--accent, #f59e0b);
+    opacity: 0.85;
+    font-size: 0.72em;
+    font-weight: 900;
+  }
+  .ticker-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 3px 11px;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.08);
+    border: 1px solid var(--accent, #f59e0b);
+    color: var(--accent, #f59e0b);
+    font-family: 'Oswald', 'Barlow Condensed', sans-serif;
+    font-size: 0.74em;
+    font-weight: 700;
+    letter-spacing: 1.1px;
+    text-transform: uppercase;
+  }
+  .ticker-social-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 2px 10px;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.06);
+    border: 1px solid rgba(255, 255, 255, 0.16);
+    font-size: 0.88em;
+  }
+  .ticker-social-chip svg {
+    width: 1em;
+    height: 1em;
+    flex-shrink: 0;
+    color: var(--accent, #f59e0b);
+  }
+</style>
+</head>
+<body>
+<div id="ticker-wrap" class="ticker-wrap pos-bottom style-glass">
+  <div class="ticker-viewport">
+    <div id="ticker-track" class="ticker-track">
+      <div class="ticker-segment" id="ticker-seg-a"></div>
+      <div class="ticker-segment" id="ticker-seg-b" aria-hidden="true"></div>
+    </div>
+  </div>
+</div>
+
+<script>
+(function () {
+  var wrapEl = document.getElementById('ticker-wrap');
+  var trackEl = document.getElementById('ticker-track');
+  var segA = document.getElementById('ticker-seg-a');
+  var segB = document.getElementById('ticker-seg-b');
+
+  var state = {
+    enabled: false,
+    showOnVfx: true,
+    showOnStandalone: true,
+    includeWebsitePromo: true,
+    includeSocials: true,
+    includeLiveTrack: true,
+    customMessages: [],
+    textColor: '#ffffff',
+    accentColor: '#f59e0b',
+    barStyle: 'glass',
+    fontFamily: "'Space Grotesk', sans-serif",
+    fontSize: 24,
+    speed: 65,
+    position: 'bottom',
+    barOpacity: 0.80,
+    socials: {
+      instagram: '@jkmclaren',
+      facebook: '@jkmclaren',
+      mixcloud: 'mixcloud.com/jkmclaren',
+      soundcloud: 'soundcloud.com/jkmclaren',
+      website: 'jkmclaren.com'
+    }
+  };
+  var liveTrack = { title: '', artist: '' };
+  var ws = null;
+  var reconnectTimer = null;
+
+  var ICONS = {
+    web: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>',
+    ig: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><rect x="2" y="2" width="20" height="20" rx="5"/><path d="M16 11.37A4 4 0 1 1 12.63 8 4 4 0 0 1 16 11.37z"/><line x1="17.5" y1="6.5" x2="17.51" y2="6.5"/></svg>',
+    fb: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M18 2h-3a5 5 0 0 0-5 5v3H7v4h3v8h4v-8h3l1-4h-4V7a1 1 0 0 1 1-1h3z"/></svg>',
+    mc: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M3 18v-6a9 9 0 0 1 18 0v6"/><path d="M21 19a2 2 0 0 1-2 2h-1a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2h3z"/><path d="M3 19a2 2 0 0 0 2 2h1a2 2 0 0 0 2-2v-3a2 2 0 0 0-2-2H3z"/></svg>',
+    sc: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M18 10h-1.26A8 8 0 1 0 9 20h9a5 5 0 0 0 0-10z"/></svg>',
+    music: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>'
+  };
+
+  function esc(str) {
+    return String(str || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  }
+
+  function buildSegmentHtml() {
+    var parts = [];
+    var s = state.socials || {};
+    var web = esc(s.website || 'jkmclaren.com');
+
+    if (state.includeLiveTrack && liveTrack.title) {
+      var label = liveTrack.artist ? (esc(liveTrack.title) + ' — ' + esc(liveTrack.artist)) : esc(liveTrack.title);
+      parts.push('<span class="ticker-item"><span class="ticker-pill">' + ICONS.music + ' NOW PLAYING</span><span>' + label + '</span></span>');
+    }
+
+    if (state.includeWebsitePromo) {
+      parts.push('<span class="ticker-item"><span class="ticker-pill">' + ICONS.web + ' LIVE TRACKLIST</span><span>Follow live track listings &amp; set archives at <strong style="color:var(--accent)">' + web + '</strong></span></span>');
+    }
+
+    if (state.includeSocials) {
+      var chips = [];
+      if (s.instagram) chips.push('<span class="ticker-social-chip">' + ICONS.ig + ' ' + esc(s.instagram) + '</span>');
+      if (s.facebook)  chips.push('<span class="ticker-social-chip">' + ICONS.fb + ' ' + esc(s.facebook) + '</span>');
+      if (s.mixcloud)  chips.push('<span class="ticker-social-chip">' + ICONS.mc + ' ' + esc(s.mixcloud) + '</span>');
+      if (s.soundcloud)chips.push('<span class="ticker-social-chip">' + ICONS.sc + ' ' + esc(s.soundcloud) + '</span>');
+      if (chips.length > 0) {
+        parts.push('<span class="ticker-item"><span class="ticker-pill">FOLLOW</span>' + chips.join(' ') + '</span>');
+      }
+    }
+
+    if (Array.isArray(state.customMessages)) {
+      state.customMessages.forEach(function (msg) {
+        var clean = String(msg || '').trim();
+        if (clean) {
+          parts.push('<span class="ticker-item"><span>' + esc(clean) + '</span></span>');
+        }
+      });
+    }
+
+    if (parts.length === 0) {
+      parts.push('<span class="ticker-item"><span class="ticker-pill">' + ICONS.web + ' JKMCLAREN.COM</span><span>Live DJ Broadcast &amp; Tracklist</span></span>');
+    }
+
+    return parts.join('<span class="ticker-sep">✦</span>');
+  }
+
+  function render() {
+    var shouldShow = Boolean(state.enabled && state.showOnStandalone !== false);
+    wrapEl.className = 'ticker-wrap pos-' + (state.position || 'bottom') + ' style-' + (state.barStyle || 'glass') + (shouldShow ? ' visible' : '');
+    wrapEl.style.setProperty('--text-color', state.textColor || '#ffffff');
+    wrapEl.style.setProperty('--accent', state.accentColor || '#f59e0b');
+    wrapEl.style.setProperty('--font-family', state.fontFamily || "'Space Grotesk', sans-serif");
+    wrapEl.style.setProperty('--font-size', (Number(state.fontSize) || 24) + 'px');
+    wrapEl.style.setProperty('--bar-opacity', String(state.barOpacity !== undefined ? state.barOpacity : 0.80));
+
+    var html = buildSegmentHtml();
+    segA.innerHTML = html;
+    segB.innerHTML = html;
+
+    // Scale duration cleanly by actual pixel width so speed feels consistent regardless of message length
+    requestAnimationFrame(function () {
+      var pxWidth = segA.scrollWidth || 1200;
+      var pxPerSec = Math.max(25, Math.min(240, Number(state.speed) || 65));
+      var durSec = Math.max(8, pxWidth / pxPerSec);
+      trackEl.style.setProperty('--duration', durSec.toFixed(1) + 's');
+    });
+  }
+
+  function fetchInitial() {
+    fetch('/api/ticker')
+      .then(function (r) { return r.json(); })
+      .then(function (data) {
+        if (data && data.ticker) {
+          state = Object.assign({}, state, data.ticker);
+          render();
+        }
+      }).catch(function () {});
+    fetch('/api/decks/live')
+      .then(function (r) { return r.json(); })
+      .then(function (d) {
+        if (d && d.title) {
+          liveTrack = { title: d.title, artist: d.artist || '' };
+          render();
+        }
+      }).catch(function () {});
+  }
+
+  function connectWS() {
+    clearTimeout(reconnectTimer);
+    var proto = location.protocol === 'https:' ? 'wss://' : 'ws://';
+    try {
+      ws = new WebSocket(proto + location.host);
+    } catch (e) {
+      reconnectTimer = setTimeout(connectWS, 2000);
+      return;
+    }
+    ws.onopen = function () {
+      ws.send(JSON.stringify({ type: 'ticker_get' }));
+    };
+    ws.onmessage = function (ev) {
+      try {
+        var msg = JSON.parse(ev.data);
+        if (msg.type === 'ticker_state' && msg.ticker) {
+          state = Object.assign({}, state, msg.ticker);
+          render();
+        } else if (msg.type === 'track' && msg.title) {
+          liveTrack = { title: msg.title, artist: msg.artist || '' };
+          if (state.includeLiveTrack) render();
+        } else if (msg.type === 'decks_snapshot' && Array.isArray(msg.decks)) {
+          var playing = msg.decks.find(function (d) { return d.play && d.title; }) || msg.decks.find(function (d) { return d.title; });
+          if (playing && playing.title && (playing.title !== liveTrack.title || (playing.artist || '') !== liveTrack.artist)) {
+            liveTrack = { title: playing.title, artist: playing.artist || '' };
+            if (state.includeLiveTrack) render();
+          }
+        }
+      } catch (e) {}
+    };
+    ws.onclose = function () {
+      reconnectTimer = setTimeout(connectWS, 2000);
+    };
+  }
+
+  fetchInitial();
+  connectWS();
+})();
+</script>
+</body>
+</html>

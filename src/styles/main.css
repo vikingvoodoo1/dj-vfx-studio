@@ -785,6 +785,208 @@ body.theme-halloween, [data-theme="halloween"] {
     font-weight: 700;
 }
 
+/* Unified Console Live Status Pills (Green / Amber / Red / Cyan / Dim — Zero Duplication) */
+.console-status-strip {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    flex-wrap: wrap;
+}
+.console-status-pill {
+    font-size: 7.5px;
+    font-family: 'JetBrains Mono', monospace;
+    font-weight: 800;
+    padding: 2px 6px;
+    border-radius: 4px;
+    letter-spacing: 0.3px;
+    border: 1px solid rgba(255,255,255,0.16);
+    background: rgba(255,255,255,0.06);
+    color: #9ca3af;
+    white-space: nowrap;
+    line-height: 1.25;
+    transition: all 0.18s ease;
+}
+.console-status-pill.badge-green,
+.hud-badge.badge-green {
+    background: linear-gradient(180deg, rgba(0, 255, 136, 0.20) 0%, rgba(0, 140, 75, 0.16) 100%) !important;
+    border-color: #00ff88 !important;
+    color: #00ff88 !important;
+    box-shadow: 0 0 8px rgba(0, 255, 136, 0.35), inset 0 1px 0 rgba(255,255,255,0.12) !important;
+}
+.console-status-pill.badge-cyan,
+.hud-badge.badge-cyan {
+    background: rgba(0, 210, 255, 0.15) !important;
+    border-color: #00d2ff !important;
+    color: #38e8ff !important;
+    box-shadow: 0 0 8px rgba(0, 210, 255, 0.3) !important;
+}
+.console-status-pill.badge-amber,
+.hud-badge.badge-amber {
+    background: linear-gradient(180deg, rgba(255, 170, 0, 0.22) 0%, rgba(160, 95, 0, 0.16) 100%) !important;
+    border-color: #ffaa00 !important;
+    color: #ffcc44 !important;
+    box-shadow: 0 0 8px rgba(255, 170, 0, 0.35) !important;
+}
+.console-status-pill.badge-red,
+.hud-badge.badge-red {
+    background: rgba(255, 68, 85, 0.16) !important;
+    border-color: rgba(255, 85, 102, 0.72) !important;
+    color: #ff7788 !important;
+    box-shadow: none !important;
+}
+.console-status-pill.badge-dim,
+.hud-badge.badge-dim {
+    background: rgba(255, 255, 255, 0.05) !important;
+    border-color: rgba(255, 255, 255, 0.16) !important;
+    color: rgba(255, 255, 255, 0.48) !important;
+    box-shadow: none !important;
+}
+
+/* =========================================================================
+   IN-STAGE & OBS SCROLLING TICKER OVERLAY (matches jkmclaren.com typography)
+   ========================================================================= */
+.obs-ticker-overlay {
+    position: fixed;
+    left: 0;
+    right: 0;
+    z-index: 9450;
+    display: flex;
+    align-items: center;
+    overflow: hidden;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.35s ease;
+}
+.obs-ticker-overlay.visible { opacity: 1; }
+.obs-ticker-overlay.pos-bottom { bottom: 0; }
+.obs-ticker-overlay.pos-lower-third { bottom: 48px; }
+.obs-ticker-overlay.pos-top { top: 0; }
+.obs-ticker-overlay.style-glass {
+    background: rgba(5, 6, 11, var(--ticker-opacity, 0.80));
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
+    border-top: 2px solid var(--ticker-accent, #f59e0b);
+    box-shadow: 0 8px 32px rgba(0, 0, 0, 0.55);
+}
+.obs-ticker-overlay.style-solid {
+    background: rgba(5, 6, 11, var(--ticker-opacity, 0.94));
+    border-top: 2px solid var(--ticker-accent, #f59e0b);
+}
+.obs-ticker-overlay.style-sunset {
+    background: linear-gradient(90deg, rgba(5,6,11,var(--ticker-opacity, 0.86)), rgba(20,10,6,var(--ticker-opacity, 0.86)), rgba(5,6,11,var(--ticker-opacity, 0.86)));
+    border-top: 2px solid transparent;
+    border-image: linear-gradient(90deg, #f59e0b, #ff5a1f, #38bdf8, #f59e0b) 1;
+}
+.obs-ticker-overlay.style-floating {
+    background: transparent !important;
+    border: none !important;
+    box-shadow: none !important;
+    text-shadow: 0 2px 10px rgba(0, 0, 0, 0.95);
+}
+.obs-ticker-viewport {
+    width: 100%;
+    overflow: hidden;
+    padding: 10px 0;
+}
+.obs-ticker-track {
+    display: inline-flex;
+    align-items: center;
+    white-space: nowrap;
+    will-change: transform;
+    animation: obs-ticker-marquee var(--ticker-duration, 28s) linear infinite;
+}
+@keyframes obs-ticker-marquee {
+    0% { transform: translate3d(0, 0, 0); }
+    100% { transform: translate3d(-50%, 0, 0); }
+}
+.obs-ticker-segment {
+    display: inline-flex;
+    align-items: center;
+    gap: 36px;
+    padding-right: 36px;
+}
+.obs-ticker-item {
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    font-family: var(--ticker-font, 'Space Grotesk', sans-serif);
+    font-size: var(--ticker-size, 24px);
+    font-weight: 700;
+    letter-spacing: 0.6px;
+    color: var(--ticker-text, #ffffff);
+}
+.obs-ticker-sep {
+    color: var(--ticker-accent, #f59e0b);
+    opacity: 0.85;
+    font-size: 0.72em;
+    font-weight: 900;
+}
+.obs-ticker-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 3px 11px;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.08);
+    border: 1px solid var(--ticker-accent, #f59e0b);
+    color: var(--ticker-accent, #f59e0b);
+    font-family: 'Oswald', 'Barlow Condensed', sans-serif;
+    font-size: 0.74em;
+    font-weight: 700;
+    letter-spacing: 1.1px;
+    text-transform: uppercase;
+}
+.obs-ticker-social {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 2px 10px;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.06);
+    border: 1px solid rgba(255, 255, 255, 0.16);
+    font-size: 0.88em;
+}
+.obs-ticker-social svg,
+.obs-ticker-pill svg {
+    width: 1em;
+    height: 1em;
+    flex-shrink: 0;
+    color: var(--ticker-accent, #f59e0b);
+}
+.ticker-master-btn {
+    width: 100%;
+    padding: 9px 12px;
+    border-radius: 6px;
+    border: 1px solid rgba(245, 158, 11, 0.55);
+    background: rgba(245, 158, 11, 0.14);
+    color: #fde68a;
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 10.5px;
+    font-weight: 800;
+    letter-spacing: 0.6px;
+    cursor: pointer;
+    transition: all 0.16s ease;
+}
+.ticker-master-btn.is-live {
+    border-color: #00ff88;
+    background: linear-gradient(135deg, rgba(0, 255, 136, 0.24), rgba(0, 210, 255, 0.16));
+    color: #00ff88;
+    box-shadow: 0 0 14px rgba(0, 255, 136, 0.28);
+}
+.ticker-swatch-row {
+    display: flex;
+    gap: 5px;
+    align-items: center;
+}
+.ticker-swatch-btn {
+    width: 18px;
+    height: 18px;
+    border-radius: 4px;
+    border: 1px solid rgba(255,255,255,0.35);
+    cursor: pointer;
+    padding: 0;
+}
+
 .hud-section {
     margin-bottom: 8px;
     font-size: 11px;

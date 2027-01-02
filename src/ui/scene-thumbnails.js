@@ -1551,46 +1551,32 @@ export function initSceneCardThumbnails() {
                     break;
                 }
                 case 41: {
-                    // 42: Frosted Ice Bloom (Procedural 6-fold crystalline frost fern + diamond shards)
-                    const bg = ctx.createRadialGradient(w * 0.5, h * 0.5, 2, w * 0.5, h * 0.5, w * 0.65);
-                    bg.addColorStop(0, '#0f3d68');
-                    bg.addColorStop(0.6, '#081b38');
-                    bg.addColorStop(1, '#1a1140');
+                    // 42: Frosted Window (Hoarfrost fern corners around clear dark winter glass + snow outside)
+                    const bg = ctx.createLinearGradient(0, 0, 0, h);
+                    bg.addColorStop(0, '#051024');
+                    bg.addColorStop(1, '#0e2848');
                     ctx.fillStyle = bg;
                     ctx.fillRect(0, 0, w, h);
-                    // Blooming frost crystal rings & 6-fold spokes
-                    const cx = w * 0.5;
-                    const cy = h * 0.5;
-                    const pulse = 0.85 + 0.15 * Math.sin(t * 3.0);
-                    ctx.strokeStyle = 'rgba(130, 232, 255, 0.78)';
-                    ctx.lineWidth = 1.0;
-                    for (let k = 0; k < 6; k++) {
-                        const a = (k / 6) * Math.PI * 2 + t * 0.25;
-                        ctx.beginPath();
-                        ctx.moveTo(cx, cy);
-                        ctx.lineTo(cx + Math.cos(a) * 28 * pulse, cy + Math.sin(a) * 18 * pulse);
-                        ctx.stroke();
+                    // Falling snow behind clear center pane
+                    ctx.fillStyle = 'rgba(215, 245, 255, 0.8)';
+                    for (let i = 0; i < 14; i++) {
+                        const sx = 24 + ((i * 19 + Math.sin(t + i) * 5) % (w - 48));
+                        const sy = (i * 11 + t * 14) % h;
+                        ctx.fillRect(sx, sy, 1.5, 1.5);
                     }
-                    // Expanding fracture ring
-                    const rr = ((t * 16) % 36) + 4;
-                    ctx.strokeStyle = `rgba(210, 248, 255, ${(1 - rr / 40) * 0.85})`;
-                    ctx.lineWidth = 1.2;
-                    ctx.beginPath();
-                    ctx.ellipse(cx, cy, rr * 1.45, rr * 0.75, 0, 0, Math.PI * 2);
-                    ctx.stroke();
-                    // Floating cyan/violet ice shards
-                    for (let i = 0; i < 8; i++) {
-                        const ang = t * 0.7 + i * 0.785;
-                        const sx = cx + Math.cos(ang) * (24 + (i % 3) * 14);
-                        const sy = cy + Math.sin(ang) * (12 + (i % 2) * 6);
-                        ctx.fillStyle = i % 2 === 0 ? 'rgba(140, 235, 255, 0.88)' : 'rgba(196, 175, 255, 0.82)';
-                        ctx.beginPath();
-                        ctx.moveTo(sx, sy - 3.2);
-                        ctx.lineTo(sx + 2.0, sy);
-                        ctx.lineTo(sx, sy + 3.2);
-                        ctx.lineTo(sx - 2.0, sy);
-                        ctx.closePath();
-                        ctx.fill();
+                    // Frosted ice fern borders hugging all 4 window corners
+                    ctx.strokeStyle = 'rgba(210, 244, 255, 0.78)';
+                    ctx.lineWidth = 1.1;
+                    const cPts = [[0, 0, 1, 1], [w, 0, -1, 1], [0, h, 1, -1], [w, h, -1, -1]];
+                    for (let c = 0; c < cPts.length; c++) {
+                        const [cx, cy, dx, dy] = cPts[c];
+                        for (let k = 0; k < 4; k++) {
+                            const len = 14 + (k % 2) * 8 + Math.sin(t * 1.5 + k) * 1.5;
+                            ctx.beginPath();
+                            ctx.moveTo(cx, cy);
+                            ctx.lineTo(cx + dx * len * (0.4 + k * 0.28), cy + dy * len * (1.0 - k * 0.2));
+                            ctx.stroke();
+                        }
                     }
                     break;
                 }
@@ -1666,40 +1652,24 @@ export function initSceneCardThumbnails() {
                     break;
                 }
                 case 44: {
-                    // 45: Midnight Blizzard (Swirling polar vortex, arctic searchlights & strobe streaks)
-                    const flash = Math.pow(Math.max(0, Math.sin(t * 5.2)), 10);
-                    ctx.fillStyle = flash > 0.3 ? '#12385e' : '#040b18';
+                    // 45: Snowbelt Drift (Forward-travelling 3D snowfall belt through winter night mist)
+                    const bg = ctx.createRadialGradient(w * 0.5, h * 0.5, 2, w * 0.5, h * 0.5, w * 0.65);
+                    bg.addColorStop(0, '#133556');
+                    bg.addColorStop(1, '#040a16');
+                    ctx.fillStyle = bg;
                     ctx.fillRect(0, 0, w, h);
-                    // Sweeping cold cyan club searchlights
-                    const sway = Math.sin(t * 2.6) * 26;
-                    ctx.fillStyle = `rgba(0, 229, 255, ${0.20 + flash * 0.25})`;
-                    ctx.beginPath();
-                    ctx.moveTo(0, h);
-                    ctx.lineTo(w * 0.45 + sway, 0);
-                    ctx.lineTo(w * 0.62 + sway, 0);
-                    ctx.closePath();
-                    ctx.fill();
-                    ctx.beginPath();
-                    ctx.moveTo(w, h);
-                    ctx.lineTo(w * 0.38 - sway, 0);
-                    ctx.lineTo(w * 0.55 - sway, 0);
-                    ctx.closePath();
-                    ctx.fill();
-                    // Swirling cyclone rings & fast snow streaks
-                    ctx.strokeStyle = 'rgba(180, 242, 255, 0.55)';
-                    ctx.lineWidth = 1.0;
-                    for (let i = 0; i < 3; i++) {
+                    ctx.strokeStyle = 'rgba(232, 250, 255, 0.90)';
+                    ctx.lineWidth = 0.9;
+                    for (let i = 0; i < 16; i++) {
+                        const ang = i * 2.3999 + Math.sin(t * 0.4) * 0.3;
+                        const z = ((t * 0.55 + i * 0.0625) % 1);
+                        const dist = z * z * 68;
+                        const sx = w * 0.5 + Math.cos(ang) * dist;
+                        const sy = h * 0.5 + Math.sin(ang) * dist * 0.45;
+                        const r = 1.0 + z * 3.0;
                         ctx.beginPath();
-                        ctx.ellipse(w * 0.5, h * 0.5, 14 + i * 16, 7 + i * 7, t * 0.9 + i, 0, Math.PI * 1.4);
-                        ctx.stroke();
-                    }
-                    ctx.strokeStyle = 'rgba(235, 252, 255, 0.85)';
-                    for (let i = 0; i < 14; i++) {
-                        const x = ((i * 19 + t * 55) % (w + 20)) - 10;
-                        const y = ((i * 7 + t * 22) % h);
-                        ctx.beginPath();
-                        ctx.moveTo(x, y);
-                        ctx.lineTo(x + 7, y + 3);
+                        ctx.moveTo(sx - r, sy); ctx.lineTo(sx + r, sy);
+                        ctx.moveTo(sx, sy - r); ctx.lineTo(sx, sy + r);
                         ctx.stroke();
                     }
                     break;
@@ -1748,6 +1718,44 @@ export function initSceneCardThumbnails() {
                         ctx.closePath();
                         ctx.fill();
                     }
+                    break;
+                }
+                case 46: {
+                    // 47: Golden Ember Drift (Warm amber hearth glow & rising firefly embers)
+                    const bg = ctx.createLinearGradient(0, 0, 0, h);
+                    bg.addColorStop(0, '#120604');
+                    bg.addColorStop(0.55, '#3b1506');
+                    bg.addColorStop(1, '#7c2d08');
+                    ctx.fillStyle = bg;
+                    ctx.fillRect(0, 0, w, h);
+                    for (let i = 0; i < 20; i++) {
+                        const ex = ((i * 19 + Math.sin(t * 1.6 + i) * 8) % w + w) % w;
+                        const ey = h - ((i * 9 + t * (12 + (i % 4) * 5)) % h);
+                        ctx.fillStyle = i % 2 === 0 ? 'rgba(255, 195, 72, 0.92)' : 'rgba(255, 115, 32, 0.85)';
+                        ctx.fillRect(ex, ey, 2.0, 2.0);
+                    }
+                    break;
+                }
+                case 47: {
+                    // 48: Studio Test Screen (Broadcast calibration grid, color bars & radar reticle)
+                    ctx.fillStyle = '#090b12';
+                    ctx.fillRect(0, 0, w, h);
+                    const bars = ['#e5e7eb', '#f59e0b', '#06b6d4', '#10b981', '#d946ef', '#ef4444', '#3b82f6'];
+                    const bw = (w - 28) / bars.length;
+                    for (let i = 0; i < bars.length; i++) {
+                        ctx.fillStyle = bars[i];
+                        ctx.fillRect(14 + i * bw, 5, bw - 1, 6);
+                    }
+                    ctx.strokeStyle = 'rgba(0, 255, 204, 0.78)';
+                    ctx.lineWidth = 1.1;
+                    ctx.beginPath();
+                    ctx.arc(w * 0.5, h * 0.56, 13, 0, Math.PI * 2);
+                    ctx.stroke();
+                    const ang = t * 2.2;
+                    ctx.beginPath();
+                    ctx.moveTo(w * 0.5, h * 0.56);
+                    ctx.lineTo(w * 0.5 + Math.cos(ang) * 13, h * 0.56 + Math.sin(ang) * 13);
+                    ctx.stroke();
                     break;
                 }
                 default: {

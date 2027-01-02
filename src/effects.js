@@ -117,6 +117,8 @@ import { createWinterAuroraBorealisScene } from './vfx/winter-aurora-borealis.js
 import { createWinterGlacialCavernScene } from './vfx/winter-glacial-cavern.js';
 import { createWinterBlizzardVortexScene } from './vfx/winter-blizzard-vortex.js';
 import { createWinterFrozenLakeScene } from './vfx/winter-frozen-lake.js';
+import { createWinterGoldenEmbersScene } from './vfx/winter-golden-embers.js';
+import { createStudioTestScreenScene } from './vfx/studio-test-screen.js';
 import { createLogoSantaHatRig, isChristmasSceneIndex } from './vfx/christmas-santa-hat.js';
 import { createNewYearOverlaysRig } from './vfx/newyear-overlays-rig.js';
 import { createGuestLogoRig } from './vfx/guest-logo-rig.js';
@@ -6076,6 +6078,14 @@ export function createVFXScene(container) {
     const gWinterFrozenLake = createFXGroup();
     const winterFrozenLakeScene = createWinterFrozenLakeScene(gWinterFrozenLake, { camera });
 
+    // FX 46: 🔥 GOLDEN EMBER DRIFT (SCENE 47 — WARM COZY AMBER HEARTH GLOW & RISING GOLDEN EMBERS)
+    const gWinterGoldenEmbers = createFXGroup();
+    const winterGoldenEmbersScene = createWinterGoldenEmbersScene(gWinterGoldenEmbers, { camera });
+
+    // FX 47: 📺 STUDIO TEST SCREEN (SCENE 48 — DEFAULT STARTUP BROADCAST CALIBRATION & TEST PATTERN)
+    const gStudioTestScreen = createFXGroup();
+    const studioTestScreenScene = createStudioTestScreenScene(gStudioTestScreen, { camera });
+
     // Global Transparent Alpha Overlays Rig (Countdown Timer, Snow, Floating Gold Dust)
     // Stacks cleanly over ANY scene in the studio (renderOrder 9100..9400, below logos 9999+)
     const newYearOverlaysRig = createNewYearOverlaysRig({ scene, camera });
@@ -6199,6 +6209,8 @@ export function createVFXScene(container) {
             if (index === 43 && winterGlacialCavernScene) winterGlacialCavernScene.reset();
             if (index === 44 && winterBlizzardVortexScene) winterBlizzardVortexScene.reset();
             if (index === 45 && winterFrozenLakeScene) winterFrozenLakeScene.reset();
+            if (index === 46 && winterGoldenEmbersScene) winterGoldenEmbersScene.reset();
+            if (index === 47 && studioTestScreenScene) studioTestScreenScene.reset();
             if (logoVisible) {
                 if (logoTransition.state === 'hidden') {
                     logoTransition.state = 'visible';
@@ -9682,7 +9694,7 @@ export function createVFXScene(container) {
                 bloomPass.enabled = newYearShowState.tension > 0.03 || newYearShowState.dropImpact > 0.03;
                 composer.render();
             }
-        } else if (currentFXIndex >= 40 && currentFXIndex <= 45) {
+        } else if (currentFXIndex >= 40 && currentFXIndex <= 47) {
             if (currentFXIndex === 40) {
                 winterCrystalSnowfallScene.update(delta, elapsedTime, audio, currentBPM);
                 renderer.setClearColor(0x040b18, 1.0);
@@ -9698,9 +9710,15 @@ export function createVFXScene(container) {
             } else if (currentFXIndex === 44) {
                 winterBlizzardVortexScene.update(delta, elapsedTime, audio, currentBPM);
                 renderer.setClearColor(0x030816, 1.0);
-            } else {
+            } else if (currentFXIndex === 45) {
                 winterFrozenLakeScene.update(delta, elapsedTime, audio, currentBPM);
                 renderer.setClearColor(0x030814, 1.0);
+            } else if (currentFXIndex === 46) {
+                winterGoldenEmbersScene.update(delta, elapsedTime, audio, currentBPM);
+                renderer.setClearColor(0x0a0402, 1.0);
+            } else {
+                studioTestScreenScene.update(delta, elapsedTime, audio, currentBPM);
+                renderer.setClearColor(0x080a0e, 1.0);
             }
             if (directVideoOverlay && directVideoOverlay.style.display !== 'none') directVideoOverlay.style.display = 'none';
             renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -9965,6 +9983,8 @@ export function createVFXScene(container) {
             if (currentFXIndex === 43 && winterGlacialCavernScene) return winterGlacialCavernScene.getHueColor(time, currentBPM);
             if (currentFXIndex === 44 && winterBlizzardVortexScene) return winterBlizzardVortexScene.getHueColor(time, currentBPM);
             if (currentFXIndex === 45 && winterFrozenLakeScene) return winterFrozenLakeScene.getHueColor(time, currentBPM);
+            if (currentFXIndex === 46 && winterGoldenEmbersScene) return winterGoldenEmbersScene.getHueColor(time, currentBPM);
+            if (currentFXIndex === 47 && studioTestScreenScene) return studioTestScreenScene.getHueColor(time, currentBPM);
             // FX 16: 🔦 Sweeping Godrays (U) -> Tracks the active flared moving-head concert fixture!
             if (currentFXIndex === 16 && typeof godrayChaseIndex === 'number' && godrayPalette) {
                 const hexNum = godrayPalette[godrayChaseIndex % godrayPalette.length];

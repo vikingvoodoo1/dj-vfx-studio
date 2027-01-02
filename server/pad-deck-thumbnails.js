@@ -816,26 +816,25 @@ function buildVfxSceneSvg(fxId) {
             break;
         }
         case 41: {
-            // 42: Frosted Ice Bloom (Crystalline frost ferns, prismatic caustics & floating 3D ice shards)
+            // 42: Frosted Window (Hoarfrost fern crystals framing a moonlit winter glass pane)
             body = `
                 <defs>
-                    <radialGradient id="fiBg" cx="50%" cy="50%" r="65%">
-                        <stop offset="0%" stop-color="#144b7a"/><stop offset="55%" stop-color="#0a2042"/><stop offset="100%" stop-color="#1c1244"/>
-                    </radialGradient>
+                    <linearGradient id="fwBg" x1="0" y1="0" x2="0" y2="1">
+                        <stop offset="0%" stop-color="#051024"/><stop offset="100%" stop-color="#0f2c4e"/>
+                    </linearGradient>
                 </defs>
-                <rect width="${w}" height="${h}" fill="url(#fiBg)"/>
-                <g stroke="#7dd3fc" stroke-width="2" opacity="0.72" fill="none">
-                    <ellipse cx="160" cy="86" rx="112" ry="62" stroke-dasharray="10 6"/>
-                    <ellipse cx="160" cy="86" rx="74" ry="42" stroke="#bae6fd" stroke-width="2.4"/>
-                    <line x1="160" y1="18" x2="160" y2="154"/><line x1="78" y1="42" x2="242" y2="130"/><line x1="78" y1="130" x2="242" y2="42"/>
+                <rect width="${w}" height="${h}" fill="url(#fwBg)"/>
+                <g fill="#e0f7ff" opacity="0.75">
+                    <circle cx="110" cy="52" r="2.2"/><circle cx="164" cy="78" r="2.6"/><circle cx="206" cy="48" r="2.0"/>
+                    <circle cx="136" cy="112" r="2.4"/><circle cx="188" cy="122" r="2.2"/>
                 </g>
-                <g opacity="0.92">
-                    <polygon points="160,44 176,86 160,128 144,86" fill="#67e8f9" stroke="#ffffff" stroke-width="1.8"/>
-                    <polygon points="88,60 98,86 88,112 78,86" fill="#a5b4fc" stroke="#e0f2fe" stroke-width="1.4"/>
-                    <polygon points="232,60 242,86 232,112 222,86" fill="#a5b4fc" stroke="#e0f2fe" stroke-width="1.4"/>
-                    <polygon points="122,36 128,50 122,64 116,50" fill="#e0f7ff"/>
-                    <polygon points="198,108 204,122 198,136 192,122" fill="#e0f7ff"/>
-                </g>`;
+                <g stroke="#d8f4ff" stroke-width="2.4" stroke-linecap="round" opacity="0.88">
+                    <line x1="0" y1="0" x2="64" y2="48"/><line x1="0" y1="22" x2="54" y2="28"/><line x1="26" y1="0" x2="38" y2="56"/>
+                    <line x1="${w}" y1="0" x2="256" y2="48"/><line x1="${w}" y1="22" x2="266" y2="28"/><line x1="294" y1="0" x2="282" y2="56"/>
+                    <line x1="0" y1="${h}" x2="64" y2="124"/><line x1="0" y1="150" x2="54" y2="144"/><line x1="26" y1="${h}" x2="38" y2="116"/>
+                    <line x1="${w}" y1="${h}" x2="256" y2="124"/><line x1="${w}" y1="150" x2="266" y2="144"/><line x1="294" y1="${h}" x2="282" y2="116"/>
+                </g>
+                <rect x="6" y="6" width="${w - 12}" height="${h - 12}" fill="none" stroke="#bae6fd" stroke-width="2" opacity="0.38" rx="6"/>`;
             break;
         }
         case 42: {
@@ -885,23 +884,22 @@ function buildVfxSceneSvg(fxId) {
             break;
         }
         case 44: {
-            // 45: Midnight Blizzard (Swirling polar vortex, sweeping arctic searchlights & lightning)
+            // 45: Snowbelt Drift (Forward-travelling 3D snowfall belt in cold winter night mist)
             body = `
                 <defs>
-                    <radialGradient id="mbBg" cx="50%" cy="50%" r="65%">
-                        <stop offset="0%" stop-color="#0e4270"/><stop offset="55%" stop-color="#051832"/><stop offset="100%" stop-color="#020814"/>
+                    <radialGradient id="sbBg" cx="50%" cy="50%" r="65%">
+                        <stop offset="0%" stop-color="#143b5e"/><stop offset="55%" stop-color="#07182e"/><stop offset="100%" stop-color="#020712"/>
                     </radialGradient>
                 </defs>
-                <rect width="${w}" height="${h}" fill="url(#mbBg)"/>
-                <polygon points="0,172 132,0 184,0" fill="#00e5ff" opacity="0.26"/>
-                <polygon points="320,172 136,0 188,0" fill="#e0f7ff" opacity="0.22"/>
-                <g fill="none" stroke="#7dd3fc" stroke-linecap="round">
-                    <ellipse cx="160" cy="86" rx="46" ry="26" stroke-width="2.5" opacity="0.82"/>
-                    <ellipse cx="160" cy="86" rx="84" ry="48" stroke-width="2" stroke-dasharray="28 14" opacity="0.65"/>
-                    <ellipse cx="160" cy="86" rx="122" ry="68" stroke-width="1.6" stroke-dasharray="20 18" opacity="0.48"/>
+                <rect width="${w}" height="${h}" fill="url(#sbBg)"/>
+                <g stroke="#e0f7ff" stroke-linecap="round">
+                    <g transform="translate(86,54)" stroke-width="2.4"><line x1="-14" y1="0" x2="14" y2="0"/><line x1="-7" y1="-12" x2="7" y2="12"/><line x1="-7" y1="12" x2="7" y2="-12"/></g>
+                    <g transform="translate(238,118)" stroke-width="2.6"><line x1="-16" y1="0" x2="16" y2="0"/><line x1="-8" y1="-14" x2="8" y2="14"/><line x1="-8" y1="14" x2="8" y2="-14"/></g>
+                    <g transform="translate(242,46)" stroke-width="1.8" opacity="0.8"><line x1="-10" y1="0" x2="10" y2="0"/><line x1="-5" y1="-9" x2="5" y2="9"/><line x1="-5" y1="9" x2="5" y2="-9"/></g>
+                    <g transform="translate(76,126)" stroke-width="2.0" opacity="0.8"><line x1="-11" y1="0" x2="11" y2="0"/><line x1="-6" y1="-10" x2="6" y2="10"/><line x1="-6" y1="10" x2="6" y2="-10"/></g>
                 </g>
-                <g stroke="#ffffff" stroke-width="2.2" stroke-linecap="round" opacity="0.88">
-                    <line x1="36" y1="32" x2="62" y2="44"/><line x1="224" y1="38" x2="256" y2="52"/><line x1="74" y1="126" x2="108" y2="140"/><line x1="210" y1="118" x2="242" y2="132"/>
+                <g fill="#bae6fd" opacity="0.78">
+                    <circle cx="160" cy="86" r="2.2"/><circle cx="142" cy="76" r="2.6"/><circle cx="182" cy="96" r="2.8"/><circle cx="130" cy="102" r="3.0"/><circle cx="194" cy="68" r="3.0"/>
                 </g>`;
             break;
         }
@@ -926,6 +924,44 @@ function buildVfxSceneSvg(fxId) {
                     <polygon points="24,62 6,108 42,108"/><polygon points="56,70 40,108 72,108"/><polygon points="84,78 72,108 96,108"/>
                     <polygon points="236,78 224,108 248,108"/><polygon points="264,70 248,108 280,108"/><polygon points="296,62 278,108 314,108"/>
                 </g>`;
+            break;
+        }
+        case 46: {
+            // 47: Golden Ember Drift (Warm mahogany-amber hearth glow & rising golden embers)
+            body = `
+                <defs>
+                    <linearGradient id="geBg" x1="0" y1="0" x2="0" y2="1">
+                        <stop offset="0%" stop-color="#120604"/><stop offset="55%" stop-color="#3c1506"/><stop offset="100%" stop-color="#802f08"/>
+                    </linearGradient>
+                    <radialGradient id="geGlow" cx="50%" cy="88%" r="55%">
+                        <stop offset="0%" stop-color="#fbbf24" stop-opacity="0.72"/><stop offset="100%" stop-color="#f59e0b" stop-opacity="0"/>
+                    </radialGradient>
+                </defs>
+                <rect width="${w}" height="${h}" fill="url(#geBg)"/>
+                <rect width="${w}" height="${h}" fill="url(#geGlow)"/>
+                <g fill="#fde68a">
+                    <circle cx="62" cy="118" r="3.2"/><circle cx="114" cy="76" r="2.6"/><circle cx="158" cy="54" r="3.8"/>
+                    <circle cx="204" cy="92" r="3.0"/><circle cx="256" cy="64" r="2.8"/><circle cx="136" cy="128" r="4.0"/><circle cx="228" cy="134" r="3.4"/>
+                </g>`;
+            break;
+        }
+        case 47: {
+            // 48: Studio Test Screen (Broadcast calibration grid, color bars & center target reticle)
+            body = `
+                <rect width="${w}" height="${h}" fill="#090c14"/>
+                <g stroke="#1b263b" stroke-width="1">
+                    <line x1="80" y1="0" x2="80" y2="${h}"/><line x1="160" y1="0" x2="160" y2="${h}"/><line x1="240" y1="0" x2="240" y2="${h}"/>
+                    <line x1="0" y1="43" x2="${w}" y2="43"/><line x1="0" y1="86" x2="${w}" y2="86"/><line x1="0" y1="129" x2="${w}" y2="129"/>
+                </g>
+                <g>
+                    <rect x="44" y="18" width="33" height="16" fill="#e5e7eb"/><rect x="77" y="18" width="33" height="16" fill="#f59e0b"/>
+                    <rect x="110" y="18" width="33" height="16" fill="#06b6d4"/><rect x="143" y="18" width="33" height="16" fill="#10b981"/>
+                    <rect x="176" y="18" width="33" height="16" fill="#d946ef"/><rect x="209" y="18" width="33" height="16" fill="#ef4444"/>
+                    <rect x="242" y="18" width="34" height="16" fill="#3b82f6"/>
+                </g>
+                <circle cx="160" cy="96" r="38" fill="none" stroke="#00ffcc" stroke-width="2.2"/>
+                <circle cx="160" cy="96" r="24" fill="none" stroke="#f59e0b" stroke-width="1.6"/>
+                <text x="160" y="101" text-anchor="middle" font-family="monospace" font-size="13" font-weight="800" fill="#ffffff">TEST CARD</text>`;
             break;
         }
         default: {

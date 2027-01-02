@@ -576,15 +576,15 @@ export const SCENE_METADATA = [
     },
     {
         id: 41,
-        name: 'Frosted Ice Bloom',
+        name: 'Frosted Window',
         hotkey: '⇧2',
         category: 'winter',
         categoryLabel: 'Winter Special',
         icon: '🧊',
         reactiveTags: ['audio_fft', 'transients'],
         requirements: { audio: false, deck: false, internet: false, strictDeck: false },
-        summary: 'Growing procedural frost-fern glass patterns, refractive glacial caustics & 72 orbiting 3D ice shards',
-        description: 'Intricate 6-fold procedural frost-fern crystals blooming across an icy pane with cyan-violet prismatic caustics, beat-triggered crystalline fracture shockwaves, 72 glossy Fresnel 3D frost shards, and 750 diamond-frost mist particles.'
+        summary: 'Photorealistic hoarfrost fern crystals framing a dark moonlit winter window pane with snow drifting outside',
+        description: 'Looking through a sub-zero winter glass window framed by intricate dendritic hoarfrost ferns creeping organically inward from all four edges and corners, catching moving moonlight glints while 1,200 delicate snow crystals drift outside.'
     },
     {
         id: 42,
@@ -607,20 +607,20 @@ export const SCENE_METADATA = [
         icon: '💎',
         reactiveTags: ['audio_fft', 'transients'],
         requirements: { audio: false, deck: false, internet: false, strictDeck: false },
-        summary: 'Subterranean blue-diamond glacier cathedral with translucent stalactites, floating ice monoliths & refraction shafts',
-        description: '64 subsurface-scattering ice stalactite & stalagmite columns framing 28 levitating faceted ice monoliths, 6 volumetric glacial skylight refraction beams, and 850 glittering diamond-dust particles in sub-zero cavern air.'
+        summary: 'Subterranean blue-diamond glacier vault with meltwater scallops, hanging icicles, caustic light contact & glossy ice floor',
+        description: 'Normal-mapped Icelandic blue-glacier cavern walls with backlit turquoise skylight tunnel, glossy dark-ice cave floor reflections, 46 sculpted ceiling icicles, 6 skylight refraction shafts & 1,100 diamond-dust motes.'
     },
     {
         id: 44,
-        name: 'Midnight Blizzard',
+        name: 'Snowbelt Drift',
         hotkey: '⇧5',
         category: 'winter',
         categoryLabel: 'Winter Special',
         icon: '🌨️',
         reactiveTags: ['audio_fft', 'bpm_sync', 'transients'],
         requirements: { audio: false, deck: false, internet: false, strictDeck: false },
-        summary: 'Peak-time polar cyclone snowstorm with swirling wind ribbons, sweeping arctic searchlights & kick lightning',
-        description: 'High-energy winter club scene: 2,200 GPU helical blizzard snow particles, 8 twisted cyclone wind ribbons, 48 tumbling ice slivers, 6 BPM-sweeping cold cyan-white searchlights, and kick-triggered icy sheet lightning flashes.'
+        summary: '3D forward-travelling snowfall belt through deep midnight winter mist (headlights-in-snow travel effect)',
+        description: '3,400 crisp 4-variant spinning snowflakes flying smoothly toward and past the viewer in deep 3D Z-perspective out of a cold midnight winter fog vanishing point, swirling gently in air currents and accelerating on bass & BPM.'
     },
     {
         id: 45,
@@ -631,8 +631,32 @@ export const SCENE_METADATA = [
         icon: '🏔️',
         reactiveTags: ['audio_fft', 'transients'],
         requirements: { audio: false, deck: false, internet: false, strictDeck: false },
-        summary: 'Serene Nordic black-ice mirror lake reflecting a giant silver winter moon with frost pines & audio ripples',
-        description: 'Detailed silver winter moon with 22-degree ice halo mirrored across a glossy black-ice frozen lake featuring concentric sound-reactive ice-resonance ripples, 56 frost-rimmed Nordic pine silhouettes, drifting ice fog, and lakeside snowfall.'
+        summary: 'Serene Nordic black-ice mirror lake reflecting a giant silver winter moon with wind-swaying snow-laden pines',
+        description: 'Detailed silver winter moon with 22-degree ice halo mirrored across a seamless glassy black-ice frozen lake with branching ice cracks, concentric acoustic ripples, 48 GPU wind-swaying snow-laden Nordic pines & synced lake reflections.'
+    },
+    {
+        id: 46,
+        name: 'Golden Ember Drift',
+        hotkey: '⇧7',
+        category: 'winter',
+        categoryLabel: 'Winter Special',
+        icon: '🔥',
+        reactiveTags: ['audio_fft', 'transients'],
+        requirements: { audio: false, deck: false, internet: false, strictDeck: false },
+        summary: 'Warm cozy winter glow with velvety amber candlelight radiance, warm golden light shafts & 2,000 rising embers',
+        description: 'Inviting warm winter counterpoint: full-screen velvety mahogany and molten amber candlelight atmosphere with gently flickering hearth radiance, 5 soft golden light shafts, and 2,000 rising luminous copper-gold firefly embers.'
+    },
+    {
+        id: 47,
+        name: 'Studio Test Screen',
+        hotkey: '⇧8',
+        category: 'wire',
+        categoryLabel: 'Cyber, Retro & Utility',
+        icon: '📺',
+        reactiveTags: ['audio_fft'],
+        requirements: { audio: false, deck: false, internet: false, strictDeck: false },
+        summary: 'Default startup broadcast calibration & alignment test screen with SMPTE color bars, 16:9 safe frames & sync reticle',
+        description: 'Clean broadcast-grade startup test card for DJ VFX Studio & jkmclaren.com: precision alignment grid, Action-Safe / Title-Safe framing guides, REC.709 color calibration bars, luminance ramp, and live audio-reactive radar sync reticle.'
     }
 ];
 
