@@ -26,10 +26,22 @@ export class SessionTracker {
         this.peakDbFS = -99.0;
         this.handoverCount = 0;
         this.lastTrackPerDeck = { 1: '', 2: '', 3: '', 4: '' };
+        this._pendingCuedByDeck = {};
 
         this.loadFromStorage();
         this.startWatchdogLoop();
         setTimeout(() => this.enrichMissingTrackMetadata(), 1200);
+
+        if (typeof window !== 'undefined') {
+            window.addEventListener('djvfx:deck-on-air', (ev) => {
+                const d = Number(ev?.detail?.deck) || 0;
+                if (d && this._pendingCuedByDeck[d]) {
+                    const p = this._pendingCuedByDeck[d];
+                    delete this._pendingCuedByDeck[d];
+                    this.recordTrack(d, p.title, p.artist, p.bpm, p.key, p.artworkUrl, p.duration, { ...(p.extra || {}), _forceOnAir: true });
+                }
+            });
+        }
     }
 
     async enrichMissingTrackMetadata() {
@@ -567,6 +579,31 @@ export class SessionTracker {
             return;
         }
 
+        // Strict Cued-Track Guard: never log a hardware deck track into the Session Tracklist
+        // while its fader is down (< 50%) or deck is stopped — hold it until fader comes UP!
+        if (!extra._forceOnAir && typeof window !== 'undefined' && window.__djDeckPriority?.getDeckState) {
+            const hwState = window.__djDeckPriority.getDeckState(d);
+            if (hwState && hwState.isHardware) {
+                const faderDown = hwState.fader !== undefined && Number(hwState.fader) < 0.50;
+                const isOffAir = !hwState.play || faderDown;
+                if (isOffAir) {
+                    const prevPending = this._pendingCuedByDeck[d];
+                    const mergedExtra = { ...(prevPending?.extra || {}), ...extra };
+                    this._pendingCuedByDeck[d] = {
+                        title,
+                        artist: artist || prevPending?.artist || '',
+                        bpm: bpm || prevPending?.bpm || 0,
+                        key: key || prevPending?.key || '',
+                        artworkUrl: artworkUrl || prevPending?.artworkUrl || '',
+                        duration: duration || prevPending?.duration || 0,
+                        extra: mergedExtra
+                    };
+                    return;
+                }
+            }
+        }
+        delete this._pendingCuedByDeck[d];
+
         if (this.lastTrackPerDeck[d] === trackSig) {
             return;
         }
@@ -623,6 +660,11 @@ export class SessionTracker {
         this.handoverCount++;
         const pct = Math.round((Number(faderPct) || 0) * 100);
         this.logEvent('handover', `🎚️ Deck Handover: D${fromDeck} ➔ D${toDeck} (Fader: ${pct}%)`);
+        if (this._pendingCuedByDeck[toDeck]) {
+            const p = this._pendingCuedByDeck[toDeck];
+            delete this._pendingCuedByDeck[toDeck];
+            this.recordTrack(toDeck, p.title, p.artist, p.bpm, p.key, p.artworkUrl, p.duration, { ...(p.extra || {}), _forceOnAir: true });
+        }
         this.saveToStorage();
         this.notify();
     }

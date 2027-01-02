@@ -466,11 +466,21 @@ const websiteLivePushService = new WebsiteLivePushService({
 });
 function getPrimaryOnAirDeck() {
     const allDecks = Array.from(deckStatuses.values());
-    const playingOnAir = allDecks.filter(d => d.play && isDeckOnAirServer(d));
-    const faderUp = allDecks.filter(d => d.fader !== undefined && d.fader > 0.05 && (d.title || d.bpm > 40));
+    const anyFaderObserved = allDecks.some(d => d && d.fader !== undefined && d.fader !== null);
+    const playingHighFader = allDecks.filter(d => d.play && d.fader !== undefined && Number(d.fader) >= 0.50);
+    const playingOnAir = allDecks.filter(d => {
+        if (!d.play) return false;
+        if (d.fader !== undefined && d.fader !== null) return Number(d.fader) > 0.05;
+        return !anyFaderObserved;
+    });
+    const faderUp = allDecks.filter(d => d.fader !== undefined && Number(d.fader) > 0.05 && (d.title || d.bpm > 40));
     const playingAny = allDecks.filter(d => d.play);
     const withTrack = allDecks.filter(d => d.title && d.title !== '—' && d.title !== 'No Track Loaded');
 
+    if (playingHighFader.length > 0) {
+        playingHighFader.sort((a, b) => (b.fader ?? 0.5) - (a.fader ?? 0.5));
+        return playingHighFader[0];
+    }
     if (playingOnAir.length > 0) {
         playingOnAir.sort((a, b) => (b.fader ?? 0.5) - (a.fader ?? 0.5));
         return playingOnAir[0];
@@ -2368,6 +2378,16 @@ function normalizeTrackDurationSec(rawVal, sampleRate = 0, totalBeats = 0, bpm =
                     currentDeck.isHardware = true;
                     deckStatuses.set(deckNum, currentDeck);
                     if (prevFader === undefined || Math.abs(prevFader - faderVal) > 0.004) {
+                        websiteLivePushService.handleDeckStateUpdate({
+                            deck: deckNum,
+                            artist: currentDeck.artist,
+                            title: currentDeck.title,
+                            bpm: currentDeck.bpm,
+                            key: currentDeck.key || '',
+                            duration: currentDeck.duration || 0,
+                            play: currentDeck.play,
+                            fader: faderVal
+                        });
                         broadcast({
                             type: 'deck_telemetry',
                             deck: deckNum,
@@ -2569,11 +2589,24 @@ function normalizeTrackDurationSec(rawVal, sampleRate = 0, totalBeats = 0, bpm =
                 if (Number.isFinite(rawVol)) {
                     const faderVal = Math.max(0, Math.min(1, rawVol > 1.5 ? rawVol / 100 : rawVol));
                     const currentDeck = deckStatuses.get(d) || { deck: d };
+                    const prevFader = currentDeck.fader;
                     currentDeck.fader = faderVal;
                     currentDeck.externalMixerVolume = faderVal;
                     currentDeck._lastExtVolMs = Date.now();
                     currentDeck.isHardware = true;
                     deckStatuses.set(d, currentDeck);
+                    if (prevFader === undefined || Math.abs(prevFader - faderVal) > 0.004) {
+                        websiteLivePushService.handleDeckStateUpdate({
+                            deck: d,
+                            artist: currentDeck.artist,
+                            title: currentDeck.title,
+                            bpm: currentDeck.bpm,
+                            key: currentDeck.key || '',
+                            duration: currentDeck.duration || 0,
+                            play: currentDeck.play,
+                            fader: faderVal
+                        });
+                    }
                     broadcast({
                         type: 'deck_telemetry',
                         deck: d,
@@ -2655,8 +2688,21 @@ function normalizeTrackDurationSec(rawVal, sampleRate = 0, totalBeats = 0, bpm =
                 currentDeck.isHardware = true;
                 const extVolFresh = currentDeck._lastExtVolMs && (Date.now() - currentDeck._lastExtVolMs < 4000);
                 if (!extVolFresh) {
+                    const prevFader = currentDeck.fader;
                     currentDeck.fader = faderVal;
                     deckStatuses.set(ch, currentDeck);
+                    if (prevFader === undefined || Math.abs(prevFader - faderVal) > 0.004) {
+                        websiteLivePushService.handleDeckStateUpdate({
+                            deck: ch,
+                            artist: currentDeck.artist,
+                            title: currentDeck.title,
+                            bpm: currentDeck.bpm,
+                            key: currentDeck.key || '',
+                            duration: currentDeck.duration || 0,
+                            play: currentDeck.play,
+                            fader: faderVal
+                        });
+                    }
                     broadcast({
                         type: 'deck_telemetry',
                         deck: ch,

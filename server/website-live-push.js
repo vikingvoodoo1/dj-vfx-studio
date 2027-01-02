@@ -335,6 +335,8 @@ export class WebsiteLivePushService {
 
     // Server-side keepalive heartbeat + AUTO-mode exact schedule start/stop watcher
     this.wasExactScheduleLive = false;
+    this.hasObservedHardwareFader = false;
+    this.lastOnAirActivityAtMs = 0;
     this.heartbeatTimer = setInterval(() => {
       if (this.isSetActivated && this.isPushingLive) {
         const dur = this.sessionStartedAtMs ? Math.round((Date.now() - this.sessionStartedAtMs) / 1000) : 0;
@@ -347,13 +349,18 @@ export class WebsiteLivePushService {
       if (this.config.mode !== 'auto' || this.isDemoMode) return;
       const { liveScheduledShow } = this.getScheduleSnapshot();
       const isExactLive = Boolean(liveScheduledShow && liveScheduledShow.isExactLive);
+      const isPostGrace = Boolean(liveScheduledShow && liveScheduledShow.isPostGrace);
 
-      // At exact scheduled start (e.g. 13:00:00), auto-activate even if Deck 1 was already looping!
+      const liveDecks = this.getLiveDecksFn ? (this.getLiveDecksFn() || []) : Array.from(this.latestDeckStates.values());
+      const hasPlayingOnAirDeck = liveDecks.some((d) => this.isDeckOnAirForPublish(d));
+      if (hasPlayingOnAirDeck) {
+        this.lastOnAirActivityAtMs = Date.now();
+      }
+
+      // At exact scheduled start (e.g. 15:00:00), auto-activate even if Deck 1 was already playing!
       // NEVER auto-activate during a pre-recorded broadcast (preRecorded === true).
       if (isExactLive && !liveScheduledShow.preRecorded && !this.isSetActivated) {
-        const liveDecks = this.getLiveDecksFn ? (this.getLiveDecksFn() || []) : Array.from(this.latestDeckStates.values());
-        const hasPlayingDeck = liveDecks.some((d) => this.isDeckOnAirForPublish(d));
-        if (hasPlayingDeck) {
+        if (hasPlayingOnAirDeck) {
           console.log(`[Website Live Push] ⏰ AUTO scheduled show "${liveScheduledShow.title}" is now LIVE — activating automatically!`);
           // Hydrate latestDeckStates from live bridge decks before startLiveSet queues them
           for (const d of liveDecks) {
@@ -365,8 +372,19 @@ export class WebsiteLivePushService {
         }
       }
 
-      // After scheduled show end + 15m grace window, auto-archive cleanly
-      if (!liveScheduledShow && this.wasExactScheduleLive && this.isSetActivated && this.isPushingLive) {
+      // Past scheduled end time (post-grace window): if no deck is playing on-air for >= 60s
+      // after the scheduled end time (or last encore playback), stop & archive immediately!
+      if (isPostGrace && this.isSetActivated && this.isPushingLive && !hasPlayingOnAirDeck) {
+        const expectedEndMs = Date.parse(liveScheduledShow.expectedEndAtIso || '') || 0;
+        const idleReferenceMs = Math.max(this.lastOnAirActivityAtMs || 0, expectedEndMs);
+        if (idleReferenceMs > 0 && (Date.now() - idleReferenceMs) >= 60 * 1000) {
+          console.log('[Website Live Push] ⏰ Scheduled show ended & decks stopped for 60s — archiving set on jkmclaren.com');
+          this.stopLiveSet().catch(() => {});
+        }
+      }
+
+      // After scheduled show end + 15m grace window, ALWAYS auto-archive cleanly (even across bridge restarts)
+      if (!liveScheduledShow && this.isSetActivated && this.isPushingLive) {
         console.log('[Website Live Push] ⏰ AUTO scheduled show window finished — archiving set on jkmclaren.com');
         this.stopLiveSet().catch(() => {});
       }
@@ -545,7 +563,13 @@ export class WebsiteLivePushService {
     if (deckState.cueActive === true) return false;
     if (deckState.fader !== undefined && deckState.fader !== null) {
       const f = Number(deckState.fader);
-      if (Number.isFinite(f) && f < this.getMinFaderLevel()) return false;
+      if (Number.isFinite(f)) {
+        this.hasObservedHardwareFader = true;
+        if (f < this.getMinFaderLevel()) return false;
+      }
+    } else if (this.hasObservedHardwareFader) {
+      // Hardware mixer faders are active: never let a freshly cued deck with unknown fader bypass the >=75% fader gate!
+      return false;
     }
     return true;
   }
@@ -624,6 +648,8 @@ export class WebsiteLivePushService {
       this.clearPendingForDeck(deck);
       return;
     }
+
+    this.lastOnAirActivityAtMs = Date.now();
 
     // STRICT GATE: In AUTO mode during an exact LIVE (non-pre-recorded) scheduled show, auto-activate if DJ starts playing
     if (!this.isSetActivated && this.config.mode === 'auto') {
