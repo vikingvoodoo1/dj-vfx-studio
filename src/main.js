@@ -10287,6 +10287,14 @@ async function init() {
             setTimerElapsedBeforePause = 0;
             updateSetTimerDisplay();
             showToast('⏱️ DJ Set Timer Reset to 00:00:00');
+        });
+    }
+
+    // Stage Quick Actions in Notch Header
+    if (btnNotchStrobe) {
+        btnNotchStrobe.addEventListener('click', (e) => {
+            e.stopPropagation();
+            if (vfx && typeof vfx.triggerManualFlash === 'function') {
                 vfx.triggerManualFlash();
             }
             if (typeof broadcastSyncMessage === 'function') {
