@@ -1,119 +1,156 @@
 // =============================================================================
 // CRYSTAL SNOWFALL (FX 40 / SCENE 41)
-// Dedicated 60 FPS WebGL/Metal Post-Holiday Winter Scene:
-//   - Deep Arctic twilight gradient sky backdrop with moonlit zenith glow & cold mist.
-//   - Pre-baked 512x512 4-variant dendritic 6-pointed snowflake texture atlas (init-only).
-//   - 52 tumbling 3D glowing hero crystal snowflakes (single InstancedMesh draw call)
-//     with specular Fresnel glint catching moonbeams & sparkling on snare/treble.
-//   - 1,400 multi-depth GPU vertex-shader drifting snowflakes (zero CPU particle loops!)
-//     with gentle sinusoidal wind gusts driven by live bass energy.
-//   - 5 sweeping volumetric additive cold moonbeams slicing through the falling snow.
+// Full-Screen Cinematic 60 FPS WebGL/Metal Winter Scene:
+//   - True Clip-Space NDC Full-Screen Arctic Twilight Sky & Atmospheric Mist
+//     (100% edge-to-edge on every aspect ratio — zero centered box!).
+//   - Pre-baked 1024x1024 4-variant high-resolution realistic dendritic snowflake
+//     & soft depth-of-field bokeh ice crystal atlas (init-only, zero runtime uploads).
+//   - 72 tumbling 3D glowing crystal snowflakes spanning full ultrawide viewport
+//     (single InstancedMesh) with Fresnel specular glint & chromatic ice shimmer.
+//   - 2,000 multi-depth GPU vertex-shader snowflakes (foreground bokeh, crisp
+//     mid-field dendritic flakes, dense distant winter powder) with wind gusts.
+//   - 6 wide soft volumetric moonbeam curtains spanning full ultrawide screen.
 // =============================================================================
 
 import * as THREE from 'three';
 
 function createSnowflakeAtlasTexture() {
-    const size = 512;
+    const size = 1024;
+    const cell = 512;
     const canvas = document.createElement('canvas');
     canvas.width = size;
     canvas.height = size;
     const ctx = canvas.getContext('2d');
     ctx.clearRect(0, 0, size, size);
 
-    const drawBranch = (len, variant) => {
+    const drawDetailedBranch = (len, variant) => {
+        // Main crystalline spine
         ctx.beginPath();
         ctx.moveTo(0, 0);
         ctx.lineTo(0, -len);
         ctx.stroke();
 
         if (variant === 0) {
-            // Classic fern dendrite
-            const tiers = [0.32, 0.56, 0.78];
+            // Classic intricate stellar fern dendrite with secondary sub-needles
+            const tiers = [0.24, 0.42, 0.60, 0.78, 0.90];
             for (let i = 0; i < tiers.length; i++) {
                 const y = -len * tiers[i];
-                const bl = len * (0.34 - i * 0.08);
+                const bl = len * (0.38 - i * 0.062);
+                ctx.lineWidth = Math.max(2.2, 6.2 - i * 0.8);
                 ctx.beginPath();
                 ctx.moveTo(0, y);
-                ctx.lineTo(-bl * 0.82, y - bl * 0.56);
+                ctx.lineTo(-bl * 0.866, y - bl * 0.5);
                 ctx.moveTo(0, y);
-                ctx.lineTo(bl * 0.82, y - bl * 0.56);
+                ctx.lineTo(bl * 0.866, y - bl * 0.5);
                 ctx.stroke();
+                // Fine sub-twigs on main branches
+                if (i === 1 || i === 2) {
+                    const sub = bl * 0.42;
+                    ctx.lineWidth = 2.0;
+                    ctx.beginPath();
+                    ctx.moveTo(-bl * 0.45, y - bl * 0.26);
+                    ctx.lineTo(-bl * 0.45, y - bl * 0.26 - sub * 0.75);
+                    ctx.moveTo(bl * 0.45, y - bl * 0.26);
+                    ctx.lineTo(bl * 0.45, y - bl * 0.26 - sub * 0.75);
+                    ctx.stroke();
+                }
             }
         } else if (variant === 1) {
-            // Starry crystal plate
-            const y1 = -len * 0.42;
-            const y2 = -len * 0.74;
+            // Faceted sectored ice plate with crystalline ribs
+            ctx.lineWidth = 4.6;
+            const y1 = -len * 0.34;
+            const y2 = -len * 0.64;
+            const y3 = -len * 0.84;
             ctx.beginPath();
-            ctx.moveTo(0, y1);
-            ctx.lineTo(-len * 0.28, y1 - len * 0.2);
-            ctx.moveTo(0, y1);
-            ctx.lineTo(len * 0.28, y1 - len * 0.2);
-            ctx.moveTo(0, y2);
-            ctx.lineTo(-len * 0.18, y2 - len * 0.16);
-            ctx.moveTo(0, y2);
-            ctx.lineTo(len * 0.18, y2 - len * 0.16);
+            ctx.moveTo(0, y1); ctx.lineTo(-len * 0.24, y1 - len * 0.16);
+            ctx.moveTo(0, y1); ctx.lineTo(len * 0.24, y1 - len * 0.16);
+            ctx.moveTo(0, y2); ctx.lineTo(-len * 0.20, y2 - len * 0.15);
+            ctx.moveTo(0, y2); ctx.lineTo(len * 0.20, y2 - len * 0.15);
+            ctx.moveTo(0, y3); ctx.lineTo(-len * 0.10, y3 - len * 0.09);
+            ctx.moveTo(0, y3); ctx.lineTo(len * 0.10, y3 - len * 0.09);
             ctx.stroke();
+            // Hexagonal tip jewel
             ctx.beginPath();
-            ctx.arc(0, -len * 0.92, len * 0.075, 0, Math.PI * 2);
+            ctx.moveTo(0, -len * 0.74);
+            ctx.lineTo(-len * 0.09, -len * 0.88);
+            ctx.lineTo(0, -len * 1.0);
+            ctx.lineTo(len * 0.09, -len * 0.88);
+            ctx.closePath();
             ctx.fill();
         } else if (variant === 2) {
-            // Filigree diamond flake
-            const mid = -len * 0.55;
+            // Delicate diamond filigree ice star
+            ctx.lineWidth = 4.2;
+            const mid = -len * 0.54;
             ctx.beginPath();
-            ctx.moveTo(0, -len * 0.25);
-            ctx.lineTo(-len * 0.18, mid);
-            ctx.lineTo(0, -len * 0.85);
-            ctx.lineTo(len * 0.18, mid);
+            ctx.moveTo(0, -len * 0.22);
+            ctx.lineTo(-len * 0.17, mid);
+            ctx.lineTo(0, -len * 0.88);
+            ctx.lineTo(len * 0.17, mid);
             ctx.closePath();
             ctx.stroke();
-        } else {
-            // Delicate bokeh frost star
-            const y = -len * 0.55;
             ctx.beginPath();
-            ctx.moveTo(-len * 0.22, y);
-            ctx.lineTo(len * 0.22, y);
+            ctx.moveTo(-len * 0.26, -len * 0.42);
+            ctx.lineTo(len * 0.26, -len * 0.42);
             ctx.stroke();
         }
     };
 
     for (let v = 0; v < 4; v++) {
-        const cx = (v % 2) * 256 + 128;
-        const cy = Math.floor(v / 2) * 256 + 128;
+        const cx = (v % 2) * cell + cell * 0.5;
+        const cy = Math.floor(v / 2) * cell + cell * 0.5;
 
-        // Soft ice-white core bloom
-        const glow = ctx.createRadialGradient(cx, cy, 4, cx, cy, 108);
-        glow.addColorStop(0, 'rgba(235, 250, 255, 0.92)');
-        glow.addColorStop(0.28, 'rgba(180, 232, 255, 0.42)');
-        glow.addColorStop(0.68, 'rgba(120, 200, 255, 0.10)');
-        glow.addColorStop(1, 'rgba(120, 200, 255, 0.0)');
+        if (v === 3) {
+            // Quadrant 3: Soft photographic foreground lens-bokeh snow orb
+            const bokeh = ctx.createRadialGradient(cx, cy, 8, cx, cy, 210);
+            bokeh.addColorStop(0.0, 'rgba(255, 255, 255, 0.88)');
+            bokeh.addColorStop(0.38, 'rgba(220, 244, 255, 0.62)');
+            bokeh.addColorStop(0.76, 'rgba(168, 224, 255, 0.28)');
+            bokeh.addColorStop(0.92, 'rgba(205, 242, 255, 0.14)');
+            bokeh.addColorStop(1.0, 'rgba(150, 210, 255, 0.0)');
+            ctx.fillStyle = bokeh;
+            ctx.beginPath();
+            ctx.arc(cx, cy, 210, 0, Math.PI * 2);
+            ctx.fill();
+            continue;
+        }
+
+        // Soft crystalline refractive aura behind snowflake
+        const glow = ctx.createRadialGradient(cx, cy, 6, cx, cy, 210);
+        glow.addColorStop(0.0, 'rgba(235, 250, 255, 0.78)');
+        glow.addColorStop(0.24, 'rgba(165, 228, 255, 0.30)');
+        glow.addColorStop(0.62, 'rgba(110, 195, 255, 0.07)');
+        glow.addColorStop(1.0, 'rgba(110, 195, 255, 0.0)');
         ctx.fillStyle = glow;
         ctx.beginPath();
-        ctx.arc(cx, cy, 108, 0, Math.PI * 2);
+        ctx.arc(cx, cy, 210, 0, Math.PI * 2);
         ctx.fill();
 
         ctx.save();
         ctx.translate(cx, cy);
-        ctx.strokeStyle = 'rgba(242, 252, 255, 0.96)';
-        ctx.fillStyle = 'rgba(245, 253, 255, 0.95)';
+        ctx.strokeStyle = 'rgba(244, 252, 255, 0.96)';
+        ctx.fillStyle = 'rgba(235, 250, 255, 0.92)';
         ctx.lineCap = 'round';
         ctx.lineJoin = 'round';
-        ctx.lineWidth = v === 3 ? 6.5 : 5.2;
+        ctx.lineWidth = 6.0;
 
-        // Hexagonal center ring
+        // Inner faceted hexagonal core plate
         ctx.beginPath();
         for (let k = 0; k < 6; k++) {
             const a = (k / 6) * Math.PI * 2;
-            const r = 24;
+            const r = 44;
             if (k === 0) ctx.moveTo(Math.cos(a) * r, Math.sin(a) * r);
             else ctx.lineTo(Math.cos(a) * r, Math.sin(a) * r);
         }
         ctx.closePath();
+        ctx.fillStyle = 'rgba(205, 240, 255, 0.35)';
+        ctx.fill();
         ctx.stroke();
 
+        ctx.fillStyle = 'rgba(245, 253, 255, 0.95)';
         for (let k = 0; k < 6; k++) {
             ctx.save();
             ctx.rotate((k / 6) * Math.PI * 2);
-            drawBranch(96, v);
+            drawDetailedBranch(195, v);
             ctx.restore();
         }
         ctx.restore();
@@ -127,39 +164,47 @@ function createSnowflakeAtlasTexture() {
     return tex;
 }
 
-const TwilightBackdropShader = {
+// TRUE CLIP-SPACE FULL-SCREEN BACKDROP (100% edge-to-edge on EVERY aspect ratio!)
+const FullScreenTwilightShader = {
     vertexShader: `
         varying vec2 vUv;
         void main() {
             vUv = uv;
-            gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+            gl_Position = vec4(position.xy, 0.9999, 1.0);
         }
     `,
     fragmentShader: `
         uniform float uTime;
         uniform float uBass;
         uniform float uTreble;
+        uniform float uAspect;
         varying vec2 vUv;
 
         void main() {
-            vec3 skyTop = vec3(0.015, 0.032, 0.085);
-            vec3 skyMid = vec3(0.032, 0.082, 0.175);
-            vec3 skyLow = vec3(0.055, 0.135, 0.245);
+            vec3 zenith  = vec3(0.010, 0.022, 0.062);
+            vec3 midSky  = vec3(0.024, 0.064, 0.145);
+            vec3 horizon = vec3(0.052, 0.125, 0.228);
 
-            vec3 col = mix(skyLow, skyMid, smoothstep(0.0, 0.48, vUv.y));
-            col = mix(col, skyTop, smoothstep(0.42, 0.96, vUv.y));
+            vec3 col = mix(horizon, midSky, smoothstep(0.0, 0.48, vUv.y));
+            col = mix(col, zenith, smoothstep(0.42, 0.98, vUv.y));
 
-            // Soft moonlit atmospheric glow high-center
-            vec2 dMoon = vUv - vec2(0.5, 0.84);
-            dMoon.x *= 1.55;
-            float mK2 = dot(dMoon, dMoon) * 9.5;
+            // Aspect-corrected soft moonlit zenith scattering
+            vec2 dMoon = vUv - vec2(0.5, 0.88);
+            dMoon.x *= uAspect;
+            float mK2 = dot(dMoon, dMoon) * 4.8;
             float moonGlow = 1.0 / (1.0 + mK2 + 0.42 * mK2 * mK2);
-            col += vec3(0.32, 0.68, 0.98) * moonGlow * (0.34 + uBass * 0.24);
+            col += vec3(0.28, 0.62, 0.96) * moonGlow * (0.34 + uBass * 0.22);
 
-            // Drifting winter mist bands near horizon
-            float mistWave = 0.5 + 0.5 * sin(vUv.x * 6.5 + uTime * 0.28 + sin(vUv.y * 8.0 - uTime * 0.15));
-            float mistBand = (1.0 - smoothstep(0.0, 0.45, vUv.y)) * mistWave;
-            col += vec3(0.14, 0.34, 0.52) * mistBand * (0.28 + uBass * 0.18 + uTreble * 0.10);
+            // Layered cold winter atmospheric haze gliding smoothly across full screen
+            float w1 = 0.5 + 0.5 * sin(vUv.x * 5.2 + uTime * 0.20 + sin(vUv.y * 6.5 - uTime * 0.14));
+            float w2 = 0.5 + 0.5 * cos(vUv.x * 8.4 - uTime * 0.16 + vUv.y * 4.2);
+            float mistBand = (1.0 - smoothstep(0.0, 0.52, vUv.y)) * (w1 * 0.65 + w2 * 0.35);
+            col += vec3(0.14, 0.34, 0.56) * mistBand * (0.32 + uBass * 0.18 + uTreble * 0.10);
+
+            // Subtle crisp ambient vignette at extreme screen corners for cinema depth
+            vec2 vigP = (vUv - 0.5) * vec2(1.1, 1.0);
+            float vig = 1.0 - smoothstep(0.45, 1.05, dot(vigP, vigP));
+            col *= (0.72 + 0.28 * vig);
 
             gl_FragColor = vec4(col, 1.0);
         }
@@ -182,14 +227,14 @@ const MoonbeamShader = {
 
         void main() {
             float across = abs(vUv.x - 0.5) * 2.0;
-            float k2 = (across * 2.2) * (across * 2.2);
+            float k2 = (across * 2.3) * (across * 2.3);
             float beam = 1.0 / (1.0 + k2 + 0.42 * k2 * k2);
-            float vertical = smoothstep(0.0, 0.18, vUv.y) * (1.0 - smoothstep(0.65, 1.0, vUv.y));
-            float shimmer = 0.78 + 0.22 * sin(vUv.y * 12.0 - uTime * 1.4 + uSeed * 9.0);
+            float vertical = smoothstep(0.0, 0.22, vUv.y) * (1.0 - smoothstep(0.68, 1.0, vUv.y));
+            float shimmer = 0.78 + 0.22 * sin(vUv.y * 10.0 - uTime * 1.1 + uSeed * 7.0);
 
             float alpha = beam * vertical * shimmer * uIntensity;
-            if (alpha < 0.01) discard;
-            vec3 col = mix(vec3(0.35, 0.78, 1.0), vec3(0.88, 0.97, 1.0), beam * 0.6);
+            if (alpha < 0.008) discard;
+            vec3 col = mix(vec3(0.32, 0.74, 1.0), vec3(0.90, 0.97, 1.0), beam * 0.55);
             gl_FragColor = vec4(col, alpha);
         }
     `
@@ -201,12 +246,12 @@ const HeroFlakeShader = {
         attribute float aPhase;
         varying vec2 vUv;
         varying float vGlint;
+        varying float vRim;
         varying float vDepthFade;
         uniform float uTime;
         uniform float uSparkle;
 
         void main() {
-            // Pick one of 4 quadrants in the 2x2 snowflake atlas
             float qx = mod(aVariant, 2.0) * 0.5;
             float qy = floor(aVariant * 0.5) * 0.5;
             vUv = uv * 0.5 + vec2(qx, qy);
@@ -215,10 +260,14 @@ const HeroFlakeShader = {
             vec3 normalW = normalize(mat3(modelMatrix * instanceMatrix) * normal);
             vec3 viewDir = normalize(cameraPosition - worldPos.xyz);
 
-            float facing = abs(dot(normalW, viewDir));
-            float twinkle = 0.55 + 0.45 * sin(uTime * 3.4 + aPhase * 12.0);
-            vGlint = (0.45 + 0.55 * facing) * (0.75 + uSparkle * twinkle * 1.15);
-            vDepthFade = smoothstep(-28.0, -4.0, worldPos.z);
+            float ndotv = abs(dot(normalW, viewDir));
+            // Real ice crystal catches bright grazing specular reflection as it tumbles
+            vec3 L = normalize(vec3(0.15, 0.85, 0.5));
+            float spec = pow(abs(dot(normalW, normalize(L + viewDir))), 14.0);
+            float twinkle = 0.55 + 0.45 * sin(uTime * 3.8 + aPhase * 14.0);
+            vGlint = (0.45 + 0.55 * ndotv + spec * 1.15) * (0.78 + uSparkle * twinkle * 0.95);
+            vRim = pow(1.0 - ndotv, 1.8);
+            vDepthFade = smoothstep(-28.0, 2.0, worldPos.z);
 
             gl_Position = projectionMatrix * viewMatrix * worldPos;
         }
@@ -228,14 +277,17 @@ const HeroFlakeShader = {
         uniform float uBass;
         varying vec2 vUv;
         varying float vGlint;
+        varying float vRim;
         varying float vDepthFade;
 
         void main() {
             vec4 tex = texture2D(uAtlas, vUv);
             if (tex.a < 0.015) discard;
-            vec3 iceTint = mix(vec3(0.58, 0.88, 1.0), vec3(0.96, 0.99, 1.0), tex.r);
-            vec3 col = iceTint * (1.05 + vGlint * 0.65 + uBass * 0.25);
-            float alpha = tex.a * (0.45 + 0.55 * vDepthFade);
+            vec3 iceBlue = vec3(0.56, 0.88, 1.0);
+            vec3 prismViolet = vec3(0.78, 0.86, 1.0);
+            vec3 baseTint = mix(iceBlue, prismViolet, vRim * 0.65);
+            vec3 col = mix(baseTint, vec3(1.0, 1.0, 1.0), tex.r * 0.72) * (0.95 + vGlint * 0.62 + uBass * 0.22);
+            float alpha = tex.a * (0.36 + 0.64 * vDepthFade);
             gl_FragColor = vec4(col, clamp(alpha, 0.0, 0.96));
         }
     `
@@ -255,25 +307,25 @@ const GpuSnowfallShader = {
         varying float vAlpha;
 
         void main() {
-            float speed = 0.055 + aSeed.y * 0.095;
+            float speed = 0.042 + aSeed.y * 0.088;
             float yCycle = fract(aSeed.x - uTime * speed);
-            float y = mix(-14.0, 15.0, yCycle);
+            float y = mix(-24.0, 26.0, yCycle);
 
-            float sway = sin(uTime * (0.65 + aSeed.z * 0.9) + aSeed.x * 18.0) * (1.35 + uWind * 1.9);
-            float x = position.x + sway + sin(y * 0.32 + uTime * 0.5) * 0.85;
-            float z = position.z + cos(uTime * 0.45 + aSeed.y * 14.0) * 0.7;
+            float sway = sin(uTime * (0.55 + aSeed.z * 0.85) + aSeed.x * 18.0) * (1.8 + uWind * 2.4);
+            float x = position.x + sway + sin(y * 0.22 + uTime * 0.42) * 1.3;
+            float z = position.z + cos(uTime * 0.40 + aSeed.y * 14.0) * 0.9;
 
             vec4 mvPos = modelViewMatrix * vec4(x, y, z, 1.0);
             gl_Position = projectionMatrix * mvPos;
 
-            float pulse = 1.0 + uBass * 0.28 + uTreble * 0.18;
-            gl_PointSize = clamp(aScale * pulse * (18.0 / max(2.5, -mvPos.z)), 2.5, 42.0);
+            float pulse = 1.0 + uBass * 0.22 + uTreble * 0.14;
+            gl_PointSize = clamp(aScale * pulse * (22.0 / max(3.0, -mvPos.z)), 2.2, 48.0);
 
             vVariant = aVariant;
-            vRot = uTime * (0.4 + aSeed.z * 1.1) + aSeed.x * 6.2831;
+            vRot = uTime * (0.35 + aSeed.z * 1.0) + aSeed.x * 6.2831;
             float edgeFade = smoothstep(0.0, 0.10, yCycle) * (1.0 - smoothstep(0.88, 1.0, yCycle));
-            float zFade = smoothstep(-28.0, -3.0, z);
-            vAlpha = edgeFade * (0.32 + 0.62 * zFade);
+            float zFade = smoothstep(-26.0, 4.0, z);
+            vAlpha = edgeFade * (0.28 + 0.66 * zFade);
         }
     `,
     fragmentShader: `
@@ -296,43 +348,45 @@ const GpuSnowfallShader = {
             vec4 tex = texture2D(uAtlas, rp * 0.5 + vec2(qx, qy));
             if (tex.a < 0.02) discard;
 
-            vec3 col = mix(vec3(0.65, 0.90, 1.0), vec3(1.0, 1.0, 1.0), tex.r) * (1.05 + uSparkle * 0.45);
+            vec3 col = mix(vec3(0.66, 0.90, 1.0), vec3(1.0, 1.0, 1.0), tex.r) * (1.0 + uSparkle * 0.42);
             gl_FragColor = vec4(col, tex.a * vAlpha);
         }
     `
 };
 
-export function createWinterCrystalSnowfallScene(rootGroup) {
+export function createWinterCrystalSnowfallScene(rootGroup, { camera } = {}) {
     const group = new THREE.Group();
     rootGroup.add(group);
 
     const atlasTex = createSnowflakeAtlasTexture();
 
-    // 1. Arctic Twilight Backdrop
+    // 1. True Full-Screen Clip-Space Arctic Twilight Sky (zero centered box!)
     const bgMat = new THREE.ShaderMaterial({
         uniforms: {
             uTime: { value: 0 },
             uBass: { value: 0 },
-            uTreble: { value: 0 }
+            uTreble: { value: 0 },
+            uAspect: { value: (camera && camera.aspect) ? camera.aspect : 1.77 }
         },
-        vertexShader: TwilightBackdropShader.vertexShader,
-        fragmentShader: TwilightBackdropShader.fragmentShader,
-        depthWrite: false
+        vertexShader: FullScreenTwilightShader.vertexShader,
+        fragmentShader: FullScreenTwilightShader.fragmentShader,
+        depthWrite: false,
+        depthTest: false
     });
-    const bgMesh = new THREE.Mesh(new THREE.PlaneGeometry(78, 46), bgMat);
-    bgMesh.position.set(0, 0, -30);
-    bgMesh.renderOrder = -10;
+    const bgMesh = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), bgMat);
+    bgMesh.frustumCulled = false;
+    bgMesh.renderOrder = -100;
     group.add(bgMesh);
 
-    // 2. 5 Volumetric Cold Moonbeams
+    // 2. 6 Wide Volumetric Cold Moonbeams spanning full ultrawide width
     const beamMats = [];
     const beamMeshes = [];
-    for (let i = 0; i < 5; i++) {
+    for (let i = 0; i < 6; i++) {
         const bMat = new THREE.ShaderMaterial({
             uniforms: {
                 uTime: { value: 0 },
-                uIntensity: { value: 0.16 },
-                uSeed: { value: i * 1.37 }
+                uIntensity: { value: 0.12 },
+                uSeed: { value: i * 1.41 }
             },
             vertexShader: MoonbeamShader.vertexShader,
             fragmentShader: MoonbeamShader.fragmentShader,
@@ -341,39 +395,39 @@ export function createWinterCrystalSnowfallScene(rootGroup) {
             depthWrite: false,
             side: THREE.DoubleSide
         });
-        const bMesh = new THREE.Mesh(new THREE.PlaneGeometry(9.5, 34), bMat);
-        bMesh.position.set((i - 2) * 7.2, 2.5, -18 - (i % 2) * 4);
-        bMesh.rotation.z = -0.22 + i * 0.11;
+        const bMesh = new THREE.Mesh(new THREE.PlaneGeometry(18, 60), bMat);
+        bMesh.position.set((i - 2.5) * 15.5, 4.0, -18 - (i % 2) * 5);
+        bMesh.rotation.z = -0.24 + i * 0.10;
         bMesh.renderOrder = 2;
         group.add(bMesh);
         beamMats.push(bMat);
         beamMeshes.push(bMesh);
     }
 
-    // 3. 52 Tumbling 3D Hero Crystal Snowflakes (Single InstancedMesh)
-    const HERO_COUNT = 52;
-    const heroGeo = new THREE.PlaneGeometry(1.75, 1.75);
+    // 3. 72 Tumbling 3D Hero Crystal Snowflakes spanning full ultrawide screen
+    const HERO_COUNT = 72;
+    const heroGeo = new THREE.PlaneGeometry(2.35, 2.35);
     const heroVariants = new Float32Array(HERO_COUNT);
     const heroPhases = new Float32Array(HERO_COUNT);
     const heroState = [];
 
     for (let i = 0; i < HERO_COUNT; i++) {
-        heroVariants[i] = i % 4;
+        heroVariants[i] = i % 3; // Intricate dendritic crystal variants 0, 1, 2
         heroPhases[i] = Math.random() * Math.PI * 2;
         heroState.push({
-            x: (Math.random() - 0.5) * 34,
-            y: (Math.random() - 0.5) * 24,
-            z: -22 + Math.random() * 20,
-            fallSpeed: 0.75 + Math.random() * 1.35,
-            swayAmp: 0.8 + Math.random() * 1.8,
-            swayFreq: 0.35 + Math.random() * 0.55,
+            x: (Math.random() - 0.5) * 86,
+            y: (Math.random() - 0.5) * 44,
+            z: -22 + Math.random() * 28,
+            fallSpeed: 0.85 + Math.random() * 1.65,
+            swayAmp: 1.1 + Math.random() * 2.2,
+            swayFreq: 0.32 + Math.random() * 0.50,
             rotX: Math.random() * Math.PI * 2,
             rotY: Math.random() * Math.PI * 2,
             rotZ: Math.random() * Math.PI * 2,
-            spinX: (Math.random() - 0.5) * 0.85,
-            spinY: (Math.random() - 0.5) * 1.15,
-            spinZ: (Math.random() - 0.5) * 0.7,
-            scale: 0.55 + Math.random() * 1.15,
+            spinX: (Math.random() - 0.5) * 0.78,
+            spinY: (Math.random() - 0.5) * 1.05,
+            spinZ: (Math.random() - 0.5) * 0.65,
+            scale: 0.55 + Math.random() * 1.25,
             phase: heroPhases[i]
         });
     }
@@ -399,8 +453,8 @@ export function createWinterCrystalSnowfallScene(rootGroup) {
     heroMesh.renderOrder = 10;
     group.add(heroMesh);
 
-    // 4. 1,400 GPU Vertex-Shader Multi-Depth Snowflakes
-    const SNOW_COUNT = 1400;
+    // 4. 2,000 GPU Vertex-Shader Multi-Depth Snowflakes spanning full ultrawide viewport
+    const SNOW_COUNT = 2000;
     const snowGeo = new THREE.BufferGeometry();
     const snowPos = new Float32Array(SNOW_COUNT * 3);
     const snowSeed = new Float32Array(SNOW_COUNT * 3);
@@ -408,16 +462,16 @@ export function createWinterCrystalSnowfallScene(rootGroup) {
     const snowVariant = new Float32Array(SNOW_COUNT);
 
     for (let i = 0; i < SNOW_COUNT; i++) {
-        snowPos[i * 3] = (Math.random() - 0.5) * 44;
+        snowPos[i * 3] = (Math.random() - 0.5) * 112;
         snowPos[i * 3 + 1] = 0;
-        snowPos[i * 3 + 2] = -26 + Math.random() * 25;
+        snowPos[i * 3 + 2] = -24 + Math.random() * 34;
 
         snowSeed[i * 3] = Math.random();
         snowSeed[i * 3 + 1] = Math.random();
         snowSeed[i * 3 + 2] = Math.random();
 
-        const isBokeh = i < 160;
-        snowScale[i] = isBokeh ? (14.0 + Math.random() * 14.0) : (4.5 + Math.random() * 9.5);
+        const isBokeh = i < 240;
+        snowScale[i] = isBokeh ? (15.0 + Math.random() * 18.0) : (4.2 + Math.random() * 10.5);
         snowVariant[i] = isBokeh ? 3 : (i % 4);
     }
     snowGeo.setAttribute('position', new THREE.BufferAttribute(snowPos, 3));
@@ -445,7 +499,6 @@ export function createWinterCrystalSnowfallScene(rootGroup) {
     snowPoints.renderOrder = 6;
     group.add(snowPoints);
 
-    // Pre-allocated scratch objects (Zero per-frame GC)
     const dummy = new THREE.Object3D();
     let smoothBass = 0;
     let smoothTreble = 0;
@@ -466,42 +519,40 @@ export function createWinterCrystalSnowfallScene(rootGroup) {
         bgMat.uniforms.uTime.value = elapsedTime;
         bgMat.uniforms.uBass.value = smoothBass;
         bgMat.uniforms.uTreble.value = smoothTreble;
+        if (camera && camera.aspect) bgMat.uniforms.uAspect.value = camera.aspect;
 
-        // Animate moonbeam sweep & glow
         for (let i = 0; i < beamMeshes.length; i++) {
             const bm = beamMeshes[i];
             const mat = beamMats[i];
-            bm.rotation.z = -0.22 + i * 0.11 + Math.sin(elapsedTime * 0.35 + i * 1.2) * 0.09;
+            bm.rotation.z = -0.24 + i * 0.10 + Math.sin(elapsedTime * 0.30 + i * 1.2) * 0.08;
             mat.uniforms.uTime.value = elapsedTime;
-            mat.uniforms.uIntensity.value = 0.12 + smoothBass * 0.14 + sparkleEnv * 0.06;
+            mat.uniforms.uIntensity.value = 0.09 + smoothBass * 0.11 + sparkleEnv * 0.05;
         }
 
-        // Update GPU snowfall uniforms
         snowMat.uniforms.uTime.value = simTime;
         snowMat.uniforms.uWind.value = 0.35 + smoothBass * 1.25;
         snowMat.uniforms.uBass.value = smoothBass;
         snowMat.uniforms.uTreble.value = smoothTreble;
         snowMat.uniforms.uSparkle.value = sparkleEnv;
 
-        // Update 52 tumbling 3D hero crystal snowflakes
         heroMat.uniforms.uTime.value = elapsedTime;
         heroMat.uniforms.uBass.value = smoothBass;
         heroMat.uniforms.uSparkle.value = sparkleEnv;
 
-        const windDrift = Math.sin(elapsedTime * 0.42) * (0.45 + smoothBass * 1.1);
+        const windDrift = Math.sin(elapsedTime * 0.38) * (0.65 + smoothBass * 1.4);
         for (let i = 0; i < HERO_COUNT; i++) {
             const f = heroState[i];
             f.y -= f.fallSpeed * dt * (1.0 + smoothBass * 0.65);
-            if (f.y < -13.5) {
-                f.y = 13.5;
-                f.x = (Math.sin(i * 19.3 + elapsedTime) * 0.5) * 34;
+            if (f.y < -23.0) {
+                f.y = 23.0;
+                f.x = (Math.sin(i * 19.3 + elapsedTime) * 0.5) * 86;
             }
             const xPos = f.x + Math.sin(elapsedTime * f.swayFreq + f.phase) * f.swayAmp + windDrift;
-            f.rotX += f.spinX * dt * (1.0 + sparkleEnv * 0.9);
-            f.rotY += f.spinY * dt * (1.0 + sparkleEnv * 0.9);
+            f.rotX += f.spinX * dt * (1.0 + sparkleEnv * 0.85);
+            f.rotY += f.spinY * dt * (1.0 + sparkleEnv * 0.85);
             f.rotZ += f.spinZ * dt;
 
-            const s = f.scale * (1.0 + smoothBass * 0.16 + sparkleEnv * 0.10);
+            const s = f.scale * (1.0 + smoothBass * 0.14 + sparkleEnv * 0.09);
             dummy.position.set(xPos, f.y, f.z);
             dummy.rotation.set(f.rotX, f.rotY, f.rotZ);
             dummy.scale.set(s, s, s);
@@ -527,17 +578,13 @@ export function createWinterCrystalSnowfallScene(rootGroup) {
 
     function dispose() {
         atlasTex.dispose();
-        bgGeoDispose(bgMesh);
+        bgMesh.geometry.dispose();
+        bgMat.dispose();
         heroGeo.dispose();
         heroMat.dispose();
         snowGeo.dispose();
         snowMat.dispose();
         for (const m of beamMeshes) { m.geometry.dispose(); m.material.dispose(); }
-    }
-
-    function bgGeoDispose(mesh) {
-        mesh.geometry.dispose();
-        mesh.material.dispose();
     }
 
     return { group, update, reset, getHueColor, dispose };

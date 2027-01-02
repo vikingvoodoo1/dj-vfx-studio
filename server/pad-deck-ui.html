@@ -273,7 +273,71 @@
     background: rgba(0, 255, 136, 0.3);
     box-shadow: 0 0 12px -2px #00ff88;
   }
-  .vfx-cat-chips,
+  .vfx-cat-strip {
+    display: none;
+    flex-direction: column;
+    gap: 6px;
+    background: linear-gradient(180deg, rgba(18,22,36,0.96), rgba(11,14,24,0.96));
+    border: 1px solid rgba(255,255,255,0.12);
+    border-top: 2px solid var(--strip-accent, #00ffcc);
+    border-radius: 12px;
+    padding: 8px 10px;
+    flex-shrink: 0;
+    box-shadow: 0 6px 20px rgba(0,0,0,0.42), inset 0 1px 0 rgba(255,255,255,0.06);
+  }
+  .vfx-cat-strip.visible {
+    display: flex;
+  }
+  .vfx-cat-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+  .vfx-cat-heading {
+    font-size: 10.5px;
+    font-weight: 800;
+    letter-spacing: 0.7px;
+    text-transform: uppercase;
+    color: #9fb0d4;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .vfx-cat-count-pill {
+    background: rgba(0, 255, 204, 0.14);
+    border: 1px solid rgba(0, 255, 204, 0.4);
+    color: #00ffcc;
+    border-radius: 999px;
+    padding: 1px 7px;
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 10px;
+    font-weight: 900;
+  }
+  .vfx-preview-toggle {
+    border: 1px solid rgba(0, 255, 204, 0.45);
+    background: rgba(0, 255, 204, 0.12);
+    color: #7efce0;
+    border-radius: 999px;
+    padding: 3px 9px;
+    font-size: 10px;
+    font-weight: 800;
+    letter-spacing: 0.3px;
+    cursor: pointer;
+    transition: all 0.12s ease;
+  }
+  .vfx-preview-toggle.paused {
+    border-color: rgba(255,255,255,0.18);
+    background: rgba(255,255,255,0.06);
+    color: #8c95ad;
+  }
+  .vfx-cat-chips {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 5px;
+    width: 100%;
+  }
   .video-bank-chips {
     display: flex;
     align-items: center;
@@ -283,9 +347,50 @@
     min-width: 0;
     scrollbar-width: none;
   }
-  .vfx-cat-chips::-webkit-scrollbar,
   .video-bank-chips::-webkit-scrollbar { display: none; }
-  .vfx-cat-chip,
+  .vfx-cat-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    border: 1px solid rgba(255,255,255,0.11);
+    background: linear-gradient(180deg, rgba(28,33,52,0.92), rgba(18,21,34,0.94));
+    color: #a6b2cf;
+    border-radius: 8px;
+    padding: 5px 9px;
+    font-size: 11px;
+    font-weight: 800;
+    white-space: nowrap;
+    cursor: pointer;
+    transition: transform 0.08s ease, border-color 0.14s ease, box-shadow 0.14s ease, color 0.14s ease;
+  }
+  .vfx-cat-chip:hover {
+    border-color: rgba(255,255,255,0.28);
+    color: #ffffff;
+  }
+  .vfx-cat-chip:active { transform: scale(0.95); }
+  .vfx-cat-led {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: rgba(255,255,255,0.22);
+    flex-shrink: 0;
+    transition: background 0.15s ease, box-shadow 0.15s ease;
+  }
+  .vfx-cat-chip.active {
+    background: linear-gradient(135deg, rgba(255,255,255,0.18), rgba(255,255,255,0.06));
+    border-color: var(--chip-color, #00ffcc);
+    color: #ffffff;
+    box-shadow: 0 0 16px -3px var(--chip-color, #00ffcc), inset 0 0 12px -6px var(--chip-color, #00ffcc);
+  }
+  .vfx-cat-chip.active .vfx-cat-led {
+    background: var(--chip-color, #00ffcc);
+    box-shadow: 0 0 8px var(--chip-color, #00ffcc);
+  }
+  .vfx-cat-num {
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 9.5px;
+    opacity: 0.72;
+  }
   .vbank-chip {
     border: 1px solid rgba(255,255,255,0.14);
     background: #161a29;
@@ -298,12 +403,6 @@
     cursor: pointer;
     flex-shrink: 0;
     transition: all 0.12s ease;
-  }
-  .vfx-cat-chip.active {
-    background: linear-gradient(135deg, rgba(255,255,255,0.16), rgba(255,255,255,0.05));
-    border-color: var(--chip-color, #00ffcc);
-    color: #ffffff;
-    box-shadow: 0 0 14px -3px var(--chip-color, #00ffcc), inset 0 0 10px -6px var(--chip-color, #00ffcc);
   }
   .vbank-chip.active {
     background: rgba(0, 170, 255, 0.22);
@@ -363,12 +462,19 @@
   }
   .pad-grid.scrollable {
     grid-template-rows: none;
-    grid-auto-rows: minmax(112px, calc((100% - 30px) / 4));
+    grid-auto-rows: minmax(118px, calc((100% - 30px) / 4));
     overflow-y: auto;
     overflow-x: hidden;
     -webkit-overflow-scrolling: touch;
     padding-right: 4px;
+    padding-bottom: 10px;
     align-content: start;
+  }
+  @media (min-width: 1100px) {
+    .pad-grid.scrollable {
+      grid-template-columns: repeat(5, 1fr);
+      grid-auto-rows: minmax(126px, 146px);
+    }
   }
   .pad-grid.scrollable::-webkit-scrollbar {
     width: 6px;
@@ -444,44 +550,76 @@
     height: 100%;
     object-fit: cover;
     z-index: 0;
-    opacity: 0.92;
+    opacity: 0.94;
     transition: transform 0.22s ease, opacity 0.16s ease;
     pointer-events: none;
   }
-  .pad.has-thumb.on-air .pad-thumb {
+  .pad-live-canvas {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    z-index: 1;
+    pointer-events: none;
+    opacity: 0.96;
+    transition: transform 0.22s ease, opacity 0.18s ease;
+  }
+  .pad.has-thumb.on-air .pad-thumb,
+  .pad.has-thumb.on-air .pad-live-canvas {
     transform: scale(1.05);
     opacity: 1;
   }
   .pad-scrim {
     position: absolute;
     inset: 0;
-    z-index: 1;
-    background: linear-gradient(180deg, rgba(6,8,14,0.22) 0%, rgba(6,8,14,0.12) 38%, rgba(6,8,14,0.72) 72%, rgba(5,7,12,0.95) 100%);
+    z-index: 2;
+    background: linear-gradient(180deg, rgba(6,9,18,0.28) 0%, rgba(6,9,18,0.06) 36%, rgba(6,9,18,0.68) 72%, rgba(5,7,14,0.95) 100%);
     pointer-events: none;
   }
+  .pad-onair-pill {
+    display: none;
+    position: absolute;
+    top: 7px;
+    right: 24px;
+    z-index: 4;
+    background: rgba(0, 255, 204, 0.22);
+    border: 1px solid var(--pad-color, #00ffcc);
+    color: #ffffff;
+    border-radius: 999px;
+    padding: 1px 6px;
+    font-size: 8.5px;
+    font-weight: 900;
+    letter-spacing: 0.6px;
+    box-shadow: 0 0 10px -1px var(--pad-color, #00ffcc);
+    backdrop-filter: blur(4px);
+  }
+  .pad.on-air .pad-onair-pill {
+    display: inline-flex;
+    align-items: center;
+  }
   .pad.has-thumb .pad-slot {
-    z-index: 3;
+    z-index: 4;
     background: rgba(6, 9, 16, 0.72);
     border: 1px solid rgba(255,255,255,0.16);
     border-radius: 5px;
     padding: 1px 5px;
-    color: rgba(255,255,255,0.85);
+    color: rgba(255,255,255,0.88);
     backdrop-filter: blur(4px);
   }
   .pad.has-thumb .pad-tally {
-    z-index: 3;
+    z-index: 4;
     box-shadow: 0 0 0 2px rgba(6,9,16,0.75);
   }
   .pad.has-thumb .pad-label {
-    z-index: 2;
-    font-size: clamp(11.5px, 1.8vh, 15px);
+    z-index: 3;
+    font-size: clamp(11.5px, 1.8vh, 14.5px);
     text-shadow: 0 1px 4px rgba(0,0,0,0.95);
     -webkit-line-clamp: 1;
   }
   .pad.has-thumb .pad-sub {
-    z-index: 2;
+    z-index: 3;
     font-size: 9.5px;
-    color: rgba(220, 232, 255, 0.82);
+    color: rgba(220, 232, 255, 0.86);
     text-shadow: 0 1px 3px rgba(0,0,0,0.95);
   }
   .pad-slot {
@@ -588,6 +726,13 @@
 
   <div class="bank-tabs" id="bank-tabs"></div>
   <div class="vfx-cat-strip" id="vfx-cat-strip">
+    <div class="vfx-cat-header">
+      <div class="vfx-cat-heading">
+        <span>✨ VFX SCENES</span>
+        <span class="vfx-cat-count-pill" id="vfx-cat-count-pill">46 EFFECTS</span>
+      </div>
+      <button type="button" class="vfx-preview-toggle" id="btn-vfx-live-preview" title="Toggle live animated scene preview clips">▶ LIVE CLIPS</button>
+    </div>
     <div class="vfx-cat-chips" id="vfx-cat-chips"></div>
   </div>
   <div class="video-bank-strip" id="video-bank-strip">
@@ -952,9 +1097,9 @@
     vfxCatStripEl.classList.toggle('visible', isVfxBank);
     if (!isVfxBank) return;
 
-    // Order Christmas & New Year right after All & Favourites so holiday scenes are always 1 tap away!
+    // Put All, Favourites, and Winter up front, followed by every studio category cleanly wrapped
     var rawCats = (vfxCatalog.categories || []).slice();
-    var priority = { all: 0, favorites: 1, newyear: 2, christmas: 3, eq: 4, disco: 5, laser: 6, wire: 7, anthems: 8, space: 9, spooky: 10, video: 11 };
+    var priority = { all: 0, favorites: 1, winter: 2, eq: 3, disco: 4, laser: 5, wire: 6, anthems: 7, space: 8, spooky: 9, christmas: 10, newyear: 11, video: 12 };
     rawCats.sort(function (a, b) {
       return (priority[a.id] !== undefined ? priority[a.id] : 99) - (priority[b.id] !== undefined ? priority[b.id] : 99);
     });
@@ -962,6 +1107,10 @@
     var activeMeta = rawCats.find(function (c) { return c.id === activeVfxCat; }) || rawCats[0];
     if (activeMeta && activeMeta.color) {
       vfxCatStripEl.style.setProperty('--strip-accent', activeMeta.color);
+    }
+    var countPill = document.getElementById('vfx-cat-count-pill');
+    if (countPill && activeMeta) {
+      countPill.textContent = (activeMeta.count || (vfxCatalog.scenes ? vfxCatalog.scenes.length : 0)) + ' EFFECTS';
     }
 
     if (vfxCatChipsEl) {
@@ -971,7 +1120,8 @@
         chip.type = 'button';
         chip.className = 'vfx-cat-chip' + (cat.id === activeVfxCat ? ' active' : '');
         chip.style.setProperty('--chip-color', cat.color || '#00ffcc');
-        chip.textContent = (cat.icon ? (cat.icon + ' ') : '') + cat.name + (cat.count > 0 ? (' (' + cat.count + ')') : '');
+        var cntHtml = cat.count > 0 ? (' <span class="vfx-cat-num">(' + cat.count + ')</span>') : '';
+        chip.innerHTML = '<span class="vfx-cat-led"></span><span>' + (cat.icon ? (cat.icon + ' ') : '') + cat.name + cntHtml + '</span>';
         chip.addEventListener('click', function () {
           activeVfxCat = cat.id;
           try { localStorage.setItem('dj_vfx_ipad_vfx_cat', activeVfxCat); } catch (e) {}
@@ -984,6 +1134,334 @@
     }
   }
 
+  // Live Animated Preview Clip Engine for Pad Deck Scene Cards (18 FPS, visible-only)
+  var livePreviewEnabled = true;
+  var livePreviewCanvases = [];
+  var visiblePreviewSet = new Set();
+  var previewObserver = (typeof IntersectionObserver !== 'undefined')
+    ? new IntersectionObserver(function (entries) {
+        entries.forEach(function (entry) {
+          if (entry.isIntersecting) visiblePreviewSet.add(entry.target);
+          else visiblePreviewSet.delete(entry.target);
+        });
+      }, { root: padGridEl, rootMargin: '40px', threshold: 0.05 })
+    : null;
+
+  var btnLivePreview = document.getElementById('btn-vfx-live-preview');
+  if (btnLivePreview) {
+    btnLivePreview.addEventListener('click', function () {
+      livePreviewEnabled = !livePreviewEnabled;
+      btnLivePreview.classList.toggle('paused', !livePreviewEnabled);
+      btnLivePreview.textContent = livePreviewEnabled ? '▶ LIVE CLIPS' : '⏸ STATIC';
+      livePreviewCanvases.forEach(function (item) {
+        item.canvas.style.opacity = livePreviewEnabled ? '0.96' : '0';
+      });
+    });
+  }
+
+  function drawSceneLiveClip(ctx, fxId, t, w, h, accentColor) {
+    ctx.clearRect(0, 0, w, h);
+    switch (fxId) {
+      case 0: case 1: case 2: {
+        // Studio EQ / Circular Spec / Fluid Wave
+        ctx.fillStyle = '#050914';
+        ctx.fillRect(0, 0, w, h);
+        if (fxId === 0) {
+          for (var i = 0; i < 14; i++) {
+            var bh = 12 + Math.abs(Math.sin(t * 3.8 + i * 0.65)) * (h - 24);
+            ctx.fillStyle = i % 2 === 0 ? '#00ffcc' : '#00aaff';
+            ctx.fillRect(6 + i * 11, h - bh - 4, 8, bh);
+          }
+        } else if (fxId === 1) {
+          ctx.strokeStyle = '#00e5ff';
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          for (var a = 0; a <= 36; a++) {
+            var ang = (a / 36) * Math.PI * 2;
+            var r = 18 + Math.sin(ang * 6 + t * 4.5) * 6 + Math.cos(ang * 3 - t * 3) * 4;
+            var px = w * 0.5 + Math.cos(ang) * r;
+            var py = h * 0.46 + Math.sin(ang) * r;
+            if (a === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+          }
+          ctx.stroke();
+        } else {
+          ctx.strokeStyle = '#00c8ff';
+          ctx.lineWidth = 1.6;
+          for (var row = 0; row < 4; row++) {
+            ctx.beginPath();
+            for (var x = 0; x <= w; x += 6) {
+              var y = 24 + row * 12 + Math.sin(x * 0.06 + t * 3.2 + row) * 7;
+              if (x === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+            }
+            ctx.stroke();
+          }
+        }
+        break;
+      }
+      case 3: case 38: {
+        // Hellfire Wave / Christmas Wave
+        ctx.fillStyle = fxId === 3 ? '#140502' : '#04120c';
+        ctx.fillRect(0, 0, w, h);
+        var cols = fxId === 3 ? ['#ff5500', '#ffaa00'] : ['#10e88a', '#ff2244'];
+        for (var band = 0; band < 2; band++) {
+          ctx.strokeStyle = cols[band];
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          for (var x = 0; x <= w; x += 4) {
+            var amp = 6 + Math.abs(Math.sin(x * 0.08 + t * 4.5 + band * 2)) * 16;
+            var y = (band === 0 ? h * 0.34 : h * 0.62) + Math.sin(x * 0.14 - t * 6 + band) * amp * 0.6;
+            if (x === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+          }
+          ctx.stroke();
+        }
+        break;
+      }
+      case 4: case 16: case 17: case 18: case 35: case 37: {
+        // Disco Balls, Godrays & Mirrorball Lasers
+        ctx.fillStyle = '#070612';
+        ctx.fillRect(0, 0, w, h);
+        for (var b = 0; b < 5; b++) {
+          var sway = Math.sin(t * 2.1 + b * 1.1) * 32;
+          ctx.fillStyle = fxId === 17 ? 'rgba(225,242,255,0.22)' : (b % 2 === 0 ? 'rgba(0,240,255,0.22)' : 'rgba(255,40,180,0.22)');
+          ctx.beginPath();
+          ctx.moveTo(w * 0.5, 16);
+          ctx.lineTo(b * 38 + sway - 14, h);
+          ctx.lineTo(b * 38 + sway + 14, h);
+          ctx.closePath();
+          ctx.fill();
+        }
+        if (fxId === 4 || fxId === 35 || fxId === 37) {
+          ctx.fillStyle = '#d8e8ff';
+          ctx.beginPath();
+          ctx.arc(w * 0.5, h * 0.34, 14, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = '#ffffff';
+          for (var s = 0; s < 6; s++) {
+            var sa = t * 1.8 + s * 1.04;
+            ctx.fillRect(w * 0.5 + Math.cos(sa) * 34, h * 0.38 + Math.sin(sa) * 18, 2.5, 2.5);
+          }
+        }
+        break;
+      }
+      case 5: case 6: case 7: {
+        // Dual Lasers / Saber Beams / Strobe Rings
+        ctx.fillStyle = '#03060f';
+        ctx.fillRect(0, 0, w, h);
+        if (fxId === 7) {
+          for (var r = 0; r < 4; r++) {
+            var rad = ((t * 24 + r * 18) % 58) + 6;
+            ctx.strokeStyle = r % 2 === 0 ? '#aa66ff' : '#00ffcc';
+            ctx.lineWidth = 1.8;
+            ctx.beginPath();
+            ctx.arc(w * 0.5, h * 0.45, rad, 0, Math.PI * 2);
+            ctx.stroke();
+          }
+        } else {
+          for (var l = 0; l < 6; l++) {
+            var ang = -0.9 + l * 0.36 + Math.sin(t * 2.8 + l) * 0.25;
+            ctx.strokeStyle = l % 2 === 0 ? '#00ff88' : '#ff0066';
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.moveTo(w * 0.5, 6);
+            ctx.lineTo(w * 0.5 + Math.sin(ang) * 95, h);
+            ctx.stroke();
+          }
+        }
+        break;
+      }
+      case 8: case 9: case 10: case 11: case 15: case 23: {
+        // Synthwave / Matrix / Retro Arcade / Clock / VHS
+        ctx.fillStyle = fxId === 10 ? '#020c05' : '#0c041c';
+        ctx.fillRect(0, 0, w, h);
+        if (fxId === 10) {
+          ctx.fillStyle = '#00ff55';
+          for (var c = 0; c < 18; c++) {
+            var y = ((t * (26 + (c % 4) * 10) + c * 17) % (h + 18)) - 12;
+            ctx.fillRect(5 + c * 8.5, y, 3, 12);
+          }
+        } else {
+          if (fxId === 9) {
+            ctx.fillStyle = '#ff6622';
+            ctx.beginPath();
+            ctx.arc(w * 0.5, h * 0.42, 18, 0, Math.PI * 2);
+            ctx.fill();
+          }
+          ctx.strokeStyle = fxId === 15 ? '#ff3366' : '#ff00aa';
+          ctx.lineWidth = 1.1;
+          for (var gy = 0; gy < 5; gy++) {
+            var ly = h * 0.54 + ((gy * 9 + t * 14) % (h * 0.46));
+            ctx.beginPath(); ctx.moveTo(0, ly); ctx.lineTo(w, ly); ctx.stroke();
+          }
+          for (var gx = -4; gx <= 4; gx++) {
+            ctx.beginPath(); ctx.moveTo(w * 0.5 + gx * 10, h * 0.52); ctx.lineTo(w * 0.5 + gx * 36, h); ctx.stroke();
+          }
+        }
+        break;
+      }
+      case 12: case 13: case 14: {
+        // Space Starfield / Galaxy / Hyper Particles
+        ctx.fillStyle = '#030410';
+        ctx.fillRect(0, 0, w, h);
+        for (var p = 0; p < 24; p++) {
+          var ang = p * 2.399 + (fxId === 13 ? t * 1.1 : 0);
+          var dist = ((t * 26 + p * 7) % 68) + 4;
+          var px = w * 0.5 + Math.cos(ang) * dist;
+          var py = h * 0.46 + Math.sin(ang) * dist * 0.62;
+          ctx.fillStyle = p % 2 === 0 ? '#77ccff' : '#cc88ff';
+          ctx.fillRect(px, py, 2.2, 2.2);
+        }
+        break;
+      }
+      case 40: {
+        // 41: Crystal Snowfall
+        var g40 = ctx.createLinearGradient(0, 0, 0, h);
+        g40.addColorStop(0, '#040d22'); g40.addColorStop(1, '#0d2b4e');
+        ctx.fillStyle = g40; ctx.fillRect(0, 0, w, h);
+        for (var m = 0; m < 3; m++) {
+          var bx = 28 + m * 52 + Math.sin(t * 0.8 + m) * 8;
+          ctx.fillStyle = 'rgba(135,215,255,0.14)';
+          ctx.beginPath(); ctx.moveTo(bx, 0); ctx.lineTo(bx - 22, h); ctx.lineTo(bx + 18, h); ctx.closePath(); ctx.fill();
+        }
+        for (var f = 0; f < 10; f++) {
+          var fx = ((f * 19 + Math.sin(t * 1.1 + f) * 12) % w + w) % w;
+          var fy = (f * 13 + t * (14 + (f % 3) * 8)) % h;
+          var r = f < 4 ? 5.5 : 2.2;
+          ctx.strokeStyle = 'rgba(232,250,255,0.92)';
+          ctx.lineWidth = f < 4 ? 1.2 : 0.9;
+          for (var k = 0; k < 3; k++) {
+            var a = (k / 3) * Math.PI + t * (0.6 + f * 0.1);
+            ctx.beginPath(); ctx.moveTo(fx - Math.cos(a) * r, fy - Math.sin(a) * r); ctx.lineTo(fx + Math.cos(a) * r, fy + Math.sin(a) * r); ctx.stroke();
+          }
+        }
+        break;
+      }
+      case 41: {
+        // 42: Frosted Ice Bloom
+        var g41 = ctx.createRadialGradient(w * 0.5, h * 0.45, 4, w * 0.5, h * 0.45, w * 0.65);
+        g41.addColorStop(0, '#144d7e'); g41.addColorStop(0.6, '#081d3e'); g41.addColorStop(1, '#1a1142');
+        ctx.fillStyle = g41; ctx.fillRect(0, 0, w, h);
+        var rad41 = ((t * 20) % 52) + 8;
+        ctx.strokeStyle = 'rgba(186,242,255,' + (1 - rad41 / 60).toFixed(2) + ')';
+        ctx.lineWidth = 1.6;
+        ctx.beginPath(); ctx.ellipse(w * 0.5, h * 0.46, rad41 * 1.2, rad41 * 0.72, 0, 0, Math.PI * 2); ctx.stroke();
+        ctx.fillStyle = 'rgba(140,235,255,0.85)';
+        for (var ic = 0; ic < 7; ic++) {
+          var ix = 16 + ic * 21;
+          var ih = 14 + (ic % 3) * 10 + Math.sin(t * 2.5 + ic) * 3;
+          ctx.beginPath(); ctx.moveTo(ix - 5, 0); ctx.lineTo(ix + 5, 0); ctx.lineTo(ix, ih); ctx.closePath(); ctx.fill();
+        }
+        break;
+      }
+      case 42: {
+        // 43: Pure Photorealistic Aurora Borealis
+        ctx.fillStyle = '#020714'; ctx.fillRect(0, 0, w, h);
+        for (var ax = 0; ax < w; ax += 4) {
+          var wv = Math.sin(ax * 0.045 + t * 1.5) * 10 + Math.cos(ax * 0.09 - t * 1.1) * 5;
+          var topY = 8 + wv * 0.6;
+          var botY = 62 + wv * 0.5;
+          var ag = ctx.createLinearGradient(0, topY, 0, botY);
+          ag.addColorStop(0, 'rgba(168,85,247,0)');
+          ag.addColorStop(0.32, 'rgba(168,85,247,0.58)');
+          ag.addColorStop(0.68, 'rgba(0,217,255,0.72)');
+          ag.addColorStop(1, 'rgba(0,255,157,0.88)');
+          ctx.fillStyle = ag;
+          ctx.fillRect(ax, topY, 3.6, Math.max(8, botY - topY));
+        }
+        break;
+      }
+      case 43: {
+        // 44: Glacial Ice Cavern
+        var g43 = ctx.createRadialGradient(w * 0.5, 4, 4, w * 0.5, h * 0.5, w * 0.72);
+        g43.addColorStop(0, '#38bdf8'); g43.addColorStop(0.42, '#0c376a'); g43.addColorStop(1, '#020a18');
+        ctx.fillStyle = g43; ctx.fillRect(0, 0, w, h);
+        ctx.fillStyle = 'rgba(140,224,255,0.52)';
+        for (var sp = 0; sp < 8; sp++) {
+          var sx = 10 + sp * 20;
+          var sh = 16 + (sp % 3) * 10;
+          ctx.beginPath(); ctx.moveTo(sx - 7, 0); ctx.lineTo(sx + 7, 0); ctx.lineTo(sx, sh); ctx.closePath(); ctx.fill();
+        }
+        for (var gl = 0; gl < 12; gl++) {
+          var gx = (gl * 23 + t * 8) % w;
+          var gy = (gl * 17 + Math.sin(t * 2 + gl) * 8 + h) % h;
+          ctx.fillStyle = 'rgba(225,250,255,' + (0.4 + 0.5 * Math.sin(t * 4 + gl)).toFixed(2) + ')';
+          ctx.fillRect(gx, gy, 2.2, 2.2);
+        }
+        break;
+      }
+      case 44: {
+        // 45: Midnight Blizzard
+        var fl = Math.pow(Math.max(0, Math.sin(t * 5.2)), 12);
+        ctx.fillStyle = fl > 0.3 ? '#18446e' : '#040c1a';
+        ctx.fillRect(0, 0, w, h);
+        var sw = Math.sin(t * 2.8) * 34;
+        ctx.fillStyle = 'rgba(0,229,255,' + (0.18 + fl * 0.25).toFixed(2) + ')';
+        ctx.beginPath(); ctx.moveTo(0, h); ctx.lineTo(w * 0.44 + sw, 0); ctx.lineTo(w * 0.64 + sw, 0); ctx.closePath(); ctx.fill();
+        ctx.strokeStyle = 'rgba(225,248,255,0.82)';
+        ctx.lineWidth = 1.3;
+        for (var bl = 0; bl < 18; bl++) {
+          var bx = ((bl * 21 + t * 95) % (w + 26)) - 14;
+          var by = (bl * 11 + t * 34) % h;
+          ctx.beginPath(); ctx.moveTo(bx, by); ctx.lineTo(bx + 12, by + 4); ctx.stroke();
+        }
+        break;
+      }
+      case 45: {
+        // 46: Moonlit Frozen Lake
+        var g45 = ctx.createLinearGradient(0, 0, 0, h);
+        g45.addColorStop(0, '#040b1c'); g45.addColorStop(0.55, '#133054'); g45.addColorStop(1, '#050d1e');
+        ctx.fillStyle = g45; ctx.fillRect(0, 0, w, h);
+        ctx.fillStyle = '#edf6ff';
+        ctx.beginPath(); ctx.arc(w * 0.5, 24, 11, 0, Math.PI * 2); ctx.fill();
+        for (var ly = 48; ly < h; ly += 4) {
+          var spW = 10 + (ly - 48) * 0.9;
+          var wb = Math.sin(t * 2.6 + ly * 0.3) * 3;
+          ctx.fillStyle = 'rgba(195,232,255,0.48)';
+          ctx.fillRect(w * 0.5 - spW * 0.5 + wb, ly, spW, 1.8);
+        }
+        var rp = ((t * 18) % 34) + 8;
+        ctx.strokeStyle = 'rgba(120,220,255,' + (1 - rp / 44).toFixed(2) + ')';
+        ctx.beginPath(); ctx.ellipse(w * 0.5, 64, rp * 1.5, rp * 0.25, 0, 0, Math.PI * 2); ctx.stroke();
+        break;
+      }
+      default: {
+        // Subtle live shimmer pulse overlay over the crisp SVG artwork for all other themed scenes
+        var pulse = 0.08 + 0.10 * Math.sin(t * 3.0 + fxId);
+        var gr = ctx.createRadialGradient(w * (0.5 + Math.sin(t * 0.8 + fxId) * 0.2), h * 0.38, 4, w * 0.5, h * 0.5, w * 0.65);
+        gr.addColorStop(0, accentColor || '#00ffcc');
+        gr.addColorStop(1, 'rgba(0,0,0,0)');
+        ctx.globalAlpha = pulse;
+        ctx.fillStyle = gr;
+        ctx.fillRect(0, 0, w, h);
+        ctx.globalAlpha = 1;
+        // Twinkling ambient motes matching scene accent
+        ctx.fillStyle = '#ffffff';
+        for (var k = 0; k < 7; k++) {
+          var mx = ((k * 29 + t * (10 + (k % 3) * 6)) % w);
+          var my = ((k * 17 + Math.sin(t * 1.6 + k + fxId) * 14 + h) % h);
+          ctx.globalAlpha = 0.35 + 0.45 * Math.sin(t * 4.0 + k * 1.7);
+          ctx.fillRect(mx, my, 2, 2);
+        }
+        ctx.globalAlpha = 1;
+        break;
+      }
+    }
+  }
+
+  var lastPreviewFrameMs = 0;
+  function tickLivePreviews(nowMs) {
+    requestAnimationFrame(tickLivePreviews);
+    if (!livePreviewEnabled || document.hidden || Number(activeBank) !== 1 || livePreviewCanvases.length === 0) return;
+    if (nowMs - lastPreviewFrameMs < 55) return; // ~18 FPS silky smooth, ultra-low CPU
+    lastPreviewFrameMs = nowMs;
+    var t = nowMs * 0.001;
+    for (var i = 0; i < livePreviewCanvases.length; i++) {
+      var item = livePreviewCanvases[i];
+      if (previewObserver && !visiblePreviewSet.has(item.canvas)) continue;
+      drawSceneLiveClip(item.ctx, item.fxId, t, item.canvas.width, item.canvas.height, item.color);
+    }
+  }
+  requestAnimationFrame(tickLivePreviews);
+
   function renderPads() {
     renderVfxCatStrip();
     renderVideoBankStrip();
@@ -992,6 +1470,10 @@
     var bank = config.banks[activeBank - 1] || config.banks[0];
     if (!bank) return;
     var padsToRender = getDisplayedPads(bank);
+    if (previewObserver) previewObserver.disconnect();
+    visiblePreviewSet.clear();
+    livePreviewCanvases = [];
+
     padGridEl.classList.toggle('scrollable', padsToRender.length > 16);
     padGridEl.innerHTML = '';
     padsToRender.forEach(function (pad, idx) {
@@ -999,6 +1481,7 @@
       btn.type = 'button';
       var onAir = isPadOnAir(pad);
       var thumbUrl = getPadThumbUrl(pad);
+      var isLiveVfxScene = Number(activeBank) === 1 && pad.type === 'scene' && pad.value !== undefined;
       btn.className = 'pad' + (onAir ? ' on-air' : '') + (pad.type === 'empty' ? ' empty' : '') + (thumbUrl ? ' has-thumb' : '');
       btn.style.setProperty('--pad-color', pad.color || bank.color || '#00ffcc');
       btn.dataset.slot = String(idx + 1);
@@ -1006,14 +1489,29 @@
       if (thumbUrl) {
         btn.innerHTML =
           '<img class="pad-thumb" loading="lazy" decoding="async" src="' + thumbUrl + '" alt="">' +
+          (isLiveVfxScene ? '<canvas class="pad-live-canvas" width="160" height="90"></canvas>' : '') +
           '<div class="pad-scrim"></div>' +
           '<span class="pad-slot">' + String(idx + 1).padStart(2, '0') + '</span>' +
+          '<span class="pad-onair-pill">● LIVE</span>' +
           '<span class="pad-tally"></span>' +
-          '<span class="pad-label">' + (pad.label || ('Pad ' + (idx + 1))) + '</span>' +
+          '<span class="pad-label">' + (pad.icon ? (pad.icon + ' ') : '') + (pad.label || ('Pad ' + (idx + 1))) + '</span>' +
           '<span class="pad-sub">' + padSubtitle(pad) + '</span>';
+
+        if (isLiveVfxScene) {
+          var cv = btn.querySelector('.pad-live-canvas');
+          if (cv) {
+            cv.style.opacity = livePreviewEnabled ? '0.96' : '0';
+            var c2d = cv.getContext('2d');
+            if (c2d) {
+              livePreviewCanvases.push({ canvas: cv, ctx: c2d, fxId: Number(pad.value), color: pad.color || '#00ffcc' });
+              if (previewObserver) previewObserver.observe(cv);
+            }
+          }
+        }
       } else {
         btn.innerHTML =
           '<span class="pad-slot">' + String(idx + 1).padStart(2, '0') + '</span>' +
+          '<span class="pad-onair-pill">● LIVE</span>' +
           '<span class="pad-tally"></span>' +
           '<span class="pad-icon">' + (pad.icon || '🎛️') + '</span>' +
           '<span class="pad-label">' + (pad.label || ('Pad ' + (idx + 1))) + '</span>' +

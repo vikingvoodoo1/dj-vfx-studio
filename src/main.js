@@ -11759,7 +11759,27 @@ async function init() {
 
             // Immediately pipe loaded deck metadata to 3D visualizer and DJ Deck Waveforms scene (FX 3)
             if (vfx.setDeckData) vfx.setDeckData(data);
-            updatePerformDeckTrackCard(data);
+            const loadedDeckId = parseInt(data.deck, 10) || 1;
+            deckPriority.ingestDeckData(loadedDeckId, data);
+            const loadedCanDriveMaster = deckPriority.shouldDeckDriveMaster(loadedDeckId, vfx.getPrimaryDeck ? vfx.getPrimaryDeck() : null);
+
+            if (loadedCanDriveMaster) {
+                updatePerformDeckTrackCard(data);
+                if (data.bpm && data.bpm > 40 && data.bpm < 300) {
+                    applyHardwareMasterBpm(data.bpm, loadedDeckId, data.ecosystem ? data.ecosystem.toUpperCase() : 'DENON STAGELINQ');
+                }
+                if (data.title) {
+                    trackTitle.textContent = data.title;
+                    if (nowplayingPaneTitle) nowplayingPaneTitle.textContent = data.title;
+                }
+                if (data.artist) {
+                    trackArtist.textContent = `${data.artist} • Deck ${loadedDeckId}`;
+                    if (nowplayingPaneArtist) nowplayingPaneArtist.textContent = data.artist;
+                }
+                if (nowplayingPaneDeck) nowplayingPaneDeck.textContent = `DECK ${loadedDeckId}`;
+                if (nowplayingPaneBpm && data.bpm) nowplayingPaneBpm.textContent = `${Number(data.bpm).toFixed(1)} BPM`;
+            }
+
             if (sessionTracker && data.title) {
                 sessionTracker.recordTrack(
                     data.deck || 1,
@@ -11782,7 +11802,9 @@ async function init() {
                     const metaExtra = metadataClientCache.get(cacheKey) || {};
                     if (artUrl && vfx.setDeckData) {
                         vfx.setDeckData({ deck: data.deck || 1, artworkUrl: artUrl, ...metaExtra });
-                        updatePerformDeckTrackCard({ ...data, ...metaExtra, artworkUrl: artUrl });
+                        if (deckPriority.shouldDeckDriveMaster(loadedDeckId, vfx.getPrimaryDeck ? vfx.getPrimaryDeck() : null)) {
+                            updatePerformDeckTrackCard({ ...data, ...metaExtra, artworkUrl: artUrl });
+                        }
                         if (sessionTracker) {
                             sessionTracker.recordTrack(
                                 data.deck || 1,
@@ -11799,26 +11821,8 @@ async function init() {
                 });
             }
 
-            const loadedDeckId = parseInt(data.deck, 10) || 1;
-            deckPriority.ingestDeckData(loadedDeckId, data);
-            const loadedCanDriveMaster = deckPriority.shouldDeckDriveMaster(loadedDeckId, vfx.getPrimaryDeck ? vfx.getPrimaryDeck() : null);
-
-            if (loadedCanDriveMaster) {
-                if (data.bpm && data.bpm > 40 && data.bpm < 300) {
-                    applyHardwareMasterBpm(data.bpm, loadedDeckId, data.ecosystem ? data.ecosystem.toUpperCase() : 'DENON STAGELINQ');
-                }
-                if (data.title) {
-                    trackTitle.textContent = data.title;
-                    if (nowplayingPaneTitle) nowplayingPaneTitle.textContent = data.title;
-                }
-                if (data.artist) {
-                    trackArtist.textContent = `${data.artist} • Deck ${loadedDeckId}`;
-                    if (nowplayingPaneArtist) nowplayingPaneArtist.textContent = data.artist;
-                }
-            }
-
             const cleanT = data.title ? data.title.trim() : '';
-            if (cleanT && cleanT !== '—' && cleanT !== 'No Track Loaded' && cleanT !== 'Live Track') {
+            if (loadedCanDriveMaster && cleanT && cleanT !== '—' && cleanT !== 'No Track Loaded' && cleanT !== 'Live Track') {
                 showTrackBanner(data, { force: false });
             }
         },
@@ -11843,6 +11847,7 @@ async function init() {
             const trCanDriveMaster = Boolean(trackData.force) || deckPriority.shouldDeckDriveMaster(trDeckId, vfx.getPrimaryDeck ? vfx.getPrimaryDeck() : null);
 
             if (trCanDriveMaster) {
+                lastDisplayedTrackDeck = trDeckId;
                 if (trackData.title) trackTitle.textContent = trackData.title;
                 if (trackData.artist) trackArtist.textContent = `${trackData.artist} • Deck ${trDeckId}`;
                 if (trackData.bpm && trackData.bpm > 40 && trackData.bpm < 300) {
@@ -11853,10 +11858,10 @@ async function init() {
                 if (nowplayingPaneArtist && trackData.artist) nowplayingPaneArtist.textContent = trackData.artist;
                 if (nowplayingPaneDeck) nowplayingPaneDeck.textContent = `DECK ${trDeckId}`;
                 if (nowplayingPaneBpm && trackData.bpm) nowplayingPaneBpm.textContent = `${Number(trackData.bpm).toFixed(1)} BPM`;
+                updatePerformDeckTrackCard(trackData);
             }
 
             if (vfx.setDeckData) vfx.setDeckData(trackData);
-            updatePerformDeckTrackCard(trackData);
             if (sessionTracker && trackData.title) {
                 sessionTracker.recordTrack(
                     trackData.deck || 1,
@@ -11889,7 +11894,9 @@ async function init() {
                     const metaExtra = metadataClientCache.get(cacheKey) || {};
                     if (artUrl && vfx.setDeckData) {
                         vfx.setDeckData({ deck: trackData.deck || 1, artworkUrl: artUrl, ...metaExtra });
-                        updatePerformDeckTrackCard({ ...trackData, ...metaExtra, artworkUrl: artUrl });
+                        if (deckPriority.shouldDeckDriveMaster(trDeckId, vfx.getPrimaryDeck ? vfx.getPrimaryDeck() : null)) {
+                            updatePerformDeckTrackCard({ ...trackData, ...metaExtra, artworkUrl: artUrl });
+                        }
                         if (sessionTracker) {
                             sessionTracker.recordTrack(
                                 trackData.deck || 1,
@@ -11906,25 +11913,27 @@ async function init() {
                 });
             }
 
-            const activeIdx = (parseInt(trackData.deck, 10) || 1) - 1;
-            deckCards.forEach((d, idx) => {
-                if (!d.card) return;
-                if (idx === activeIdx) {
-                    const deckCol = (idx === 1) ? '#ff4d2e' : '#ffaa00';
-                    const deckBg = (idx === 1) ? 'rgba(255, 77, 46, 0.22)' : 'rgba(255, 170, 0, 0.22)';
-                    d.card.style.borderColor = deckCol;
-                    d.card.style.background = deckBg;
-                    if (d.bpm && trackData.bpm) d.bpm.textContent = Number(trackData.bpm).toFixed(1);
-                    if (d.state) d.state.textContent = '● MASTER';
-                } else {
-                    d.card.style.borderColor = 'rgba(255, 255, 255, 0.08)';
-                    d.card.style.background = 'rgba(255, 255, 255, 0.03)';
-                    if (d.state && d.state.textContent === '● MASTER') d.state.textContent = 'SYNC';
-                }
-            });
+            if (trCanDriveMaster) {
+                const activeIdx = (parseInt(trackData.deck, 10) || 1) - 1;
+                deckCards.forEach((d, idx) => {
+                    if (!d.card) return;
+                    if (idx === activeIdx) {
+                        const deckCol = (idx === 1) ? '#ff4d2e' : '#ffaa00';
+                        const deckBg = (idx === 1) ? 'rgba(255, 77, 46, 0.22)' : 'rgba(255, 170, 0, 0.22)';
+                        d.card.style.borderColor = deckCol;
+                        d.card.style.background = deckBg;
+                        if (d.bpm && trackData.bpm) d.bpm.textContent = Number(trackData.bpm).toFixed(1);
+                        if (d.state) d.state.textContent = '● MASTER';
+                    } else {
+                        d.card.style.borderColor = 'rgba(255, 255, 255, 0.08)';
+                        d.card.style.background = 'rgba(255, 255, 255, 0.03)';
+                        if (d.state && d.state.textContent === '● MASTER') d.state.textContent = 'SYNC';
+                    }
+                });
+            }
 
-            // Display Now Playing Track Banner overlay only if there is a real title and real deck streaming
-            if (hasRealTitle && isHardwareDeckStreaming) {
+            // Display Now Playing Track Banner overlay only if this deck is driving master
+            if (trCanDriveMaster && hasRealTitle && isHardwareDeckStreaming) {
                 showTrackBanner(trackData, { force: false });
             }
 
@@ -12205,11 +12214,28 @@ async function init() {
                     applyHardwareMasterBpm(effBpm, pDeck, packet.ecosystem ? packet.ecosystem.toUpperCase() : 'DENON STAGELINQ');
                 }
                 if (primaryDeckData && primaryDeckData.title && primaryDeckData.title !== '—' && primaryDeckData.title !== 'No Track Loaded') {
-                    if (trackTitle && trackTitle.textContent !== primaryDeckData.title) {
-                        trackTitle.textContent = primaryDeckData.title.toUpperCase();
-                    }
-                    if (trackArtist && primaryDeckData.artist && trackArtist.textContent !== primaryDeckData.artist) {
-                        trackArtist.textContent = primaryDeckData.artist;
+                    lastDisplayedTrackDeck = pDeck;
+                    if (trackTitle) trackTitle.textContent = primaryDeckData.title;
+                    if (trackArtist) trackArtist.textContent = `${primaryDeckData.artist || 'LIVE'} • Deck ${pDeck}`;
+                    if (nowplayingPaneTitle) nowplayingPaneTitle.textContent = primaryDeckData.title;
+                    if (nowplayingPaneArtist) nowplayingPaneArtist.textContent = primaryDeckData.artist || 'LIVE';
+                    if (nowplayingPaneDeck) nowplayingPaneDeck.textContent = `DECK ${pDeck}`;
+                    if (nowplayingPaneBpm && effBpm) nowplayingPaneBpm.textContent = `${Number(effBpm).toFixed(1)} BPM`;
+                    updatePerformDeckTrackCard({
+                        title: primaryDeckData.title,
+                        artist: primaryDeckData.artist,
+                        album: primaryDeckData.album,
+                        deck: pDeck,
+                        bpm: effBpm,
+                        key: primaryDeckData.key || (primarySnap && primarySnap.key),
+                        artworkUrl: primaryDeckData.artworkUrl || primaryDeckData.coverart
+                    });
+                    if (!primaryDeckData.artworkUrl && !primaryDeckData.coverart) {
+                        fetchTrackArtwork(primaryDeckData.title, primaryDeckData.artist, pDeck).then((artUrl) => {
+                            if (artUrl && deckPriority.selectPrimaryDeck(vfx.getPrimaryDeck ? vfx.getPrimaryDeck() : pDeck) === pDeck) {
+                                updatePerformDeckTrackCard({ ...primaryDeckData, deck: pDeck, bpm: effBpm, artworkUrl: artUrl });
+                            }
+                        });
                     }
                 }
 

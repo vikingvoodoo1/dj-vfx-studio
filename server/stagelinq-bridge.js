@@ -464,15 +464,39 @@ const flightDeckService = new FlightDeckService();
 const websiteLivePushService = new WebsiteLivePushService({
     getLiveDecks: () => Array.from(deckStatuses.values())
 });
+function getPrimaryOnAirDeck() {
+    const allDecks = Array.from(deckStatuses.values());
+    const playingOnAir = allDecks.filter(d => d.play && isDeckOnAirServer(d));
+    const faderUp = allDecks.filter(d => d.fader !== undefined && d.fader > 0.05 && (d.title || d.bpm > 40));
+    const playingAny = allDecks.filter(d => d.play);
+    const withTrack = allDecks.filter(d => d.title && d.title !== '—' && d.title !== 'No Track Loaded');
+
+    if (playingOnAir.length > 0) {
+        playingOnAir.sort((a, b) => (b.fader ?? 0.5) - (a.fader ?? 0.5));
+        return playingOnAir[0];
+    }
+    if (faderUp.length > 0) {
+        faderUp.sort((a, b) => (b.fader ?? 0) - (a.fader ?? 0));
+        return faderUp[0];
+    }
+    if (playingAny.length > 0) return playingAny[0];
+    if (withTrack.length > 0) return withTrack[0];
+    return allDecks.length > 0 ? allDecks[0] : null;
+}
+
 const padDeckService = createPadDeckService({
     port: PORT,
     broadcast,
     relayToOthers,
-    getLiveBridgeMeta: () => ({
-        bpm: lastBpm || 0,
-        trackTitle: lastTrackData?.title || '',
-        trackArtist: lastTrackData?.artist || ''
-    })
+    getLiveBridgeMeta: () => {
+        const primary = getPrimaryOnAirDeck();
+        const primaryBpm = (primary && (primary.liveBpm || primary.bpm)) || masterHardwareTempo || lastBpm || 0;
+        return {
+            bpm: primaryBpm,
+            trackTitle: (primary && primary.title) || lastTrackData?.title || '',
+            trackArtist: (primary && primary.artist) || lastTrackData?.artist || ''
+        };
+    }
 });
 
 let lastVfxTelemetry = {
@@ -493,25 +517,7 @@ const server = http.createServer(async (req, res) => {
         res.setHeader('Access-Control-Allow-Origin', '*');
         const allDecks = Array.from(deckStatuses.values());
         const hwOnline = Boolean(connectedDevices.size > 0 || isHardwareOnline || allDecks.some(d => d.isHardware && (d.play || d.title)));
-        const playingOnAir = allDecks.filter(d => d.play && isDeckOnAirServer(d));
-        const faderUp = allDecks.filter(d => d.fader !== undefined && d.fader > 0.05 && (d.title || d.bpm > 40));
-        const playingAny = allDecks.filter(d => d.play);
-        const withTrack = allDecks.filter(d => d.title && d.title !== '—' && d.title !== 'No Track Loaded');
-
-        let primary = null;
-        if (playingOnAir.length > 0) {
-            playingOnAir.sort((a, b) => (b.fader ?? 0.5) - (a.fader ?? 0.5));
-            primary = playingOnAir[0];
-        } else if (faderUp.length > 0) {
-            faderUp.sort((a, b) => (b.fader ?? 0) - (a.fader ?? 0));
-            primary = faderUp[0];
-        } else if (playingAny.length > 0) {
-            primary = playingAny[0];
-        } else if (withTrack.length > 0) {
-            primary = withTrack[0];
-        } else if (allDecks.length > 0) {
-            primary = allDecks[0];
-        }
+        const primary = getPrimaryOnAirDeck();
 
         const primaryBpm = (primary && (primary.liveBpm || primary.bpm)) || masterHardwareTempo || lastBpm || 0;
         const firstDevice = connectedDevices.size > 0 ? Array.from(connectedDevices.values())[0] : '';
@@ -1392,27 +1398,30 @@ wss.on('connection', (ws, req) => {
     const hasLiveDecks = Boolean((connectedDevices.size > 0 && isHardwareOnline) || lastTrackData || lastDeckWaveforms.size > 0);
 
     if (hasLiveDecks) {
-        if (lastTrackData && (lastTrackData.title || lastTrackData.artist)) {
-            ws.send(JSON.stringify({
-                type: 'track',
-                isHardware: true,
-                ...lastTrackData
-            }));
-        }
-        if (lastBpm) {
-            ws.send(JSON.stringify({
-                type: 'bpm',
-                bpm: lastBpm,
-                isHardware: true
-            }));
-        }
-
-        // Send 4-deck status snapshot
+        // Send 4-deck status snapshot FIRST so client deckPriority knows true play/fader states before any track replay
         ws.send(JSON.stringify({
             type: 'decks_snapshot',
             isHardware: true,
             decks: Array.from(deckStatuses.values())
         }));
+
+        const primaryDeck = getPrimaryOnAirDeck();
+        const onAirTrack = (primaryDeck && primaryDeck.title) ? primaryDeck : lastTrackData;
+        if (onAirTrack && (onAirTrack.title || onAirTrack.artist)) {
+            ws.send(JSON.stringify({
+                type: 'track',
+                isHardware: true,
+                ...onAirTrack
+            }));
+        }
+        const effectiveBpm = (primaryDeck && (primaryDeck.liveBpm || primaryDeck.bpm)) || masterHardwareTempo || lastBpm;
+        if (effectiveBpm) {
+            ws.send(JSON.stringify({
+                type: 'bpm',
+                bpm: effectiveBpm,
+                isHardware: true
+            }));
+        }
 
         // Replay pre-analyzed deck waveforms so freshly loaded or refreshed clients get immediate waveform rendering
         lastDeckWaveforms.forEach((wfPacket) => {
@@ -1677,9 +1686,7 @@ wss.on('connection', (ws, req) => {
                     }
                 });
 
-                if (lastTrackData) ws.send(JSON.stringify({ type: 'track', isHardware: isHw, ...lastTrackData }));
-                if (lastBpm) ws.send(JSON.stringify({ type: 'bpm', bpm: lastBpm, isHardware: isHw }));
-                if (lastActiveFX !== null && lastActiveFX !== undefined) ws.send(JSON.stringify({ type: 'set_fx', fx: lastActiveFX }));
+                // Send full decks_snapshot FIRST so client deckPriority knows true play/fader states
                 ws.send(JSON.stringify({
                     type: 'decks_snapshot',
                     isHardware: isHw,
@@ -1689,6 +1696,15 @@ wss.on('connection', (ws, req) => {
                         isHardware: isHw || Boolean(d.isHardware)
                     }))
                 }));
+
+                const primaryDeck = getPrimaryOnAirDeck();
+                const onAirTrack = (primaryDeck && primaryDeck.title) ? primaryDeck : lastTrackData;
+                if (onAirTrack && onAirTrack.title) {
+                    ws.send(JSON.stringify({ type: 'track', isHardware: isHw, ...onAirTrack }));
+                }
+                const effectiveBpm = (primaryDeck && (primaryDeck.liveBpm || primaryDeck.bpm)) || masterHardwareTempo || lastBpm;
+                if (effectiveBpm) ws.send(JSON.stringify({ type: 'bpm', bpm: effectiveBpm, isHardware: isHw }));
+                if (lastActiveFX !== null && lastActiveFX !== undefined) ws.send(JSON.stringify({ type: 'set_fx', fx: lastActiveFX }));
                 lastDeckWaveforms.forEach((wfPacket) => {
                     try {
                         ws.send(JSON.stringify({

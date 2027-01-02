@@ -595,8 +595,8 @@ export const SCENE_METADATA = [
         icon: '🌌',
         reactiveTags: ['audio_fft', 'transients'],
         requirements: { audio: false, deck: false, internet: false, strictDeck: false },
-        summary: 'Undulating emerald, cyan & magenta northern lights curtains over snow-capped Arctic peaks & frozen fjord',
-        description: '5 layered volumetric silk aurora ribbons rippling dynamically with mid/treble harmonics and bass-driven vertical surges above silhouetted snowy mountain ridges, 900 twinkling Arctic stars, and a reflective frozen fjord.'
+        summary: 'Pure full-screen volumetric northern lights curtains with emerald, cyan & violet ionization glow in a starry polar sky',
+        description: 'Pure atmospheric volumetric aurora borealis filling 100% of the night sky: 6 ray-integrated geomagnetic curtain folds and 3 parallax 3D silk ribbons glowing in emerald 557.7nm oxygen, electric turquoise, and crimson-violet over 1,400 twinkling Arctic stars.'
     },
     {
         id: 43,

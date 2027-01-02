@@ -6054,27 +6054,27 @@ export function createVFXScene(container) {
 
     // FX 40: ❄️ CRYSTAL SNOWFALL (SCENE 41 — 3D HEXAGONAL SNOWFLAKES, GPU SNOWFALL & VOLUMETRIC MOONBEAMS)
     const gWinterCrystalSnowfall = createFXGroup();
-    const winterCrystalSnowfallScene = createWinterCrystalSnowfallScene(gWinterCrystalSnowfall);
+    const winterCrystalSnowfallScene = createWinterCrystalSnowfallScene(gWinterCrystalSnowfall, { camera });
 
-    // FX 41: 🧊 FROSTED ICE BLOOM (SCENE 42 — PROCEDURAL FROST FERNS, PRISMATIC CAUSTICS & 3D ICE SHARDS)
+    // FX 41: 🧊 FROSTED ICE BLOOM (SCENE 42 — PROCEDURAL FROST FERNS, SCULPTED ICICLES & 3D HEX CRYSTALS)
     const gWinterFrostedIce = createFXGroup();
-    const winterFrostedIceScene = createWinterFrostedIceScene(gWinterFrostedIce);
+    const winterFrostedIceScene = createWinterFrostedIceScene(gWinterFrostedIce, { camera });
 
-    // FX 42: 🌌 AURORA BOREALIS (SCENE 43 — VOLUMETRIC NORTHERN LIGHTS CURTAINS, ARCTIC PEAKS & FROZEN FJORD)
+    // FX 42: 🌌 AURORA BOREALIS (SCENE 43 — PURE FULL-SCREEN VOLUMETRIC NORTHERN LIGHTS NIGHT SKY)
     const gWinterAuroraBorealis = createFXGroup();
-    const winterAuroraBorealisScene = createWinterAuroraBorealisScene(gWinterAuroraBorealis);
+    const winterAuroraBorealisScene = createWinterAuroraBorealisScene(gWinterAuroraBorealis, { camera });
 
-    // FX 43: 💎 GLACIAL ICE CAVERN (SCENE 44 — SUBSURFACE ICE STALACTITES, FLOATING MONOLITHS & DIAMOND DUST)
+    // FX 43: 💎 GLACIAL ICE CAVERN (SCENE 44 — SCULPTED BLUE-GLACIER CAVE, ICICLES & REFRACTION SHAFTS)
     const gWinterGlacialCavern = createFXGroup();
-    const winterGlacialCavernScene = createWinterGlacialCavernScene(gWinterGlacialCavern);
+    const winterGlacialCavernScene = createWinterGlacialCavernScene(gWinterGlacialCavern, { camera });
 
-    // FX 44: 🌨️ MIDNIGHT BLIZZARD VORTEX (SCENE 45 — HIGH-ENERGY POLAR CYCLONE, CLUB SEARCHLIGHTS & LIGHTNING)
+    // FX 44: 🌨️ MIDNIGHT BLIZZARD VORTEX (SCENE 45 — HOWLING SNOWSTORM, DRIFTING SQUALLS & LIGHTNING)
     const gWinterBlizzardVortex = createFXGroup();
-    const winterBlizzardVortexScene = createWinterBlizzardVortexScene(gWinterBlizzardVortex);
+    const winterBlizzardVortexScene = createWinterBlizzardVortexScene(gWinterBlizzardVortex, { camera });
 
-    // FX 45: 🏔️ MOONLIT FROZEN LAKE (SCENE 46 — BLACK-ICE MIRROR, SILVER WINTER MOON & AUDIO RIPPLES)
+    // FX 45: 🏔️ MOONLIT FROZEN LAKE (SCENE 46 — BLACK-ICE MIRROR, SILVER MOON & SNOW-LADEN NORDIC PINES)
     const gWinterFrozenLake = createFXGroup();
-    const winterFrozenLakeScene = createWinterFrozenLakeScene(gWinterFrozenLake);
+    const winterFrozenLakeScene = createWinterFrozenLakeScene(gWinterFrozenLake, { camera });
 
     // Global Transparent Alpha Overlays Rig (Countdown Timer, Snow, Floating Gold Dust)
     // Stacks cleanly over ANY scene in the studio (renderOrder 9100..9400, below logos 9999+)

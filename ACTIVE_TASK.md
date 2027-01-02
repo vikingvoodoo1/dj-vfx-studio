@@ -1,17 +1,17 @@
-# Active Task — ❄️ Winter Category & 6 Brand-New 60 FPS Winter VFX Scenes
+# Active Task — Track Sync Fix, Pad Deck Live Clips Upgrade & Full-Screen Photorealistic Winter Scenes
 
 ## Status: COMPLETED & VERIFIED (60.0 FPS Retina Metal across all 6 scenes)
 
-## 1. Completed Goal
-Created a brand-new standalone **❄️ Winter** (`winter`) category (brand-new post-holiday scenes only) across the Web Console VFX Scene Area, Bottom Hardware Rack, Scene Config Matrix, and Touch Pad Deck, and engineered 6 modular 60 FPS WebGL/Metal Winter VFX scenes (Scenes 41–46, fxIndex `40..45`):
-1. **Scene 41 (fx 40, `⇧1`)**: `❄️ Crystal Snowfall` ([winter-crystal-snowfall.js](file:///Users/jarikuhanen/agy/dj-vfx-studio/src/vfx/winter-crystal-snowfall.js)) — **60.0 FPS** (p95 16.8ms, 0 errors)
-2. **Scene 42 (fx 41, `⇧2`)**: `🧊 Frosted Ice Bloom` ([winter-frosted-ice.js](file:///Users/jarikuhanen/agy/dj-vfx-studio/src/vfx/winter-frosted-ice.js)) — **60.0 FPS** (p95 16.7ms, 0 errors)
-3. **Scene 43 (fx 42, `⇧3`)**: `🌌 Aurora Borealis` ([winter-aurora-borealis.js](file:///Users/jarikuhanen/agy/dj-vfx-studio/src/vfx/winter-aurora-borealis.js)) — **60.0 FPS** (p95 16.8ms, 0 errors)
-4. **Scene 44 (fx 43, `⇧4`)**: `💎 Glacial Ice Cavern` ([winter-glacial-cavern.js](file:///Users/jarikuhanen/agy/dj-vfx-studio/src/vfx/winter-glacial-cavern.js)) — **60.0 FPS** (p95 16.7ms, 0 errors)
-5. **Scene 45 (fx 44, `⇧5`)**: `🌨️ Midnight Blizzard` ([winter-blizzard-vortex.js](file:///Users/jarikuhanen/agy/dj-vfx-studio/src/vfx/winter-blizzard-vortex.js)) — **60.0 FPS** (p95 16.7ms, 0 errors)
-6. **Scene 46 (fx 45, `⇧6`)**: `🏔️ Moonlit Frozen Lake` ([winter-frozen-lake.js](file:///Users/jarikuhanen/agy/dj-vfx-studio/src/vfx/winter-frozen-lake.js)) — **60.0 FPS** (p95 16.7ms, 0 errors)
-
-## 2. Modified Files
-- `src/vfx/winter-{crystal-snowfall,frosted-ice,aurora-borealis,glacial-cavern,blizzard-vortex,frozen-lake}.js`
-- `src/effects.js`, `src/main.js`, `src/scene-profiles.js`, `src/ui/scene-thumbnails.js`
-- `index.html`, `server/pad-deck-routes.js`, `server/pad-deck-thumbnails.js`, `scripts/verify-studio-health.mjs`
+## Completed Changes
+1. **Web Console Track Sync Fix**:
+   - [server/stagelinq-bridge.js](file:///Users/jarikuhanen/agy/dj-vfx-studio/server/stagelinq-bridge.js): Added shared `getPrimaryOnAirDeck()` helper (matching `/api/decks/live`), sent `decks_snapshot` before single-deck `track` replay on WS connect & `request_sync`, and synced Pad Deck header metadata to the true on-air playing deck.
+   - [src/main.js](file:///Users/jarikuhanen/agy/dj-vfx-studio/src/main.js): Gated `updatePerformDeckTrackCard()`, master deck highlighting, and track banner calls inside `onDeckLoaded` and `onTrack` behind `deckPriority.shouldDeckDriveMaster()`, and synced Perform Deck Card & Now Playing pane inside `onDecksSnapshot`.
+2. **Pad Deck Upgrade**:
+   - [server/pad-deck-ui.html](file:///Users/jarikuhanen/agy/dj-vfx-studio/server/pad-deck-ui.html): Multi-row glowing glassmorphic VFX Category Tab Bar at top (covering all 46 scenes with Winter front-and-center, LED indicators & counts), plus 18 FPS `IntersectionObserver`-gated live animated preview clips (`<canvas class="pad-live-canvas">`) on every VFX scene pad + `▶ LIVE CLIPS` toggle & `● LIVE` badge.
+3. **Full-Screen Edge-to-Edge Photorealistic Winter Scenes (60.0 FPS locked, 0 errors)**:
+   - Replaced world-space backdrop planes with true clip-space NDC full-screen shaders (`PlaneGeometry(2, 2)`, `gl_Position = vec4(position.xy, 0.9999, 1.0)`) + `uAspect` across all 6 Winter scenes (`src/vfx/winter-*.js`).
+   - Upgraded Frosted Ice Bloom with analytical-normal frost glass & sculpted organic icicles + faceted hex crystals with Beer-Lambert/Fresnel ice shader.
+   - Rebuilt Aurora Borealis as a pure full-screen volumetric starry night sky aurora (removed blocky mountains & floor).
+   - Rebuilt Glacial Ice Cavern with sculpted normal-mapped blue glacier melt-scallops, caustic light contact & realistic icicle arches.
+   - Rebuilt Midnight Blizzard with full-screen howling storm clouds, wind-sheared snow squall banks, 3,200 driving blizzard particles & sheet lightning.
+   - Rebuilt Moonlit Frozen Lake with unified seamless sky+perspective black-ice lake shader, branching pressure cracks & photorealistic 4-variant snow-laden Nordic pine silhouettes + ice reflections.

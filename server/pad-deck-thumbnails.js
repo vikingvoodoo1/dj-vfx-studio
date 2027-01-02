@@ -839,25 +839,27 @@ function buildVfxSceneSvg(fxId) {
             break;
         }
         case 42: {
-            // 43: Aurora Borealis (Emerald, cyan & magenta northern lights over snowy peaks & fjord)
+            // 43: Pure Photorealistic Aurora Borealis (Full-sky starry emerald, cyan & magenta northern lights)
             body = `
                 <defs>
                     <linearGradient id="abSky" x1="0" y1="0" x2="0" y2="1">
-                        <stop offset="0%" stop-color="#020614"/><stop offset="70%" stop-color="#082038"/><stop offset="100%" stop-color="#041222"/>
+                        <stop offset="0%" stop-color="#020512"/><stop offset="100%" stop-color="#06192c"/>
                     </linearGradient>
                     <linearGradient id="abCurtain" x1="0" y1="0" x2="0" y2="1">
-                        <stop offset="0%" stop-color="#a855f7" stop-opacity="0.1"/>
-                        <stop offset="35%" stop-color="#a855f7" stop-opacity="0.72"/>
-                        <stop offset="70%" stop-color="#00d9ff" stop-opacity="0.82"/>
-                        <stop offset="100%" stop-color="#00ff9d" stop-opacity="0.92"/>
+                        <stop offset="0%" stop-color="#c026d3" stop-opacity="0.06"/>
+                        <stop offset="32%" stop-color="#a855f7" stop-opacity="0.72"/>
+                        <stop offset="68%" stop-color="#00d9ff" stop-opacity="0.82"/>
+                        <stop offset="92%" stop-color="#00ff9d" stop-opacity="0.94"/>
+                        <stop offset="100%" stop-color="#00ff9d" stop-opacity="0.0"/>
                     </linearGradient>
                 </defs>
                 <rect width="${w}" height="${h}" fill="url(#abSky)"/>
-                <path d="M0,78 Q60,34 128,62 T256,48 T320,66 L320,114 Q250,94 180,108 T64,96 L0,110 Z" fill="url(#abCurtain)"/>
-                <path d="M24,42 Q96,12 172,38 T308,26 L308,82 Q232,64 156,78 T24,72 Z" fill="url(#abCurtain)" opacity="0.62"/>
-                <polygon points="0,172 0,124 46,96 96,126 154,102 212,130 270,92 320,120 320,172" fill="#071324"/>
-                <rect x="0" y="138" width="${w}" height="34" fill="#041426" opacity="0.85"/>
-                <ellipse cx="160" cy="154" rx="112" ry="8" fill="#00ff9d" opacity="0.28"/>`;
+                <g fill="#e0f2fe" opacity="0.75">
+                    <circle cx="34" cy="24" r="1.4"/><circle cx="92" cy="18" r="1.2"/><circle cx="148" cy="28" r="1.5"/>
+                    <circle cx="212" cy="20" r="1.3"/><circle cx="274" cy="30" r="1.6"/><circle cx="58" cy="148" r="1.2"/><circle cx="246" cy="142" r="1.4"/>
+                </g>
+                <path d="M0,74 Q64,26 132,60 T262,42 T320,62 L320,146 Q248,120 176,140 T60,124 L0,140 Z" fill="url(#abCurtain)"/>
+                <path d="M18,34 Q96,6 176,36 T310,22 L310,104 Q234,82 158,100 T18,90 Z" fill="url(#abCurtain)" opacity="0.65"/>`;
             break;
         }
         case 43: {

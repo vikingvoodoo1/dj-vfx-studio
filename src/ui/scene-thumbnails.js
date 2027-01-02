@@ -1595,42 +1595,31 @@ export function initSceneCardThumbnails() {
                     break;
                 }
                 case 42: {
-                    // 43: Aurora Borealis (Emerald, cyan & violet silk curtains over snowy peaks)
+                    // 43: Pure Photorealistic Aurora Borealis (Emerald, cyan & violet curtains in starry night sky)
                     const bg = ctx.createLinearGradient(0, 0, 0, h);
-                    bg.addColorStop(0, '#020614');
-                    bg.addColorStop(0.68, '#061a2d');
-                    bg.addColorStop(1, '#04101e');
+                    bg.addColorStop(0, '#020512');
+                    bg.addColorStop(1, '#051526');
                     ctx.fillStyle = bg;
                     ctx.fillRect(0, 0, w, h);
-                    // Silk aurora ribbons
-                    for (let x = 0; x < w; x += 3) {
-                        const wave = Math.sin(x * 0.065 + t * 1.4) * 5 + Math.cos(x * 0.12 - t * 0.9) * 3;
-                        const topY = 6 + wave * 0.6;
-                        const botY = 27 + wave * 0.5;
-                        const grad = ctx.createLinearGradient(0, topY, 0, botY);
-                        grad.addColorStop(0, 'rgba(168, 85, 247, 0.0)');
-                        grad.addColorStop(0.32, 'rgba(168, 85, 247, 0.55)');
-                        grad.addColorStop(0.68, 'rgba(0, 217, 255, 0.68)');
-                        grad.addColorStop(1, 'rgba(0, 255, 157, 0.82)');
-                        ctx.fillStyle = grad;
-                        ctx.fillRect(x, topY, 2.6, Math.max(4, botY - topY));
+                    // Crisp Arctic stars
+                    ctx.fillStyle = 'rgba(220, 240, 255, 0.7)';
+                    for (let s = 0; s < 14; s++) {
+                        ctx.fillRect((s * 23 + 7) % w, (s * 11 + 3) % (h * 0.7), 1.1, 1.1);
                     }
-                    // Mountain silhouette & fjord shimmer
-                    ctx.fillStyle = '#071324';
-                    ctx.beginPath();
-                    ctx.moveTo(0, h);
-                    ctx.lineTo(0, 31);
-                    ctx.lineTo(24, 24);
-                    ctx.lineTo(48, 32);
-                    ctx.lineTo(74, 26);
-                    ctx.lineTo(104, 33);
-                    ctx.lineTo(124, 23);
-                    ctx.lineTo(w, 30);
-                    ctx.lineTo(w, h);
-                    ctx.closePath();
-                    ctx.fill();
-                    ctx.fillStyle = 'rgba(0, 255, 157, 0.28)';
-                    ctx.fillRect(14, 37, w - 28, 4);
+                    // Pure full-sky undulating volumetric silk aurora ribbons
+                    for (let x = 0; x < w; x += 2.5) {
+                        const wave = Math.sin(x * 0.055 + t * 1.4) * 6 + Math.cos(x * 0.11 - t * 0.9) * 3.5;
+                        const topY = 4 + wave * 0.65;
+                        const botY = 38 + wave * 0.55;
+                        const grad = ctx.createLinearGradient(0, topY, 0, botY);
+                        grad.addColorStop(0, 'rgba(180, 60, 240, 0.0)');
+                        grad.addColorStop(0.28, 'rgba(168, 85, 247, 0.62)');
+                        grad.addColorStop(0.65, 'rgba(0, 217, 255, 0.72)');
+                        grad.addColorStop(0.90, 'rgba(0, 255, 157, 0.90)');
+                        grad.addColorStop(1, 'rgba(0, 255, 157, 0.0)');
+                        ctx.fillStyle = grad;
+                        ctx.fillRect(x, topY, 2.2, Math.max(6, botY - topY));
+                    }
                     break;
                 }
                 case 43: {

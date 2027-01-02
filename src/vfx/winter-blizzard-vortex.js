@@ -1,91 +1,113 @@
 // =============================================================================
 // MIDNIGHT BLIZZARD VORTEX (FX 44 / SCENE 45)
-// Dedicated 60 FPS WebGL/Metal Peak-Time Club Winter Scene:
-//   - High-energy Polar Cyclone Storm Sky backdrop with swirling atmospheric rings
-//     and icy cyan-white sheet lightning triggered by kick/snare transients.
-//   - 8 Twisted Additive Cyclone Wind Ribbons spiraling through 3D depth.
-//   - 6 Sweeping Cold Arctic Club Searchlights slicing through the snowstorm.
-//   - 2,200 GPU vertex-shader helical blizzard snow particles accelerating with
-//     bass energy and BPM-synced gust turbulence (zero CPU particle loops!).
-//   - 48 Tumbling Flying Ice Shards (single InstancedMesh) whipping through vortex.
+// Full-Screen Atmospheric 60 FPS WebGL/Metal Howling Snowstorm:
+//   - True Clip-Space Full-Screen Turbulent Storm Sky & Blowing Snow Squall
+//     Shader (100% edge-to-edge — zero centered box!) with dark Arctic thunderhead
+//     clouds, diagonal howling wind whiteout waves & kick-triggered sheet lightning.
+//   - Pre-baked 512x512 Soft Photographic Blowing Snow-Plume & Gust Cloud Texture
+//     driving 10 wide parallax wind-sheared snow squall fog banks.
+//   - 6 Sweeping Volumetric Arctic Club Searchlights slicing through dense blowing snow.
+//   - 3,200 GPU Vertex-Shader Wind-Driven Blizzard Snow Particles (motion-elongated
+//     driving sleet streaks + rushing foreground depth-of-field bokeh snowflakes
+//     + turbulent swirling eddies across the full ultrawide viewport!).
 // =============================================================================
 
 import * as THREE from 'three';
 
-const StormVortexBackdropShader = {
+function createSnowSquallTexture() {
+    const size = 512;
+    const canvas = document.createElement('canvas');
+    canvas.width = size;
+    canvas.height = size;
+    const ctx = canvas.getContext('2d');
+    ctx.clearRect(0, 0, size, size);
+
+    // Paint soft overlapping diagonal wind-sheared snow cloud puffs (organic whiteout veil)
+    for (let i = 0; i < 42; i++) {
+        const cx = 80 + ((i * 97) % 352);
+        const cy = 90 + ((i * 61) % 332);
+        const rx = 68 + (i % 5) * 28;
+        const ry = 22 + (i % 4) * 14;
+        ctx.save();
+        ctx.translate(cx, cy);
+        ctx.rotate(-0.22);
+        ctx.scale(1.0, ry / rx);
+        const g = ctx.createRadialGradient(0, 0, 2, 0, 0, rx);
+        g.addColorStop(0.0, 'rgba(220, 242, 255, 0.24)');
+        g.addColorStop(0.45, 'rgba(155, 210, 245, 0.10)');
+        g.addColorStop(1.0, 'rgba(120, 185, 235, 0.0)');
+        ctx.fillStyle = g;
+        ctx.beginPath();
+        ctx.arc(0, 0, rx, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+    }
+
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.minFilter = THREE.LinearMipmapLinearFilter;
+    tex.magFilter = THREE.LinearFilter;
+    tex.needsUpdate = true;
+    return tex;
+}
+
+// TRUE FULL-SCREEN CLIP-SPACE HOWLING ARCTIC STORM SKY & WHITEOUT SQUALL SHADER
+const FullScreenStormSkyShader = {
     vertexShader: `
         varying vec2 vUv;
         void main() {
             vUv = uv;
-            gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+            gl_Position = vec4(position.xy, 0.9999, 1.0);
         }
     `,
     fragmentShader: `
         uniform float uTime;
         uniform float uBass;
         uniform float uFlash;
+        uniform float uAspect;
         varying vec2 vUv;
 
+        // Multi-layer wind-sheared turbulent storm clouds & blowing snow sheets (fast trig)
+        float stormCloud(vec2 p, float t) {
+            // Diagonal gale-force shear
+            vec2 q = vec2(p.x * 1.15 - p.y * 0.42 - t * 0.65, p.y * 1.65 + p.x * 0.18);
+            float a = sin(q.x * 2.6 + sin(q.y * 2.2 - t * 0.35)) * cos(q.y * 2.9 + cos(q.x * 1.8));
+            float b = sin(q.x * 5.8 - q.y * 3.1 - t * 1.15) * cos(q.y * 5.4 + q.x * 2.2);
+            float c = sin(q.x * 11.5 + q.y * 4.5 - t * 2.1);
+            return 0.5 + 0.5 * (a * 0.52 + b * 0.32 + c * 0.16);
+        }
+
         void main() {
-            vec2 p = vUv - 0.5;
-            p.x *= 1.65;
-            float r = length(p);
+            vec2 p = vec2((vUv.x - 0.5) * uAspect, vUv.y - 0.5);
+
+            // Deep brooding storm-slate night base
+            vec3 stormAbyss = vec3(0.008, 0.018, 0.042);
+            vec3 stormSlate = vec3(0.032, 0.088, 0.175);
+            vec3 squallMist = vec3(0.22, 0.54, 0.78);
+
+            float cloud1 = stormCloud(p * 1.35, uTime);
+            float cloud2 = stormCloud(p * 2.4 + vec2(cloud1 * 0.35, -0.25), uTime * 1.35);
+
+            vec3 col = mix(stormAbyss, stormSlate, smoothstep(0.18, 0.85, cloud1));
+            col += squallMist * pow(cloud2, 2.2) * (0.32 + uBass * 0.35);
+
+            // Subtle swirling polar vortex depth pull toward upper center
+            float r = length(p * vec2(0.85, 1.15));
             float ang = atan(p.y, p.x);
+            float eddy = 0.5 + 0.5 * sin(ang * 3.0 - r * 7.5 + uTime * 1.9);
+            col += vec3(0.14, 0.48, 0.76) * eddy * (1.0 - smoothstep(0.1, 1.1, r)) * (0.20 + uBass * 0.25);
 
-            // Swirling polar cyclone spiral arms
-            float spiral = 0.5 + 0.5 * sin(ang * 4.0 - r * 11.0 + uTime * 2.4 + sin(r * 6.0 - uTime * 1.3));
-            float spiral2 = 0.5 + 0.5 * cos(ang * 6.0 - r * 16.0 + uTime * 3.1);
-
-            vec3 stormDark = vec3(0.010, 0.020, 0.048);
-            vec3 stormBlue = vec3(0.035, 0.135, 0.285);
-            vec3 stormCyan = vec3(0.18, 0.72, 0.98);
-
-            vec3 col = mix(stormDark, stormBlue, smoothstep(0.08, 0.85, r) * (0.45 + 0.55 * spiral));
-            col += stormCyan * (spiral * spiral2) * smoothstep(0.12, 0.92, r) * (0.28 + uBass * 0.42);
-
-            // Eye of the polar vortex subtle glow
-            float eyeK2 = r * r * 18.0;
-            float eyeGlow = 1.0 / (1.0 + eyeK2 + 0.42 * eyeK2 * eyeK2);
-            col += vec3(0.45, 0.88, 1.0) * eyeGlow * (0.30 + uBass * 0.38);
-
-            // Kick-triggered sheet lightning burst across cloud bands
-            float bolt = 0.5 + 0.5 * sin(p.x * 14.0 + uTime * 9.0) * cos(p.y * 10.0 - uTime * 7.0);
-            col += vec3(0.75, 0.95, 1.0) * uFlash * (0.35 + 0.65 * bolt);
+            // Realistic cloud-illuminated winter sheet lightning + crisp forked discharge flash
+            if (uFlash > 0.02) {
+                float boltX = sin(vUv.y * 18.0 + uTime * 7.0) * 0.08 + sin(vUv.y * 42.0) * 0.025;
+                float boltDist = abs(p.x - boltX - sin(uTime * 13.0) * 0.38);
+                float bK2 = (boltDist * 48.0) * (boltDist * 48.0);
+                float boltCore = 1.0 / (1.0 + bK2 + 0.42 * bK2 * bK2);
+                float cloudFlash = smoothstep(0.32, 0.88, cloud1) * (0.45 + 0.55 * cloud2);
+                col += vec3(0.68, 0.92, 1.0) * uFlash * (cloudFlash * 0.65 + boltCore * 1.45);
+            }
 
             gl_FragColor = vec4(col, 1.0);
-        }
-    `
-};
-
-const WindRibbonShader = {
-    vertexShader: `
-        varying vec2 vUv;
-        void main() {
-            vUv = uv;
-            gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
-        }
-    `,
-    fragmentShader: `
-        uniform float uTime;
-        uniform float uBass;
-        uniform float uFlash;
-        uniform float uSeed;
-        varying vec2 vUv;
-
-        void main() {
-            // Soft ribbon edge across width
-            float across = abs(vUv.y - 0.5) * 2.0;
-            float k2 = (across * 2.6) * (across * 2.6);
-            float core = 1.0 / (1.0 + k2 + 0.42 * k2 * k2);
-
-            // Fast streaking gusts along ribbon length
-            float streak = 0.5 + 0.5 * sin(vUv.x * 26.0 - uTime * 6.5 + uSeed * 8.0);
-            float endFade = smoothstep(0.0, 0.14, vUv.x) * (1.0 - smoothstep(0.84, 1.0, vUv.x));
-
-            float alpha = core * endFade * (0.28 + 0.72 * streak) * (0.24 + uBass * 0.32 + uFlash * 0.25);
-            if (alpha < 0.01) discard;
-            vec3 col = mix(vec3(0.24, 0.78, 1.0), vec3(0.92, 0.98, 1.0), core * 0.65 + uFlash * 0.3);
-            gl_FragColor = vec4(col * 1.35, clamp(alpha, 0.0, 0.9));
         }
     `
 };
@@ -99,201 +121,152 @@ const BlizzardSearchlightShader = {
         }
     `,
     fragmentShader: `
+        uniform float uTime;
         uniform float uIntensity;
         uniform vec3 uColor;
         varying vec2 vUv;
 
         void main() {
             float across = abs(vUv.x - 0.5) * 2.0;
-            float k2 = (across * 2.8) * (across * 2.8);
+            float k2 = (across * 2.6) * (across * 2.6);
             float beam = 1.0 / (1.0 + k2 + 0.42 * k2 * k2);
-            float along = smoothstep(0.0, 0.12, vUv.y) * (1.0 - smoothstep(0.65, 1.0, vUv.y));
+            float along = smoothstep(0.0, 0.14, vUv.y) * (1.0 - smoothstep(0.64, 1.0, vUv.y));
+            // Swirling snow-drift dust visibility caught inside the searchlight cone
+            float snowDrift = 0.72 + 0.28 * sin(vUv.x * 16.0 + vUv.y * 20.0 - uTime * 7.5);
 
-            float alpha = beam * along * uIntensity;
-            if (alpha < 0.01) discard;
-            vec3 col = mix(uColor, vec3(1.0, 1.0, 1.0), beam * 0.65);
-            gl_FragColor = vec4(col * 1.4, clamp(alpha, 0.0, 0.92));
+            float alpha = beam * along * snowDrift * uIntensity;
+            if (alpha < 0.008) discard;
+            vec3 col = mix(uColor, vec3(0.95, 0.99, 1.0), beam * 0.62);
+            gl_FragColor = vec4(col * 1.35, clamp(alpha, 0.0, 0.88));
         }
     `
 };
 
-const BlizzardParticlesShader = {
+// 3,200 GPU VERTEX-SHADER WIND-SHEARED BLIZZARD SNOW & SLEET PARTICLES
+const DrivingBlizzardParticlesShader = {
     vertexShader: `
         attribute vec3 aSeed;
-        attribute float aRadius;
+        attribute float aLayer;
         uniform float uTime;
         uniform float uBass;
         uniform float uFlash;
         varying float vAlpha;
-        varying float vStreak;
+        varying float vBokeh;
+        varying float vAngle;
 
         void main() {
-            // High-speed helical vortex spiraling toward viewer
-            float zCycle = fract(aSeed.x + uTime * (0.18 + aSeed.y * 0.24));
-            float z = mix(-28.0, 3.0, zCycle);
+            // Driving diagonal gale wind + helical storm gusts across entire ultrawide frame
+            float speed = (0.34 + aSeed.y * 0.56) * (1.0 + uBass * 0.75);
+            float xCycle = fract(aSeed.x + uTime * speed);
+            float yCycle = fract(aSeed.y - uTime * (speed * 0.48 + 0.08));
 
-            float swirlSpeed = 1.4 + aSeed.z * 2.2 + uBass * 2.4;
-            float angle = aSeed.y * 6.2831 + uTime * swirlSpeed - zCycle * 3.8;
-            float r = aRadius * (0.55 + 0.65 * zCycle) * (1.0 + uBass * 0.22);
+            float gust = sin(uTime * 2.4 + aSeed.z * 18.0 + yCycle * 6.0) * (1.8 + uBass * 2.6);
+            float x = mix(-62.0, 62.0, xCycle);
+            float y = mix(-28.0, 30.0, yCycle) + gust;
+            float z = mix(-24.0, 12.0, aSeed.z);
 
-            vec3 pos = vec3(
-                cos(angle) * r * 1.45,
-                sin(angle) * r * 0.88,
-                z
-            );
-            vec4 mvPos = modelViewMatrix * vec4(pos, 1.0);
+            vec4 mvPos = modelViewMatrix * vec4(x, y, z, 1.0);
             gl_Position = projectionMatrix * mvPos;
 
-            float sz = (3.5 + aSeed.z * 9.5) * (1.0 + uBass * 0.45 + uFlash * 0.45);
-            gl_PointSize = clamp(sz * (16.0 / max(2.2, -mvPos.z)), 1.5, 28.0);
+            // Foreground snowflakes near camera become large soft bokeh streaks; distant snow is fine dense flurry
+            float isClose = smoothstep(2.0, 11.5, z);
+            float baseSz = mix(3.2 + aLayer * 6.5, 16.0 + aLayer * 22.0, isClose);
+            gl_PointSize = clamp(baseSz * (1.0 + uBass * 0.25 + uFlash * 0.28) * (18.0 / max(2.2, -mvPos.z)), 1.5, 44.0);
 
-            vAlpha = smoothstep(0.0, 0.14, zCycle) * (1.0 - smoothstep(0.84, 1.0, zCycle));
-            vStreak = 0.5 + 0.5 * aSeed.z;
+            float fadeX = smoothstep(0.0, 0.08, xCycle) * (1.0 - smoothstep(0.92, 1.0, xCycle));
+            float fadeY = smoothstep(0.0, 0.08, yCycle) * (1.0 - smoothstep(0.92, 1.0, yCycle));
+            vAlpha = fadeX * fadeY * mix(0.32, 0.86, smoothstep(-24.0, 6.0, z));
+            vBokeh = isClose;
+            vAngle = -0.34 + sin(uTime * 1.8 + aSeed.z * 9.0) * 0.14;
         }
     `,
     fragmentShader: `
         uniform float uFlash;
         varying float vAlpha;
-        varying float vStreak;
+        varying float vBokeh;
+        varying float vAngle;
 
         void main() {
             if (vAlpha < 0.01) discard;
             vec2 p = gl_PointCoord - 0.5;
-            // Slightly diagonal wind-whipped snow streak
-            vec2 sp = vec2(p.x * 0.72 + p.y * 0.69, -p.x * 0.69 + p.y * 0.72);
-            sp.x *= 0.65;
-            sp.y *= 1.55;
-            float r2 = dot(sp, sp) * 10.0;
+            float c = cos(vAngle);
+            float s = sin(vAngle);
+            vec2 rp = vec2(p.x * c - p.y * s, p.x * s + p.y * c);
+
+            // Motion-blurred wind streak for mid/far snow; rounder soft lens bokeh for close flakes
+            float stretchX = mix(0.46, 0.88, vBokeh);
+            float stretchY = mix(2.35, 1.15, vBokeh);
+            vec2 sp = vec2(rp.x * stretchX, rp.y * stretchY);
+            float r2 = dot(sp, sp) * 16.0;
             float glow = 1.0 / (1.0 + r2 + 0.42 * r2 * r2);
-            if (glow < 0.05) discard;
-            vec3 col = mix(vec3(0.55, 0.90, 1.0), vec3(1.0, 1.0, 1.0), glow * 0.7 + uFlash * 0.3);
-            gl_FragColor = vec4(col * (1.2 + uFlash * 0.6), clamp(glow * vAlpha * (0.65 + vStreak * 0.35), 0.0, 0.95));
+            if (glow < 0.03) discard;
+
+            vec3 col = mix(vec3(0.66, 0.90, 1.0), vec3(1.0, 1.0, 1.0), glow * 0.72 + uFlash * 0.28);
+            gl_FragColor = vec4(col * (1.08 + uFlash * 0.55), clamp(glow * vAlpha, 0.0, 0.92));
         }
     `
 };
 
-const StormShardShader = {
-    vertexShader: `
-        varying vec3 vNormalW;
-        varying vec3 vViewDir;
-        void main() {
-            vec4 worldPos = modelMatrix * instanceMatrix * vec4(position, 1.0);
-            vNormalW = normalize(mat3(modelMatrix * instanceMatrix) * normal);
-            vViewDir = normalize(cameraPosition - worldPos.xyz);
-            gl_Position = projectionMatrix * viewMatrix * worldPos;
-        }
-    `,
-    fragmentShader: `
-        uniform float uFlash;
-        varying vec3 vNormalW;
-        varying vec3 vViewDir;
-
-        void main() {
-            vec3 N = normalize(vNormalW);
-            vec3 V = normalize(vViewDir);
-            float fresnel = pow(1.0 - abs(dot(N, V)), 1.9);
-            vec3 col = mix(vec3(0.28, 0.80, 1.0), vec3(1.0, 1.0, 1.0), fresnel * 0.75 + uFlash * 0.35);
-            gl_FragColor = vec4(col * (1.1 + uFlash * 0.65), clamp(0.25 + fresnel * 0.7, 0.0, 0.95));
-        }
-    `
-};
-
-function createHelicalRibbonGeometry(radius, turns, height, width) {
-    const segs = 72;
-    const positions = [];
-    const uvs = [];
-    const indices = [];
-
-    for (let i = 0; i <= segs; i++) {
-        const t = i / segs;
-        const angle = t * Math.PI * 2 * turns;
-        const r = radius * (0.45 + t * 0.85);
-        const cx = Math.cos(angle) * r * 1.4;
-        const cy = Math.sin(angle) * r * 0.85;
-        const cz = -height * 0.5 + t * height;
-
-        const nx = -Math.sin(angle) * width * 0.5;
-        const ny = Math.cos(angle) * width * 0.5;
-
-        positions.push(cx - nx, cy - ny, cz);
-        positions.push(cx + nx, cy + ny, cz);
-        uvs.push(t, 0, t, 1);
-
-        if (i < segs) {
-            const a = i * 2;
-            const b = a + 1;
-            const c = a + 2;
-            const d = a + 3;
-            indices.push(a, b, c, b, d, c);
-        }
-    }
-
-    const geo = new THREE.BufferGeometry();
-    geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
-    geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
-    geo.setIndex(indices);
-    return geo;
-}
-
-export function createWinterBlizzardVortexScene(rootGroup) {
+export function createWinterBlizzardVortexScene(rootGroup, { camera } = {}) {
     const group = new THREE.Group();
     rootGroup.add(group);
 
-    // 1. Storm Cyclone Sky Backdrop
+    const squallTex = createSnowSquallTexture();
+
+    // 1. True Full-Screen Clip-Space Storm Sky & Blowing Snow Squall Backdrop
     const bgMat = new THREE.ShaderMaterial({
         uniforms: {
             uTime: { value: 0 },
             uBass: { value: 0 },
-            uFlash: { value: 0 }
+            uFlash: { value: 0 },
+            uAspect: { value: (camera && camera.aspect) ? camera.aspect : 1.77 }
         },
-        vertexShader: StormVortexBackdropShader.vertexShader,
-        fragmentShader: StormVortexBackdropShader.fragmentShader,
-        depthWrite: false
+        vertexShader: FullScreenStormSkyShader.vertexShader,
+        fragmentShader: FullScreenStormSkyShader.fragmentShader,
+        depthWrite: false,
+        depthTest: false
     });
-    const bgMesh = new THREE.Mesh(new THREE.PlaneGeometry(82, 48), bgMat);
-    bgMesh.position.set(0, 0, -32);
-    bgMesh.renderOrder = -10;
+    const bgMesh = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), bgMat);
+    bgMesh.frustumCulled = false;
+    bgMesh.renderOrder = -100;
     group.add(bgMesh);
 
-    // 2. 8 Swirling Cyclone Wind Ribbons
-    const ribbonGroup = new THREE.Group();
-    ribbonGroup.position.set(0, 0, -14);
-    group.add(ribbonGroup);
-
-    const ribbonMats = [];
-    const ribbonMeshes = [];
-    for (let i = 0; i < 8; i++) {
-        const geo = createHelicalRibbonGeometry(4.5 + (i % 4) * 2.1, 1.35, 24, 0.85 + (i % 3) * 0.35);
-        const mat = new THREE.ShaderMaterial({
-            uniforms: {
-                uTime: { value: 0 },
-                uBass: { value: 0 },
-                uFlash: { value: 0 },
-                uSeed: { value: i * 1.13 }
-            },
-            vertexShader: WindRibbonShader.vertexShader,
-            fragmentShader: WindRibbonShader.fragmentShader,
+    // 2. 10 Wide Parallax Drifting Snow-Squall Cloud Banks racing across full screen
+    const squallMeshes = [];
+    const squallStates = [];
+    const squallGeo = new THREE.PlaneGeometry(54, 24);
+    for (let i = 0; i < 10; i++) {
+        const mat = new THREE.MeshBasicMaterial({
+            map: squallTex,
+            color: new THREE.Color(i % 2 === 0 ? 0x99d6ff : 0xdbf4ff),
             transparent: true,
+            opacity: 0.16 + (i % 3) * 0.05,
             blending: THREE.AdditiveBlending,
-            depthWrite: false,
-            side: THREE.DoubleSide
+            depthWrite: false
         });
-        const mesh = new THREE.Mesh(geo, mat);
-        mesh.rotation.z = (i / 8) * Math.PI * 2;
-        mesh.renderOrder = 3;
-        ribbonGroup.add(mesh);
-        ribbonMats.push(mat);
-        ribbonMeshes.push(mesh);
+        const mesh = new THREE.Mesh(squallGeo, mat);
+        const st = {
+            x: -55 + (i * 14),
+            y: (i % 3 - 1) * 9.5 + (Math.random() - 0.5) * 4,
+            z: -16 + (i % 5) * 5.2,
+            speed: 14 + (i % 4) * 7.5
+        };
+        mesh.position.set(st.x, st.y, st.z);
+        mesh.renderOrder = 2 + (i % 3);
+        group.add(mesh);
+        squallMeshes.push(mesh);
+        squallStates.push(st);
     }
 
-    // 3. 6 Sweeping Cold Arctic Club Searchlights
+    // 3. 6 Sweeping Cold Arctic Club Searchlights slicing through the blizzard
     const beamColors = [0x00e5ff, 0xe0f7ff, 0x38bdf8, 0x00e5ff, 0xe0f7ff, 0x60a5fa];
     const searchMats = [];
     const searchMeshes = [];
     for (let i = 0; i < 6; i++) {
         const mat = new THREE.ShaderMaterial({
             uniforms: {
-                uIntensity: { value: 0.22 },
+                uTime: { value: 0 },
+                uIntensity: { value: 0.18 },
                 uColor: { value: new THREE.Color(beamColors[i]) }
             },
             vertexShader: BlizzardSearchlightShader.vertexShader,
@@ -303,30 +276,30 @@ export function createWinterBlizzardVortexScene(rootGroup) {
             depthWrite: false,
             side: THREE.DoubleSide
         });
-        const mesh = new THREE.Mesh(new THREE.PlaneGeometry(5.5, 36), mat);
+        const mesh = new THREE.Mesh(new THREE.PlaneGeometry(12, 62), mat);
         const isLeft = i < 3;
-        mesh.position.set(isLeft ? -16 : 16, -9 + (i % 3) * 4, -18 - (i % 2) * 3);
+        mesh.position.set(isLeft ? -28 : 28, -14 + (i % 3) * 6, -16 - (i % 2) * 4);
         mesh.renderOrder = 5;
         group.add(mesh);
         searchMats.push(mat);
         searchMeshes.push(mesh);
     }
 
-    // 4. 2,200 GPU Vertex-Shader Blizzard Snow Vortex Particles
-    const SNOW_COUNT = 2200;
+    // 4. 3,200 GPU Vertex-Shader Driving Blizzard Snow Particles spanning full screen
+    const SNOW_COUNT = 3200;
     const snowGeo = new THREE.BufferGeometry();
     const snowPos = new Float32Array(SNOW_COUNT * 3);
     const snowSeed = new Float32Array(SNOW_COUNT * 3);
-    const snowRadius = new Float32Array(SNOW_COUNT);
+    const snowLayer = new Float32Array(SNOW_COUNT);
     for (let i = 0; i < SNOW_COUNT; i++) {
         snowSeed[i * 3] = Math.random();
         snowSeed[i * 3 + 1] = Math.random();
         snowSeed[i * 3 + 2] = Math.random();
-        snowRadius[i] = 1.6 + Math.pow(Math.random(), 0.72) * 15.5;
+        snowLayer[i] = Math.random();
     }
     snowGeo.setAttribute('position', new THREE.BufferAttribute(snowPos, 3));
     snowGeo.setAttribute('aSeed', new THREE.BufferAttribute(snowSeed, 3));
-    snowGeo.setAttribute('aRadius', new THREE.BufferAttribute(snowRadius, 1));
+    snowGeo.setAttribute('aLayer', new THREE.BufferAttribute(snowLayer, 1));
 
     const snowMat = new THREE.ShaderMaterial({
         uniforms: {
@@ -334,49 +307,17 @@ export function createWinterBlizzardVortexScene(rootGroup) {
             uBass: { value: 0 },
             uFlash: { value: 0 }
         },
-        vertexShader: BlizzardParticlesShader.vertexShader,
-        fragmentShader: BlizzardParticlesShader.fragmentShader,
+        vertexShader: DrivingBlizzardParticlesShader.vertexShader,
+        fragmentShader: DrivingBlizzardParticlesShader.fragmentShader,
         transparent: true,
         blending: THREE.AdditiveBlending,
         depthWrite: false
     });
     const snowPoints = new THREE.Points(snowGeo, snowMat);
     snowPoints.frustumCulled = false;
-    snowPoints.renderOrder = 7;
+    snowPoints.renderOrder = 8;
     group.add(snowPoints);
 
-    // 5. 48 Flying Translucent Ice Shards (Single InstancedMesh)
-    const SHARD_COUNT = 48;
-    const shardGeo = new THREE.TetrahedronGeometry(0.45, 0);
-    const shardMat = new THREE.ShaderMaterial({
-        uniforms: { uFlash: { value: 0 } },
-        vertexShader: StormShardShader.vertexShader,
-        fragmentShader: StormShardShader.fragmentShader,
-        transparent: true,
-        blending: THREE.AdditiveBlending,
-        depthWrite: false,
-        side: THREE.DoubleSide
-    });
-    const shardMesh = new THREE.InstancedMesh(shardGeo, shardMat, SHARD_COUNT);
-    shardMesh.frustumCulled = false;
-    shardMesh.renderOrder = 9;
-    group.add(shardMesh);
-
-    const shardData = [];
-    for (let i = 0; i < SHARD_COUNT; i++) {
-        shardData.push({
-            angle: Math.random() * Math.PI * 2,
-            radius: 3.5 + Math.random() * 11.5,
-            z: -24 + Math.random() * 24,
-            speed: 1.4 + Math.random() * 2.4,
-            zSpeed: 4.5 + Math.random() * 6.5,
-            rotX: Math.random() * Math.PI,
-            rotY: Math.random() * Math.PI,
-            scale: 0.45 + Math.random() * 0.95
-        });
-    }
-
-    const dummy = new THREE.Object3D();
     let smoothBass = 0;
     let flashEnv = 0;
     let simTime = 0;
@@ -388,60 +329,43 @@ export function createWinterBlizzardVortexScene(rootGroup) {
         const isBeat = audio ? !!audio.isBeat : false;
 
         smoothBass += (rawBass - smoothBass) * Math.min(1, dt * 10.0);
-        const triggerFlash = isBeat ? 0.95 : (rawBass > 0.72 ? 0.75 : (rawTreble > 0.78 ? 0.55 : 0));
-        flashEnv = Math.max(flashEnv * Math.pow(0.015, dt), triggerFlash);
+        const triggerFlash = isBeat ? 0.92 : (rawBass > 0.72 ? 0.72 : (rawTreble > 0.78 ? 0.52 : 0));
+        flashEnv = Math.max(flashEnv * Math.pow(0.012, dt), triggerFlash);
 
         const bpmFactor = Math.max(0.75, Math.min(1.6, (bpm || 126) / 126));
-        simTime += dt * bpmFactor * (1.0 + smoothBass * 1.15);
+        simTime += dt * bpmFactor * (1.0 + smoothBass * 1.05);
 
         bgMat.uniforms.uTime.value = simTime;
         bgMat.uniforms.uBass.value = smoothBass;
         bgMat.uniforms.uFlash.value = flashEnv;
+        if (camera && camera.aspect) bgMat.uniforms.uAspect.value = camera.aspect;
 
         snowMat.uniforms.uTime.value = simTime;
         snowMat.uniforms.uBass.value = smoothBass;
         snowMat.uniforms.uFlash.value = flashEnv;
 
-        shardMat.uniforms.uFlash.value = flashEnv;
-
-        // Spin cyclone ribbons
-        ribbonGroup.rotation.z = -simTime * 0.65;
-        for (let i = 0; i < ribbonMats.length; i++) {
-            const rm = ribbonMats[i];
-            rm.uniforms.uTime.value = simTime;
-            rm.uniforms.uBass.value = smoothBass;
-            rm.uniforms.uFlash.value = flashEnv;
+        // Drift snow-squall fog banks swiftly across the full ultrawide frame
+        const windBoost = 1.0 + smoothBass * 1.35;
+        for (let i = 0; i < squallMeshes.length; i++) {
+            const st = squallStates[i];
+            const mesh = squallMeshes[i];
+            st.x += st.speed * dt * windBoost;
+            if (st.x > 64) st.x = -64;
+            mesh.position.x = st.x;
+            mesh.position.y = st.y + Math.sin(elapsedTime * 0.9 + i) * 1.8;
+            mesh.material.opacity = 0.14 + smoothBass * 0.10 + flashEnv * 0.14;
         }
 
         // Sweep arctic club searchlights on BPM cadence
         const beatPhase = elapsedTime * ((bpm || 126) / 60) * Math.PI;
         for (let i = 0; i < searchMeshes.length; i++) {
             const isLeft = i < 3;
-            const baseAngle = isLeft ? -0.95 : 0.95;
-            const sweep = Math.sin(beatPhase * 0.5 + i * 1.05) * 0.58;
+            const baseAngle = isLeft ? -0.92 : 0.92;
+            const sweep = Math.sin(beatPhase * 0.5 + i * 1.05) * 0.55;
             searchMeshes[i].rotation.z = baseAngle + sweep;
-            searchMats[i].uniforms.uIntensity.value = 0.16 + smoothBass * 0.24 + flashEnv * 0.34;
+            searchMats[i].uniforms.uTime.value = simTime;
+            searchMats[i].uniforms.uIntensity.value = 0.13 + smoothBass * 0.20 + flashEnv * 0.28;
         }
-
-        // Whip 48 flying ice shards through vortex
-        for (let i = 0; i < SHARD_COUNT; i++) {
-            const s = shardData[i];
-            s.angle += s.speed * dt * (1.0 + smoothBass * 1.4);
-            s.z += s.zSpeed * dt * (1.0 + smoothBass * 0.95);
-            if (s.z > 4.0) s.z = -24.0;
-            s.rotX += dt * 3.2;
-            s.rotY += dt * 2.6;
-
-            const depthScale = 0.55 + ((s.z + 24.0) / 28.0) * 0.85;
-            const r = s.radius * depthScale;
-            dummy.position.set(Math.cos(s.angle) * r * 1.35, Math.sin(s.angle) * r * 0.82, s.z);
-            dummy.rotation.set(s.rotX, s.rotY, s.angle);
-            const sc = s.scale * (1.0 + smoothBass * 0.25);
-            dummy.scale.set(sc * 0.65, sc * 1.85, sc * 0.55);
-            dummy.updateMatrix();
-            shardMesh.setMatrixAt(i, dummy.matrix);
-        }
-        shardMesh.instanceMatrix.needsUpdate = true;
     }
 
     function reset() {
@@ -458,14 +382,14 @@ export function createWinterBlizzardVortexScene(rootGroup) {
     }
 
     function dispose() {
+        squallTex.dispose();
+        squallGeo.dispose();
         bgMesh.geometry.dispose();
         bgMat.dispose();
-        for (const m of ribbonMeshes) { m.geometry.dispose(); m.material.dispose(); }
+        for (const m of squallMeshes) m.material.dispose();
         for (const m of searchMeshes) { m.geometry.dispose(); m.material.dispose(); }
         snowGeo.dispose();
         snowMat.dispose();
-        shardGeo.dispose();
-        shardMat.dispose();
     }
 
     return { group, update, reset, getHueColor, dispose };
