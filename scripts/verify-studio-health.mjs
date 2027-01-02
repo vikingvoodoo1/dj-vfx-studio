@@ -105,6 +105,7 @@ const jsFilesToCheck = [
     'src/vfx/textures-christmas-garland.js',
     'src/vfx/newyear-overlays-rig.js',
     'src/vfx/guest-logo-rig.js',
+    'src/ui/whatsapp-share-controller.js',
     'server/stagelinq-bridge.js',
     'server/pad-deck-routes.js',
     'server/pad-deck-thumbnails.js',
@@ -175,7 +176,7 @@ const videoCogJs = readFile('src/ui/video-config-cog.js');
 
 // Check all activity-bar data-tab buttons have matching #pane-<tab>
 const activityTabMatches = [...indexHtml.matchAll(/class="activity-tab[^"]*"\s+data-tab="([^"]+)"/g)].map(m => m[1]);
-check('ui-wiring-verifier', `Activity Bar has 11 console tabs (${activityTabMatches.join(', ')})`, activityTabMatches.length === 11 && activityTabMatches.includes('tracklist') && activityTabMatches.includes('stats') && activityTabMatches.includes('ticker') && !activityTabMatches.includes('flightdeck'));
+check('ui-wiring-verifier', `Activity Bar has 12 console tabs (${activityTabMatches.join(', ')})`, activityTabMatches.length === 12 && activityTabMatches.includes('tracklist') && activityTabMatches.includes('stats') && activityTabMatches.includes('ticker') && activityTabMatches.includes('whatsapp') && !activityTabMatches.includes('flightdeck'));
 
 for (const tabId of activityTabMatches) {
     const hasPane = indexHtml.includes(`id="pane-${tabId}"`);

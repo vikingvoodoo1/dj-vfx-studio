@@ -340,6 +340,13 @@
                     <span class="act-dot" id="dot-ticker"></span>
                 </button>
 
+                <button class="activity-tab" data-tab="whatsapp" title="💬 WhatsApp Chat Links &amp; Show Notes [Alt+C]">
+                    <svg class="act-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z" />
+                    </svg>
+                    <span class="act-dot" id="dot-whatsapp"></span>
+                </button>
+
                 <button class="activity-tab" data-tab="tracklist" title="📜 Live Session Tracklist & Denon Preview Waveforms [Alt+9]">
                     <svg class="act-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                         <line x1="8" y1="6" x2="21" y2="6" />
@@ -3408,6 +3415,103 @@
                         <input type="text" id="input-ticker-mc" value="mixcloud.com/jkmclaren" placeholder="Mixcloud" style="background:#090b12; border:1px solid #282c3a; color:#fff; font-size:9.5px; padding:4px 6px; border-radius:4px;" />
                         <input type="text" id="input-ticker-sc" value="soundcloud.com/jkmclaren" placeholder="SoundCloud" style="grid-column:span 2; background:#090b12; border:1px solid #282c3a; color:#fff; font-size:9.5px; padding:4px 6px; border-radius:4px;" />
                     </div>
+                </div>
+            </div>
+
+            <!-- ========================================================================= -->
+            <!-- PANE 4C: WHATSAPP CHAT SHARE LINKS & SAVABLE SHOW NOTES                  -->
+            <!-- ========================================================================= -->
+            <div class="ide-tab-pane" id="pane-whatsapp">
+                <div class="pane-section-title">
+                    <span>💬 WhatsApp Chat &amp; Show Notes</span>
+                    <span class="hud-badge wa-badge-saved" id="wa-save-status-badge">SAVED</span>
+                </div>
+
+                <!-- Quick-Copy Stream & Web URLs -->
+                <div class="hud-section wa-card">
+                    <div class="hud-row" style="margin-bottom:6px;">
+                        <span class="hud-label">🔗 QUICK-COPY STREAM &amp; WEB URLS</span>
+                        <button type="button" id="btn-wa-copy-urls" class="wa-mini-btn wa-copy-btn" title="Copy all enabled URLs formatted for WhatsApp">📋 Copy URLs</button>
+                    </div>
+
+                    <div class="wa-url-row">
+                        <span class="wa-url-icon" title="Website / Live Tracklist URL">🌐</span>
+                        <div class="wa-url-field">
+                            <label class="wa-field-label" for="wa-web-url">WEBSITE / LIVE TRACKLIST URL</label>
+                            <input type="url" id="wa-web-url" class="wa-input" value="https://jkmclaren.com" placeholder="https://jkmclaren.com" />
+                        </div>
+                        <button type="button" id="btn-wa-copy-web" class="wa-mini-btn wa-copy-btn" title="Copy Website URL">📋 Copy</button>
+                    </div>
+
+                    <div class="wa-url-row">
+                        <span class="wa-url-icon" title="Audio Stream URL">🎧</span>
+                        <div class="wa-url-field">
+                            <label class="wa-field-label" for="wa-audio-url">AUDIO STREAM URL</label>
+                            <input type="url" id="wa-audio-url" class="wa-input" placeholder="https://... (Radio / Icecast / Audio Stream)" />
+                        </div>
+                        <button type="button" id="btn-wa-copy-audio" class="wa-mini-btn wa-copy-btn" title="Copy Audio Stream URL">📋 Copy</button>
+                    </div>
+
+                    <div class="wa-url-row" style="margin-bottom:8px;">
+                        <span class="wa-url-icon" title="Video Stream URL">📺</span>
+                        <div class="wa-url-field">
+                            <label class="wa-field-label" for="wa-video-url">VIDEO STREAM URL</label>
+                            <input type="url" id="wa-video-url" class="wa-input" placeholder="https://... (Mixcloud Live / Twitch / YouTube)" />
+                        </div>
+                        <button type="button" id="btn-wa-copy-video" class="wa-mini-btn wa-copy-btn" title="Copy Video Stream URL">📋 Copy</button>
+                    </div>
+
+                    <!-- Extra Custom Links -->
+                    <div class="wa-sub-header">EXTRA LINKS (SOCIALS, REQUESTS, ARCHIVES)</div>
+                    <div id="wa-extra-links-list" class="wa-extra-links-list"></div>
+                    <div class="wa-add-link-row">
+                        <input type="text" id="wa-new-link-label" class="wa-input" placeholder="Label (e.g. Mixcloud)" style="width:36%;" />
+                        <input type="url" id="wa-new-link-url" class="wa-input" placeholder="https://..." style="flex:1;" />
+                        <button type="button" id="btn-wa-add-link" class="wa-mini-btn wa-add-btn" title="Save extra link">+ Add</button>
+                    </div>
+                </div>
+
+                <!-- Savable Show Notes -->
+                <div class="hud-section wa-card">
+                    <div class="hud-row" style="margin-bottom:6px;">
+                        <span class="hud-label">📝 SHOW NOTES (AUTO-SAVED)</span>
+                        <div style="display:flex; align-items:center; gap:5px;">
+                            <span id="wa-notes-char-count" style="font-size:8.5px; color:#94a3b8; font-family:'JetBrains Mono', monospace;">0 chars</span>
+                            <button type="button" id="btn-wa-copy-notes" class="wa-mini-btn wa-copy-btn" title="Copy Show Title & Notes">📋 Copy Notes</button>
+                        </div>
+                    </div>
+
+                    <input type="text" id="wa-show-title" class="wa-input" placeholder="Show Title (e.g. Friday Night Live Session — 8PM GMT)" style="width:100%; margin-bottom:6px; font-weight:700;" />
+                    <textarea id="wa-show-notes" class="wa-textarea" rows="5" placeholder="Write show notes, shoutouts, guest DJs, set times, or chat announcements to paste into WhatsApp…"></textarea>
+
+                    <div class="wa-notes-toolbar">
+                        <button type="button" id="btn-wa-save-now" class="wa-mini-btn wa-save-btn">💾 Save Now</button>
+                        <button type="button" id="btn-wa-save-snapshot" class="wa-mini-btn wa-snap-btn" title="Store a reusable snapshot of these show notes">📚 Save Snapshot</button>
+                        <button type="button" id="btn-wa-clear-notes" class="wa-mini-btn wa-del-btn" title="Clear current title & notes">🧹 Clear</button>
+                    </div>
+
+                    <div class="wa-sub-header" style="margin-top:8px;">SAVED SHOW NOTE SNAPSHOTS</div>
+                    <div id="wa-saved-notes-list" class="wa-saved-notes-list"></div>
+                </div>
+
+                <!-- Ready-to-Paste WhatsApp Post Builder -->
+                <div class="hud-section wa-card wa-composer-card">
+                    <div class="hud-row" style="margin-bottom:6px;">
+                        <span class="hud-label" style="color:#4ade80;">💬 WHATSAPP POST COMPOSER</span>
+                    </div>
+
+                    <div class="wa-toggle-grid">
+                        <label class="wa-chk-label"><input type="checkbox" id="chk-wa-inc-notes" checked /> Show Notes</label>
+                        <label class="wa-chk-label"><input type="checkbox" id="chk-wa-inc-web" checked /> 🌐 Web URL</label>
+                        <label class="wa-chk-label"><input type="checkbox" id="chk-wa-inc-audio" checked /> 🎧 Audio URL</label>
+                        <label class="wa-chk-label"><input type="checkbox" id="chk-wa-inc-video" checked /> 📺 Video URL</label>
+                        <label class="wa-chk-label"><input type="checkbox" id="chk-wa-inc-extra" /> 🔗 Extra Links</label>
+                        <label class="wa-chk-label"><input type="checkbox" id="chk-wa-inc-track" /> 🎵 Live Track</label>
+                    </div>
+
+                    <pre id="wa-preview-box" class="wa-preview-box"></pre>
+
+                    <button type="button" id="btn-wa-copy-full" class="wa-primary-copy-btn">💬 COPY FULL WHATSAPP POST</button>
                 </div>
             </div>
 

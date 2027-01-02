@@ -6591,3 +6591,272 @@ body.obs-transparent-mode #canvas-container {
     width: 100%;
     accent-color: #ffd978;
 }
+
+/* ========================================================================= */
+/* WHATSAPP CHAT SHARE & SHOW NOTES PANE (#pane-whatsapp)                    */
+/* ========================================================================= */
+.wa-card {
+    background: #13151d;
+    border: 1px solid #282c3a;
+    border-radius: 6px;
+    padding: 9px 10px;
+    margin-bottom: 8px;
+}
+.wa-composer-card {
+    border-color: rgba(37, 211, 102, 0.35);
+    background: linear-gradient(180deg, rgba(16, 185, 129, 0.06), #12161e);
+    margin-bottom: 0;
+}
+.wa-badge-saved {
+    background: rgba(16, 185, 129, 0.16) !important;
+    border-color: rgba(52, 211, 153, 0.45) !important;
+    color: #4ade80 !important;
+}
+.wa-badge-dirty {
+    background: rgba(245, 158, 11, 0.16) !important;
+    border-color: rgba(251, 191, 36, 0.45) !important;
+    color: #fbbf24 !important;
+}
+.wa-badge-saving {
+    background: rgba(56, 189, 248, 0.16) !important;
+    border-color: rgba(56, 189, 248, 0.45) !important;
+    color: #38bdf8 !important;
+}
+.wa-url-row {
+    display: flex;
+    align-items: flex-end;
+    gap: 6px;
+    margin-bottom: 6px;
+}
+.wa-url-icon {
+    font-size: 14px;
+    line-height: 26px;
+    flex-shrink: 0;
+}
+.wa-url-field {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+}
+.wa-field-label {
+    font-size: 8px;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    color: #94a3b8;
+}
+.wa-input {
+    width: 100%;
+    box-sizing: border-box;
+    background: #090b12;
+    border: 1px solid #2b3042;
+    color: #f8fafc;
+    font-size: 10px;
+    padding: 5px 7px;
+    border-radius: 4px;
+    outline: none;
+    font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+}
+.wa-input:focus,
+.wa-textarea:focus {
+    border-color: #25d366;
+    box-shadow: 0 0 0 1px rgba(37, 211, 102, 0.25);
+}
+.wa-textarea {
+    width: 100%;
+    box-sizing: border-box;
+    background: #090b12;
+    border: 1px solid #2b3042;
+    color: #f8fafc;
+    font-size: 10.5px;
+    line-height: 1.45;
+    padding: 7px 8px;
+    border-radius: 5px;
+    resize: vertical;
+    min-height: 82px;
+    outline: none;
+    font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+}
+.wa-sub-header {
+    font-size: 8px;
+    font-weight: 700;
+    letter-spacing: 0.07em;
+    color: #7c859e;
+    margin-bottom: 5px;
+    padding-top: 4px;
+    border-top: 1px solid rgba(255, 255, 255, 0.06);
+}
+.wa-extra-links-list,
+.wa-saved-notes-list {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    margin-bottom: 6px;
+    max-height: 130px;
+    overflow-y: auto;
+}
+.wa-empty-hint {
+    font-size: 9px;
+    color: #64748b;
+    padding: 4px 2px;
+    font-style: italic;
+}
+.wa-extra-row,
+.wa-saved-note-item {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    background: rgba(9, 11, 18, 0.75);
+    border: 1px solid #232736;
+    border-radius: 4px;
+    padding: 4px 6px;
+}
+.wa-extra-info,
+.wa-saved-note-meta {
+    flex: 1;
+    min-width: 0;
+}
+.wa-extra-label,
+.wa-saved-note-title {
+    font-size: 9.5px;
+    font-weight: 700;
+    color: #e2e8f0;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+.wa-saved-note-date {
+    font-size: 8px;
+    font-weight: 600;
+    color: #64748b;
+    margin-left: 4px;
+}
+.wa-extra-url,
+.wa-saved-note-preview {
+    font-size: 8.5px;
+    color: #94a3b8;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    font-family: 'JetBrains Mono', monospace;
+}
+.wa-extra-actions,
+.wa-saved-note-actions {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    flex-shrink: 0;
+}
+.wa-add-link-row,
+.wa-notes-toolbar {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    margin-top: 5px;
+}
+.wa-mini-btn {
+    padding: 4px 8px !important;
+    font-size: 9px !important;
+    font-weight: 700 !important;
+    border-radius: 4px !important;
+    border: 1px solid #2f3548 !important;
+    background: #1a1f2e !important;
+    color: #e2e8f0 !important;
+    cursor: pointer;
+    white-space: nowrap;
+    height: auto !important;
+    min-height: 24px;
+    line-height: 1.2 !important;
+}
+.wa-mini-btn:hover {
+    border-color: #475569 !important;
+    background: #232a3e !important;
+}
+.wa-copy-btn {
+    border-color: rgba(37, 211, 102, 0.35) !important;
+    color: #86efac !important;
+}
+.wa-copy-btn:hover {
+    background: rgba(37, 211, 102, 0.16) !important;
+    border-color: rgba(37, 211, 102, 0.65) !important;
+}
+.wa-save-btn {
+    background: rgba(16, 185, 129, 0.18) !important;
+    border-color: rgba(16, 185, 129, 0.5) !important;
+    color: #4ade80 !important;
+}
+.wa-snap-btn {
+    background: rgba(56, 189, 248, 0.14) !important;
+    border-color: rgba(56, 189, 248, 0.4) !important;
+    color: #7dd3fc !important;
+}
+.wa-add-btn {
+    background: rgba(245, 158, 11, 0.16) !important;
+    border-color: rgba(245, 158, 11, 0.45) !important;
+    color: #fcd34d !important;
+}
+.wa-del-btn {
+    color: #fca5a5 !important;
+    border-color: rgba(239, 68, 68, 0.3) !important;
+}
+.wa-del-btn:hover {
+    background: rgba(239, 68, 68, 0.18) !important;
+}
+.wa-btn-copied {
+    background: #16a34a !important;
+    border-color: #4ade80 !important;
+    color: #ffffff !important;
+}
+.wa-toggle-grid {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 5px;
+    margin-bottom: 7px;
+}
+.wa-chk-label {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    font-size: 9px;
+    color: #cbd5e1;
+    cursor: pointer;
+    user-select: none;
+}
+.wa-chk-label input[type="checkbox"] {
+    accent-color: #25d366;
+    margin: 0;
+}
+.wa-preview-box {
+    margin: 0 0 8px 0;
+    padding: 8px 9px;
+    background: #08120d;
+    border: 1px solid rgba(37, 211, 102, 0.25);
+    border-radius: 6px;
+    color: #e2fbe8;
+    font-size: 10px;
+    line-height: 1.45;
+    white-space: pre-wrap;
+    word-break: break-word;
+    max-height: 145px;
+    overflow-y: auto;
+    font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+}
+.wa-primary-copy-btn {
+    width: 100%;
+    padding: 8px 12px !important;
+    font-size: 11px !important;
+    font-weight: 800 !important;
+    letter-spacing: 0.05em;
+    border-radius: 6px !important;
+    border: 1px solid rgba(74, 222, 128, 0.6) !important;
+    background: linear-gradient(135deg, #16a34a, #15803d) !important;
+    color: #ffffff !important;
+    cursor: pointer;
+    box-shadow: 0 4px 12px rgba(22, 163, 74, 0.28);
+}
+.wa-primary-copy-btn:hover {
+    background: linear-gradient(135deg, #22c55e, #16a34a) !important;
+}
+

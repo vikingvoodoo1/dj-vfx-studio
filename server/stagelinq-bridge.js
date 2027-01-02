@@ -542,6 +542,65 @@ let obsTickerState = {
 };
 const OBS_TICKER_UI_PATH = path.join(__dirname, 'obs-ticker-ui.html');
 
+// WhatsApp Chat Room Share & Show Notes Persistent State (/api/whatsapp-share)
+const WHATSAPP_SHARE_STATE_PATH = path.join(__dirname, 'whatsapp-share-state.json');
+const DEFAULT_WHATSAPP_SHARE_STATE = {
+    webUrl: 'https://jkmclaren.com',
+    audioUrl: '',
+    videoUrl: '',
+    extraLinks: [
+        { id: 'links-default', label: 'All Links & Socials', url: 'https://jkmclaren.com/links' }
+    ],
+    showTitle: '',
+    showNotes: '',
+    includeTitleNotes: true,
+    includeWebUrl: true,
+    includeAudioUrl: true,
+    includeVideoUrl: true,
+    includeExtraLinks: false,
+    includeNowPlaying: false,
+    savedNotes: [],
+    updatedAt: 0
+};
+let whatsappShareState = { ...DEFAULT_WHATSAPP_SHARE_STATE };
+try {
+    if (fs.existsSync(WHATSAPP_SHARE_STATE_PATH)) {
+        const parsed = JSON.parse(fs.readFileSync(WHATSAPP_SHARE_STATE_PATH, 'utf8'));
+        if (parsed && typeof parsed === 'object') {
+            whatsappShareState = {
+                ...DEFAULT_WHATSAPP_SHARE_STATE,
+                ...parsed,
+                extraLinks: Array.isArray(parsed.extraLinks) ? parsed.extraLinks : DEFAULT_WHATSAPP_SHARE_STATE.extraLinks,
+                savedNotes: Array.isArray(parsed.savedNotes) ? parsed.savedNotes : []
+            };
+        }
+    }
+} catch (err) {
+    console.warn('[Universal Bridge] Could not load whatsapp-share-state.json:', err.message);
+}
+
+function saveWhatsappShareState(patch = {}) {
+    const cleanPatch = (patch && typeof patch === 'object') ? patch : {};
+    whatsappShareState = {
+        ...whatsappShareState,
+        ...cleanPatch,
+        webUrl: String(cleanPatch.webUrl !== undefined ? cleanPatch.webUrl : whatsappShareState.webUrl || '').trim(),
+        audioUrl: String(cleanPatch.audioUrl !== undefined ? cleanPatch.audioUrl : whatsappShareState.audioUrl || '').trim(),
+        videoUrl: String(cleanPatch.videoUrl !== undefined ? cleanPatch.videoUrl : whatsappShareState.videoUrl || '').trim(),
+        showTitle: String(cleanPatch.showTitle !== undefined ? cleanPatch.showTitle : whatsappShareState.showTitle || ''),
+        showNotes: String(cleanPatch.showNotes !== undefined ? cleanPatch.showNotes : whatsappShareState.showNotes || ''),
+        extraLinks: Array.isArray(cleanPatch.extraLinks) ? cleanPatch.extraLinks.slice(0, 24) : whatsappShareState.extraLinks,
+        savedNotes: Array.isArray(cleanPatch.savedNotes) ? cleanPatch.savedNotes.slice(0, 50) : whatsappShareState.savedNotes,
+        updatedAt: Date.now()
+    };
+    try {
+        fs.writeFileSync(WHATSAPP_SHARE_STATE_PATH, JSON.stringify(whatsappShareState, null, 2), 'utf8');
+    } catch (err) {
+        console.warn('[Universal Bridge] Could not persist whatsapp-share-state.json:', err.message);
+    }
+    return whatsappShareState;
+}
+
 function applyTickerUpdate(patch = {}, { broadcastNow = true, excludeWs = null } = {}) {
     const prevEnabled = obsTickerState.enabled;
     const prevMode = obsTickerState.scheduleMode;
@@ -679,6 +738,39 @@ const server = http.createServer(async (req, res) => {
                 } catch (e) {
                     res.writeHead(400, { 'Content-Type': 'application/json' });
                     res.end(JSON.stringify({ ok: false, error: 'Invalid ticker JSON' }));
+                }
+            });
+            return;
+        }
+    }
+
+    // WhatsApp Chat Room Share & Show Notes REST API (/api/whatsapp-share)
+    if (reqUrl.pathname === '/api/whatsapp-share') {
+        res.setHeader('Access-Control-Allow-Origin', '*');
+        res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
+        res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
+        if (req.method === 'OPTIONS') {
+            res.writeHead(204);
+            res.end();
+            return;
+        }
+        if (req.method === 'GET') {
+            res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-cache' });
+            res.end(JSON.stringify({ ok: true, data: whatsappShareState }));
+            return;
+        }
+        if (req.method === 'POST') {
+            let body = '';
+            req.on('data', chunk => { body += chunk; if (body.length > 262144) req.destroy(); });
+            req.on('end', () => {
+                try {
+                    const patch = JSON.parse(body || '{}');
+                    const updated = saveWhatsappShareState(patch);
+                    res.writeHead(200, { 'Content-Type': 'application/json' });
+                    res.end(JSON.stringify({ ok: true, data: updated }));
+                } catch (e) {
+                    res.writeHead(400, { 'Content-Type': 'application/json' });
+                    res.end(JSON.stringify({ ok: false, error: 'Invalid WhatsApp share JSON' }));
                 }
             });
             return;

@@ -17,6 +17,7 @@ import { initSiteStatsPane } from './ui/site-stats-pane.js';
 import { initDeckLedVuMeter } from './ui/deck-led-vu.js';
 import { initLightingRescanControls } from './ui/lighting-rescan-controls.js';
 import { initObsTickerController } from './ui/obs-ticker-controller.js';
+import { initWhatsappShareController } from './ui/whatsapp-share-controller.js';
 import { sceneTriggersService } from './services/scene-triggers.js';
 import { getDjProfile, getDerivedDjName, saveDjProfile, resetDjProfile, onDjProfileChange } from './services/dj-profile.js';
 import {
@@ -1177,7 +1178,7 @@ async function init() {
     const btnPaneOpenModal = document.getElementById('btn-pane-open-modal');
     const btnPaneTestWindow = document.getElementById('btn-pane-test-window');
 
-    const tabOrder = ['perform', 'fx', 'branding', 'video', 'nowplaying', 'tracklist', 'lighting', 'setup', 'stats', 'about'];
+    const tabOrder = ['perform', 'fx', 'branding', 'video', 'nowplaying', 'ticker', 'whatsapp', 'tracklist', 'lighting', 'setup', 'stats', 'about'];
     let currentTabIndex = 0;
     let siteStatsPane = null;
 
@@ -7256,6 +7257,9 @@ async function init() {
         isControllerMode
     });
 
+    // Initialize WhatsApp Chat Room Share & Show Notes Controller (#pane-whatsapp)
+    window.whatsappShareController = initWhatsappShareController({ showToast });
+
     // FX Pane Elements & Filtering
     const fxSearchInput = document.getElementById('fx-search-input');
     const btnFxSearchClear = document.getElementById('btn-fx-search-clear');
@@ -10283,14 +10287,6 @@ async function init() {
             setTimerElapsedBeforePause = 0;
             updateSetTimerDisplay();
             showToast('⏱️ DJ Set Timer Reset to 00:00:00');
-        });
-    }
-
-    // Stage Quick Actions in Notch Header
-    if (btnNotchStrobe) {
-        btnNotchStrobe.addEventListener('click', (e) => {
-            e.stopPropagation();
-            if (vfx && typeof vfx.triggerManualFlash === 'function') {
                 vfx.triggerManualFlash();
             }
             if (typeof broadcastSyncMessage === 'function') {
@@ -12883,12 +12879,19 @@ async function init() {
             if (e.key === '9') { e.preventDefault(); switchTab('tracklist'); return; }
             if (e.key === 'w' || e.key === 'W') { e.preventDefault(); switchTab('stats'); return; }
             if (e.key === 't' || e.key === 'T') { e.preventDefault(); switchTab('ticker'); return; }
+            if (e.key === 'c' || e.key === 'C') { e.preventDefault(); switchTab('whatsapp'); return; }
             if (e.key === '0') { e.preventDefault(); window.open('/flight-deck.html', 'JKMCLAREN_FLIGHT_DECK', 'width=1280,height=900,menubar=no,toolbar=no'); return; }
             if (e.key === 'a' || e.key === 'A') {
                 e.preventDefault();
                 if (btnActAll) btnActAll.click();
                 return;
             }
+        }
+
+        // Do not hijack typing when user is focused inside a form input, textarea, or select
+        const activeTag = e.target && e.target.tagName ? e.target.tagName.toUpperCase() : '';
+        if (activeTag === 'INPUT' || activeTag === 'TEXTAREA' || activeTag === 'SELECT' || (e.target && e.target.isContentEditable)) {
+            return;
         }
 
         // [Shift + 1..8] for instant Winter Special & Test Screen FX switching (Scenes 41..48)

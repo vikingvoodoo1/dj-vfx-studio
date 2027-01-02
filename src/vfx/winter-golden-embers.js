@@ -99,6 +99,8 @@ const RisingEmbersShader = {
         varying float vAlpha;
         varying float vTemp;
         varying float vTwinkle;
+        varying vec2 vRot;
+        varying float vStretch;
 
         void main() {
             // Smooth warm convection rising from hearth floor toward ceiling
@@ -107,19 +109,27 @@ const RisingEmbersShader = {
             float y = mix(-23.0, 25.0, yCycle);
 
             // Organic thermal swirl as embers rise
-            float swirlX = sin(uTime * (0.75 + aSeed.z * 1.1) + aSeed.x * 20.0 + yCycle * 5.0) * (2.6 + uBass * 2.8);
+            float phase = uTime * (0.75 + aSeed.z * 1.1) + aSeed.x * 20.0 + yCycle * 5.0;
+            float swirlAmp = 2.6 + uBass * 2.8;
+            float swirlX = sin(phase) * swirlAmp;
             float swirlZ = cos(uTime * (0.62 + aSeed.y * 0.9) + aSeed.z * 15.0) * 1.8;
 
             vec3 pos = vec3(position.x + swirlX, y, position.z + swirlZ);
             vec4 mvPos = modelViewMatrix * vec4(pos, 1.0);
             gl_Position = projectionMatrix * mvPos;
 
+            // Gentle drift-aligned tumble angle (computed in vertex shader = zero fragment trig)
+            float tilt = cos(phase) * 0.42 + sin(uTime * (1.2 + aSeed.y * 1.8) + aSeed.z * 18.0) * 0.35;
+            vRot = vec2(cos(tilt), sin(tilt));
+            // Mix of soft round firefly sparks (1.05) and slender rising wood-cinder streaks (2.15)
+            vStretch = mix(1.08, 2.15, smoothstep(0.25, 0.95, aSeed.y));
+
             float flicker = 0.55 + 0.45 * sin(uTime * (3.2 + aSeed.z * 6.0) + aSeed.x * 32.0);
-            float sz = (3.8 + pow(aSeed.z, 1.5) * 13.5) * (0.85 + flicker * 0.35 + uBass * 0.32 + uPulse * 0.25);
-            gl_PointSize = clamp(sz * (19.0 / max(2.8, -mvPos.z)), 1.6, 36.0);
+            float sz = (4.2 + pow(aSeed.z, 1.55) * 14.5) * (0.86 + flicker * 0.32 + uBass * 0.30 + uPulse * 0.24);
+            gl_PointSize = clamp(sz * (21.0 / max(3.0, -mvPos.z)), 2.2, 42.0);
 
             float riseFade = smoothstep(0.0, 0.12, yCycle) * (1.0 - smoothstep(0.78, 1.0, yCycle));
-            vAlpha = riseFade * (0.42 + 0.56 * smoothstep(-24.0, 6.0, pos.z));
+            vAlpha = riseFade * (0.44 + 0.54 * smoothstep(-24.0, 6.0, pos.z));
             vTemp = aTemp;
             vTwinkle = flicker * (0.85 + uPulse * 0.65);
         }
@@ -128,22 +138,41 @@ const RisingEmbersShader = {
         varying float vAlpha;
         varying float vTemp;
         varying float vTwinkle;
+        varying vec2 vRot;
+        varying float vStretch;
 
         void main() {
             if (vAlpha < 0.01) discard;
             vec2 p = gl_PointCoord - 0.5;
-            // Warm glowing ember core with soft halo
-            float r2 = dot(p, p) * 15.0;
-            float core = 1.0 / (1.0 + r2 + 0.42 * r2 * r2);
-            if (core < 0.03) discard;
 
-            vec3 copperRed = vec3(1.0, 0.32, 0.06);
-            vec3 goldenAmb = vec3(1.0, 0.68, 0.18);
-            vec3 whiteHot  = vec3(1.0, 0.96, 0.78);
+            // Strict inscribed circle envelope: alpha smoothly reaches 0.0 well before the
+            // point-sprite square boundary (0.5), completely eliminating any boxy/square edges.
+            float d = length(p);
+            if (d >= 0.48) discard;
+            float edgeFade = smoothstep(0.48, 0.12, d);
+            float edgeMask = edgeFade * edgeFade;
 
-            vec3 base = mix(copperRed, goldenAmb, vTemp);
-            vec3 col = mix(base, whiteHot, smoothstep(0.45, 0.96, core)) * (1.15 + vTwinkle * 0.55);
-            gl_FragColor = vec4(col, clamp(core * vAlpha, 0.0, 0.96));
+            // Rotate into ember drift space for natural tapered cinder cores (zero fragment trig)
+            vec2 rp = vec2(p.x * vRot.x - p.y * vRot.y, p.x * vRot.y + p.y * vRot.x);
+            vec2 ep = vec2(rp.x * vStretch, rp.y);
+
+            // Tight molten cinder core + velvety circular outer glow (fast algebraic bell curves)
+            float cK2 = dot(ep, ep) * 64.0;
+            float hotCore = 1.0 / (1.0 + cK2 + 0.42 * cK2 * cK2);
+
+            float hK2 = (d * 4.6) * (d * 4.6);
+            float softHalo = (1.0 / (1.0 + hK2 + 0.42 * hK2 * hK2)) * edgeMask;
+
+            float glow = hotCore * edgeFade * 0.92 + softHalo * 0.46;
+            if (glow < 0.012) discard;
+
+            vec3 rubyEmber = vec3(0.95, 0.24, 0.04);
+            vec3 goldenAmb = vec3(1.00, 0.64, 0.16);
+            vec3 whiteHot  = vec3(1.00, 0.96, 0.80);
+
+            vec3 base = mix(rubyEmber, goldenAmb, vTemp);
+            vec3 col = mix(base, whiteHot, smoothstep(0.38, 0.92, hotCore)) * (1.10 + vTwinkle * 0.50);
+            gl_FragColor = vec4(col, clamp(glow * vAlpha, 0.0, 0.95));
         }
     `
 };
