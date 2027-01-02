@@ -1505,6 +1505,262 @@ export function initSceneCardThumbnails() {
                     ctx.fillText('I LOVE YOU', w * 0.5, h * 0.75 + pop);
                     break;
                 }
+                case 40: {
+                    // 41: Crystal Snowfall (Arctic twilight, moonbeams & spinning 6-point snowflakes)
+                    const bg = ctx.createLinearGradient(0, 0, 0, h);
+                    bg.addColorStop(0, '#040c1f');
+                    bg.addColorStop(1, '#0c2444');
+                    ctx.fillStyle = bg;
+                    ctx.fillRect(0, 0, w, h);
+                    // Diagonal moonbeams
+                    for (let i = 0; i < 3; i++) {
+                        const bx = 24 + i * 44 + Math.sin(t * 0.8 + i) * 6;
+                        ctx.fillStyle = 'rgba(130, 215, 255, 0.12)';
+                        ctx.beginPath();
+                        ctx.moveTo(bx, 0);
+                        ctx.lineTo(bx - 14, h);
+                        ctx.lineTo(bx + 10, h);
+                        ctx.closePath();
+                        ctx.fill();
+                    }
+                    // Hero 6-pointed rotating snowflake crystals + powder snow
+                    for (let i = 0; i < 6; i++) {
+                        const fx = ((i * 25 + t * (6 + (i % 3) * 3) + Math.sin(t + i) * 5) % (w + 16)) - 8;
+                        const fy = ((i * 11 + t * (9 + (i % 2) * 5)) % (h + 10)) - 5;
+                        const r = 3.2 + (i % 3) * 1.4;
+                        ctx.save();
+                        ctx.translate(fx, fy);
+                        ctx.rotate(t * (0.8 + i * 0.2));
+                        ctx.strokeStyle = 'rgba(225, 248, 255, 0.92)';
+                        ctx.lineWidth = 0.9;
+                        for (let k = 0; k < 3; k++) {
+                            const a = (k / 3) * Math.PI;
+                            ctx.beginPath();
+                            ctx.moveTo(-Math.cos(a) * r, -Math.sin(a) * r);
+                            ctx.lineTo(Math.cos(a) * r, Math.sin(a) * r);
+                            ctx.stroke();
+                        }
+                        ctx.restore();
+                    }
+                    ctx.fillStyle = 'rgba(205, 240, 255, 0.72)';
+                    for (let i = 0; i < 16; i++) {
+                        const sx = ((i * 17 + Math.sin(t * 1.3 + i) * 6) % w + w) % w;
+                        const sy = ((i * 9 + t * (10 + (i % 4) * 4)) % h);
+                        ctx.fillRect(sx, sy, 1.4, 1.4);
+                    }
+                    break;
+                }
+                case 41: {
+                    // 42: Frosted Ice Bloom (Procedural 6-fold crystalline frost fern + diamond shards)
+                    const bg = ctx.createRadialGradient(w * 0.5, h * 0.5, 2, w * 0.5, h * 0.5, w * 0.65);
+                    bg.addColorStop(0, '#0f3d68');
+                    bg.addColorStop(0.6, '#081b38');
+                    bg.addColorStop(1, '#1a1140');
+                    ctx.fillStyle = bg;
+                    ctx.fillRect(0, 0, w, h);
+                    // Blooming frost crystal rings & 6-fold spokes
+                    const cx = w * 0.5;
+                    const cy = h * 0.5;
+                    const pulse = 0.85 + 0.15 * Math.sin(t * 3.0);
+                    ctx.strokeStyle = 'rgba(130, 232, 255, 0.78)';
+                    ctx.lineWidth = 1.0;
+                    for (let k = 0; k < 6; k++) {
+                        const a = (k / 6) * Math.PI * 2 + t * 0.25;
+                        ctx.beginPath();
+                        ctx.moveTo(cx, cy);
+                        ctx.lineTo(cx + Math.cos(a) * 28 * pulse, cy + Math.sin(a) * 18 * pulse);
+                        ctx.stroke();
+                    }
+                    // Expanding fracture ring
+                    const rr = ((t * 16) % 36) + 4;
+                    ctx.strokeStyle = `rgba(210, 248, 255, ${(1 - rr / 40) * 0.85})`;
+                    ctx.lineWidth = 1.2;
+                    ctx.beginPath();
+                    ctx.ellipse(cx, cy, rr * 1.45, rr * 0.75, 0, 0, Math.PI * 2);
+                    ctx.stroke();
+                    // Floating cyan/violet ice shards
+                    for (let i = 0; i < 8; i++) {
+                        const ang = t * 0.7 + i * 0.785;
+                        const sx = cx + Math.cos(ang) * (24 + (i % 3) * 14);
+                        const sy = cy + Math.sin(ang) * (12 + (i % 2) * 6);
+                        ctx.fillStyle = i % 2 === 0 ? 'rgba(140, 235, 255, 0.88)' : 'rgba(196, 175, 255, 0.82)';
+                        ctx.beginPath();
+                        ctx.moveTo(sx, sy - 3.2);
+                        ctx.lineTo(sx + 2.0, sy);
+                        ctx.lineTo(sx, sy + 3.2);
+                        ctx.lineTo(sx - 2.0, sy);
+                        ctx.closePath();
+                        ctx.fill();
+                    }
+                    break;
+                }
+                case 42: {
+                    // 43: Aurora Borealis (Emerald, cyan & violet silk curtains over snowy peaks)
+                    const bg = ctx.createLinearGradient(0, 0, 0, h);
+                    bg.addColorStop(0, '#020614');
+                    bg.addColorStop(0.68, '#061a2d');
+                    bg.addColorStop(1, '#04101e');
+                    ctx.fillStyle = bg;
+                    ctx.fillRect(0, 0, w, h);
+                    // Silk aurora ribbons
+                    for (let x = 0; x < w; x += 3) {
+                        const wave = Math.sin(x * 0.065 + t * 1.4) * 5 + Math.cos(x * 0.12 - t * 0.9) * 3;
+                        const topY = 6 + wave * 0.6;
+                        const botY = 27 + wave * 0.5;
+                        const grad = ctx.createLinearGradient(0, topY, 0, botY);
+                        grad.addColorStop(0, 'rgba(168, 85, 247, 0.0)');
+                        grad.addColorStop(0.32, 'rgba(168, 85, 247, 0.55)');
+                        grad.addColorStop(0.68, 'rgba(0, 217, 255, 0.68)');
+                        grad.addColorStop(1, 'rgba(0, 255, 157, 0.82)');
+                        ctx.fillStyle = grad;
+                        ctx.fillRect(x, topY, 2.6, Math.max(4, botY - topY));
+                    }
+                    // Mountain silhouette & fjord shimmer
+                    ctx.fillStyle = '#071324';
+                    ctx.beginPath();
+                    ctx.moveTo(0, h);
+                    ctx.lineTo(0, 31);
+                    ctx.lineTo(24, 24);
+                    ctx.lineTo(48, 32);
+                    ctx.lineTo(74, 26);
+                    ctx.lineTo(104, 33);
+                    ctx.lineTo(124, 23);
+                    ctx.lineTo(w, 30);
+                    ctx.lineTo(w, h);
+                    ctx.closePath();
+                    ctx.fill();
+                    ctx.fillStyle = 'rgba(0, 255, 157, 0.28)';
+                    ctx.fillRect(14, 37, w - 28, 4);
+                    break;
+                }
+                case 43: {
+                    // 44: Glacial Ice Cavern (Sapphire vault, stalactites & floating diamond monoliths)
+                    const bg = ctx.createRadialGradient(w * 0.5, 4, 2, w * 0.5, h * 0.5, w * 0.7);
+                    bg.addColorStop(0, '#38bdf8');
+                    bg.addColorStop(0.35, '#0c3566');
+                    bg.addColorStop(1, '#020918');
+                    ctx.fillStyle = bg;
+                    ctx.fillRect(0, 0, w, h);
+                    // Ceiling stalactites & floor stalagmites
+                    ctx.fillStyle = 'rgba(125, 211, 252, 0.58)';
+                    for (let i = 0; i < 9; i++) {
+                        const sx = 6 + i * 16;
+                        const sh = 7 + (i % 3) * 4;
+                        ctx.beginPath();
+                        ctx.moveTo(sx - 4, 0);
+                        ctx.lineTo(sx + 4, 0);
+                        ctx.lineTo(sx, sh);
+                        ctx.closePath();
+                        ctx.fill();
+                        if (i % 2 === 0) {
+                            ctx.beginPath();
+                            ctx.moveTo(sx - 4, h);
+                            ctx.lineTo(sx + 4, h);
+                            ctx.lineTo(sx, h - sh * 0.8);
+                            ctx.closePath();
+                            ctx.fill();
+                        }
+                    }
+                    // Floating translucent diamond monoliths
+                    for (let i = 0; i < 4; i++) {
+                        const mx = 28 + i * 28;
+                        const my = 22 + Math.sin(t * 2.1 + i * 1.4) * 4;
+                        ctx.fillStyle = 'rgba(205, 245, 255, 0.86)';
+                        ctx.beginPath();
+                        ctx.moveTo(mx, my - 7);
+                        ctx.lineTo(mx + 4.5, my);
+                        ctx.lineTo(mx, my + 7);
+                        ctx.lineTo(mx - 4.5, my);
+                        ctx.closePath();
+                        ctx.fill();
+                    }
+                    break;
+                }
+                case 44: {
+                    // 45: Midnight Blizzard (Swirling polar vortex, arctic searchlights & strobe streaks)
+                    const flash = Math.pow(Math.max(0, Math.sin(t * 5.2)), 10);
+                    ctx.fillStyle = flash > 0.3 ? '#12385e' : '#040b18';
+                    ctx.fillRect(0, 0, w, h);
+                    // Sweeping cold cyan club searchlights
+                    const sway = Math.sin(t * 2.6) * 26;
+                    ctx.fillStyle = `rgba(0, 229, 255, ${0.20 + flash * 0.25})`;
+                    ctx.beginPath();
+                    ctx.moveTo(0, h);
+                    ctx.lineTo(w * 0.45 + sway, 0);
+                    ctx.lineTo(w * 0.62 + sway, 0);
+                    ctx.closePath();
+                    ctx.fill();
+                    ctx.beginPath();
+                    ctx.moveTo(w, h);
+                    ctx.lineTo(w * 0.38 - sway, 0);
+                    ctx.lineTo(w * 0.55 - sway, 0);
+                    ctx.closePath();
+                    ctx.fill();
+                    // Swirling cyclone rings & fast snow streaks
+                    ctx.strokeStyle = 'rgba(180, 242, 255, 0.55)';
+                    ctx.lineWidth = 1.0;
+                    for (let i = 0; i < 3; i++) {
+                        ctx.beginPath();
+                        ctx.ellipse(w * 0.5, h * 0.5, 14 + i * 16, 7 + i * 7, t * 0.9 + i, 0, Math.PI * 1.4);
+                        ctx.stroke();
+                    }
+                    ctx.strokeStyle = 'rgba(235, 252, 255, 0.85)';
+                    for (let i = 0; i < 14; i++) {
+                        const x = ((i * 19 + t * 55) % (w + 20)) - 10;
+                        const y = ((i * 7 + t * 22) % h);
+                        ctx.beginPath();
+                        ctx.moveTo(x, y);
+                        ctx.lineTo(x + 7, y + 3);
+                        ctx.stroke();
+                    }
+                    break;
+                }
+                case 45: {
+                    // 46: Moonlit Frozen Lake (Giant silver winter moon, black-ice mirror & pine silhouettes)
+                    const bg = ctx.createLinearGradient(0, 0, 0, h);
+                    bg.addColorStop(0, '#040a1a');
+                    bg.addColorStop(0.55, '#122c4c');
+                    bg.addColorStop(1, '#050d1c');
+                    ctx.fillStyle = bg;
+                    ctx.fillRect(0, 0, w, h);
+                    // Giant silver winter moon + ice halo
+                    const mx = w * 0.5;
+                    const my = 14;
+                    ctx.strokeStyle = 'rgba(165, 212, 255, 0.35)';
+                    ctx.lineWidth = 1.0;
+                    ctx.beginPath();
+                    ctx.arc(mx, my, 12.5, 0, Math.PI * 2);
+                    ctx.stroke();
+                    ctx.fillStyle = '#e8f4ff';
+                    ctx.beginPath();
+                    ctx.arc(mx, my, 7.2, 0, Math.PI * 2);
+                    ctx.fill();
+                    // Glassy black-ice reflection column & audio ripples
+                    for (let y = 26; y < h; y += 2.5) {
+                        const spread = 6 + (y - 26) * 0.65;
+                        const wob = Math.sin(t * 2.5 + y * 0.4) * 2.0;
+                        ctx.fillStyle = 'rgba(195, 232, 255, 0.55)';
+                        ctx.fillRect(mx - spread * 0.5 + wob, y, spread, 1.3);
+                    }
+                    const rip = ((t * 14) % 24) + 6;
+                    ctx.strokeStyle = `rgba(120, 220, 255, ${(1 - rip / 30) * 0.7})`;
+                    ctx.beginPath();
+                    ctx.ellipse(mx, 35, rip * 1.6, rip * 0.25, 0, 0, Math.PI * 2);
+                    ctx.stroke();
+                    // Frost-rimmed shoreline pines
+                    ctx.fillStyle = '#061120';
+                    const pineXs = [10, 22, 34, 106, 118, 130];
+                    for (let i = 0; i < pineXs.length; i++) {
+                        const px = pineXs[i];
+                        ctx.beginPath();
+                        ctx.moveTo(px, 16 + (i % 2) * 3);
+                        ctx.lineTo(px - 7, 29);
+                        ctx.lineTo(px + 7, 29);
+                        ctx.closePath();
+                        ctx.fill();
+                    }
+                    break;
+                }
                 default: {
                     // Default generic dynamic wave
                     ctx.strokeStyle = '#00ffcc';

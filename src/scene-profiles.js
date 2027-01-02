@@ -561,6 +561,78 @@ export const SCENE_METADATA = [
         requirements: { audio: false, deck: false, internet: false, strictDeck: false },
         summary: 'Dreamlover-style VHS CRT "I LOVE YOU" pop-out typography paired with a glossy 3D beating crimson love heart & golden-rose godrays',
         description: 'Sister anthem visual to VHS Dreamlover: razor-sharp Impact CRT phosphor "I LOVE YOU" typography with RGB chromatic aberration, Trinitron scanlines & beat-synced 3D pop-out kicks, crowned by a sculpted volumetric glossy ruby 3D love heart beating in dual-phase systolic BPM sync under 8 sweeping golden-amber & rose-crimson arena godrays.'
+    },
+    {
+        id: 40,
+        name: 'Crystal Snowfall',
+        hotkey: '⇧1',
+        category: 'winter',
+        categoryLabel: 'Winter Special',
+        icon: '❄️',
+        reactiveTags: ['audio_fft', 'transients'],
+        requirements: { audio: false, deck: false, internet: false, strictDeck: false },
+        summary: 'Multi-depth 3D dendritic crystal snowflakes tumbling through cold volumetric moonbeams & drifting Arctic mist',
+        description: '52 tumbling 3D glowing hexagonal ice crystals paired with 1,400 multi-depth GPU snowflakes and 5 sweeping volumetric moonbeams. Bass drives Arctic wind gusts while snare and treble transients trigger crisp crystalline sparkle flashes.'
+    },
+    {
+        id: 41,
+        name: 'Frosted Ice Bloom',
+        hotkey: '⇧2',
+        category: 'winter',
+        categoryLabel: 'Winter Special',
+        icon: '🧊',
+        reactiveTags: ['audio_fft', 'transients'],
+        requirements: { audio: false, deck: false, internet: false, strictDeck: false },
+        summary: 'Growing procedural frost-fern glass patterns, refractive glacial caustics & 72 orbiting 3D ice shards',
+        description: 'Intricate 6-fold procedural frost-fern crystals blooming across an icy pane with cyan-violet prismatic caustics, beat-triggered crystalline fracture shockwaves, 72 glossy Fresnel 3D frost shards, and 750 diamond-frost mist particles.'
+    },
+    {
+        id: 42,
+        name: 'Aurora Borealis',
+        hotkey: '⇧3',
+        category: 'winter',
+        categoryLabel: 'Winter Special',
+        icon: '🌌',
+        reactiveTags: ['audio_fft', 'transients'],
+        requirements: { audio: false, deck: false, internet: false, strictDeck: false },
+        summary: 'Undulating emerald, cyan & magenta northern lights curtains over snow-capped Arctic peaks & frozen fjord',
+        description: '5 layered volumetric silk aurora ribbons rippling dynamically with mid/treble harmonics and bass-driven vertical surges above silhouetted snowy mountain ridges, 900 twinkling Arctic stars, and a reflective frozen fjord.'
+    },
+    {
+        id: 43,
+        name: 'Glacial Ice Cavern',
+        hotkey: '⇧4',
+        category: 'winter',
+        categoryLabel: 'Winter Special',
+        icon: '💎',
+        reactiveTags: ['audio_fft', 'transients'],
+        requirements: { audio: false, deck: false, internet: false, strictDeck: false },
+        summary: 'Subterranean blue-diamond glacier cathedral with translucent stalactites, floating ice monoliths & refraction shafts',
+        description: '64 subsurface-scattering ice stalactite & stalagmite columns framing 28 levitating faceted ice monoliths, 6 volumetric glacial skylight refraction beams, and 850 glittering diamond-dust particles in sub-zero cavern air.'
+    },
+    {
+        id: 44,
+        name: 'Midnight Blizzard',
+        hotkey: '⇧5',
+        category: 'winter',
+        categoryLabel: 'Winter Special',
+        icon: '🌨️',
+        reactiveTags: ['audio_fft', 'bpm_sync', 'transients'],
+        requirements: { audio: false, deck: false, internet: false, strictDeck: false },
+        summary: 'Peak-time polar cyclone snowstorm with swirling wind ribbons, sweeping arctic searchlights & kick lightning',
+        description: 'High-energy winter club scene: 2,200 GPU helical blizzard snow particles, 8 twisted cyclone wind ribbons, 48 tumbling ice slivers, 6 BPM-sweeping cold cyan-white searchlights, and kick-triggered icy sheet lightning flashes.'
+    },
+    {
+        id: 45,
+        name: 'Moonlit Frozen Lake',
+        hotkey: '⇧6',
+        category: 'winter',
+        categoryLabel: 'Winter Special',
+        icon: '🏔️',
+        reactiveTags: ['audio_fft', 'transients'],
+        requirements: { audio: false, deck: false, internet: false, strictDeck: false },
+        summary: 'Serene Nordic black-ice mirror lake reflecting a giant silver winter moon with frost pines & audio ripples',
+        description: 'Detailed silver winter moon with 22-degree ice halo mirrored across a glossy black-ice frozen lake featuring concentric sound-reactive ice-resonance ripples, 56 frost-rimmed Nordic pine silhouettes, drifting ice fog, and lakeside snowfall.'
     }
 ];
 

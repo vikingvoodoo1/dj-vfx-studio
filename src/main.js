@@ -74,7 +74,13 @@ const FX_NAMES = [
     'Scene 37: 2026 → 2027 Year Morph',
     'Scene 38: Laser Mirrorball',
     'Scene 39: Christmas Wave',
-    'Scene 40: VHS I Love You'
+    'Scene 40: VHS I Love You',
+    'Scene 41: Crystal Snowfall',
+    'Scene 42: Frosted Ice Bloom',
+    'Scene 43: Aurora Borealis',
+    'Scene 44: Glacial Ice Cavern',
+    'Scene 45: Midnight Blizzard',
+    'Scene 46: Moonlit Frozen Lake'
 ];
 window.FX_NAMES = FX_NAMES;
 
@@ -12828,6 +12834,14 @@ async function init() {
                 if (btnActAll) btnActAll.click();
                 return;
             }
+        }
+
+        // [Shift + 1..6] for instant Winter Special FX switching (Scenes 41..46)
+        if (e.shiftKey && !e.altKey && !e.ctrlKey && !e.metaKey && /^Digit[1-6]$/.test(e.code)) {
+            e.preventDefault();
+            const winterOffset = Number(e.code.charAt(5)) - 1;
+            selectFX(40 + winterOffset);
+            return;
         }
 
         // [1] - [9], [0], [-], [=] for instant FX switching

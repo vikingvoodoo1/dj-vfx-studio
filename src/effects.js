@@ -111,6 +111,12 @@ import { createNyeKineticYearMorphScene } from './vfx/nye-kinetic-year-morph.js'
 import { createDiscoLaserMirrorballScene } from './vfx/disco-laser-mirrorball.js';
 import { createDeckWaveCore, createDeckWaveScene } from './vfx/deck-wave-engine.js';
 import { createILoveYouAnthemScene } from './vfx/i-love-you-anthem.js';
+import { createWinterCrystalSnowfallScene } from './vfx/winter-crystal-snowfall.js';
+import { createWinterFrostedIceScene } from './vfx/winter-frosted-ice.js';
+import { createWinterAuroraBorealisScene } from './vfx/winter-aurora-borealis.js';
+import { createWinterGlacialCavernScene } from './vfx/winter-glacial-cavern.js';
+import { createWinterBlizzardVortexScene } from './vfx/winter-blizzard-vortex.js';
+import { createWinterFrozenLakeScene } from './vfx/winter-frozen-lake.js';
 import { createLogoSantaHatRig, isChristmasSceneIndex } from './vfx/christmas-santa-hat.js';
 import { createNewYearOverlaysRig } from './vfx/newyear-overlays-rig.js';
 import { createGuestLogoRig } from './vfx/guest-logo-rig.js';
@@ -6046,6 +6052,30 @@ export function createVFXScene(container) {
         DualInwardAtmosphericSmokeShader
     });
 
+    // FX 40: ❄️ CRYSTAL SNOWFALL (SCENE 41 — 3D HEXAGONAL SNOWFLAKES, GPU SNOWFALL & VOLUMETRIC MOONBEAMS)
+    const gWinterCrystalSnowfall = createFXGroup();
+    const winterCrystalSnowfallScene = createWinterCrystalSnowfallScene(gWinterCrystalSnowfall);
+
+    // FX 41: 🧊 FROSTED ICE BLOOM (SCENE 42 — PROCEDURAL FROST FERNS, PRISMATIC CAUSTICS & 3D ICE SHARDS)
+    const gWinterFrostedIce = createFXGroup();
+    const winterFrostedIceScene = createWinterFrostedIceScene(gWinterFrostedIce);
+
+    // FX 42: 🌌 AURORA BOREALIS (SCENE 43 — VOLUMETRIC NORTHERN LIGHTS CURTAINS, ARCTIC PEAKS & FROZEN FJORD)
+    const gWinterAuroraBorealis = createFXGroup();
+    const winterAuroraBorealisScene = createWinterAuroraBorealisScene(gWinterAuroraBorealis);
+
+    // FX 43: 💎 GLACIAL ICE CAVERN (SCENE 44 — SUBSURFACE ICE STALACTITES, FLOATING MONOLITHS & DIAMOND DUST)
+    const gWinterGlacialCavern = createFXGroup();
+    const winterGlacialCavernScene = createWinterGlacialCavernScene(gWinterGlacialCavern);
+
+    // FX 44: 🌨️ MIDNIGHT BLIZZARD VORTEX (SCENE 45 — HIGH-ENERGY POLAR CYCLONE, CLUB SEARCHLIGHTS & LIGHTNING)
+    const gWinterBlizzardVortex = createFXGroup();
+    const winterBlizzardVortexScene = createWinterBlizzardVortexScene(gWinterBlizzardVortex);
+
+    // FX 45: 🏔️ MOONLIT FROZEN LAKE (SCENE 46 — BLACK-ICE MIRROR, SILVER WINTER MOON & AUDIO RIPPLES)
+    const gWinterFrozenLake = createFXGroup();
+    const winterFrozenLakeScene = createWinterFrozenLakeScene(gWinterFrozenLake);
+
     // Global Transparent Alpha Overlays Rig (Countdown Timer, Snow, Floating Gold Dust)
     // Stacks cleanly over ANY scene in the studio (renderOrder 9100..9400, below logos 9999+)
     const newYearOverlaysRig = createNewYearOverlaysRig({ scene, camera });
@@ -6163,6 +6193,12 @@ export function createVFXScene(container) {
             if (index === 39 && iLoveYouAnthemScene && typeof iLoveYouAnthemScene.reset === 'function') {
                 iLoveYouAnthemScene.reset(virtualElapsedTime);
             }
+            if (index === 40 && winterCrystalSnowfallScene) winterCrystalSnowfallScene.reset();
+            if (index === 41 && winterFrostedIceScene) winterFrostedIceScene.reset();
+            if (index === 42 && winterAuroraBorealisScene) winterAuroraBorealisScene.reset();
+            if (index === 43 && winterGlacialCavernScene) winterGlacialCavernScene.reset();
+            if (index === 44 && winterBlizzardVortexScene) winterBlizzardVortexScene.reset();
+            if (index === 45 && winterFrozenLakeScene) winterFrozenLakeScene.reset();
             if (logoVisible) {
                 if (logoTransition.state === 'hidden') {
                     logoTransition.state = 'visible';
@@ -9646,6 +9682,37 @@ export function createVFXScene(container) {
                 bloomPass.enabled = newYearShowState.tension > 0.03 || newYearShowState.dropImpact > 0.03;
                 composer.render();
             }
+        } else if (currentFXIndex >= 40 && currentFXIndex <= 45) {
+            if (currentFXIndex === 40) {
+                winterCrystalSnowfallScene.update(delta, elapsedTime, audio, currentBPM);
+                renderer.setClearColor(0x040b18, 1.0);
+            } else if (currentFXIndex === 41) {
+                winterFrostedIceScene.update(delta, elapsedTime, audio, currentBPM);
+                renderer.setClearColor(0x050e20, 1.0);
+            } else if (currentFXIndex === 42) {
+                winterAuroraBorealisScene.update(delta, elapsedTime, audio, currentBPM);
+                renderer.setClearColor(0x020612, 1.0);
+            } else if (currentFXIndex === 43) {
+                winterGlacialCavernScene.update(delta, elapsedTime, audio, currentBPM);
+                renderer.setClearColor(0x020a18, 1.0);
+            } else if (currentFXIndex === 44) {
+                winterBlizzardVortexScene.update(delta, elapsedTime, audio, currentBPM);
+                renderer.setClearColor(0x030816, 1.0);
+            } else {
+                winterFrozenLakeScene.update(delta, elapsedTime, audio, currentBPM);
+                renderer.setClearColor(0x030814, 1.0);
+            }
+            if (directVideoOverlay && directVideoOverlay.style.display !== 'none') directVideoOverlay.style.display = 'none';
+            renderer.toneMapping = THREE.ACESFilmicToneMapping;
+            const useNyePost = shouldUseNightclubPost || newYearShowState.tension > 0.03 || newYearShowState.dropImpact > 0.03;
+            if (!useNyePost) {
+                renderer.render(scene, camera);
+            } else {
+                nightclubPass.uniforms.uVignette.value = 1.0;
+                nightclubPass.enabled = shouldUseNightclubPost;
+                bloomPass.enabled = newYearShowState.tension > 0.03 || newYearShowState.dropImpact > 0.03;
+                composer.render();
+            }
         } else {
             if (directVideoOverlay && directVideoOverlay.style.display !== 'none') directVideoOverlay.style.display = 'none';
             renderer.setClearColor(0x000000, 1.0);
@@ -9892,6 +9959,12 @@ export function createVFXScene(container) {
             if (currentFXIndex === 39 && iLoveYouAnthemScene && typeof iLoveYouAnthemScene.getHueColor === 'function') {
                 return iLoveYouAnthemScene.getHueColor(time, currentBPM);
             }
+            if (currentFXIndex === 40 && winterCrystalSnowfallScene) return winterCrystalSnowfallScene.getHueColor(time, currentBPM);
+            if (currentFXIndex === 41 && winterFrostedIceScene) return winterFrostedIceScene.getHueColor(time, currentBPM);
+            if (currentFXIndex === 42 && winterAuroraBorealisScene) return winterAuroraBorealisScene.getHueColor(time, currentBPM);
+            if (currentFXIndex === 43 && winterGlacialCavernScene) return winterGlacialCavernScene.getHueColor(time, currentBPM);
+            if (currentFXIndex === 44 && winterBlizzardVortexScene) return winterBlizzardVortexScene.getHueColor(time, currentBPM);
+            if (currentFXIndex === 45 && winterFrozenLakeScene) return winterFrozenLakeScene.getHueColor(time, currentBPM);
             // FX 16: 🔦 Sweeping Godrays (U) -> Tracks the active flared moving-head concert fixture!
             if (currentFXIndex === 16 && typeof godrayChaseIndex === 'number' && godrayPalette) {
                 const hexNum = godrayPalette[godrayChaseIndex % godrayPalette.length];

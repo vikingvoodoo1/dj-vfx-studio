@@ -782,6 +782,150 @@ function buildVfxSceneSvg(fxId) {
                 <text x="160" y="138" text-anchor="middle" font-family="Impact, Arial Black, sans-serif" font-size="36" font-weight="900" fill="#ffffff" stroke="#000000" stroke-width="2">I LOVE YOU</text>`;
             break;
         }
+        case 40: {
+            // 41: Crystal Snowfall (Arctic twilight, cold moonbeams & crisp 6-point dendritic snowflakes)
+            body = `
+                <defs>
+                    <linearGradient id="csBg" x1="0" y1="0" x2="0" y2="1">
+                        <stop offset="0%" stop-color="#040d22"/><stop offset="100%" stop-color="#0f2c4e"/>
+                    </linearGradient>
+                    <radialGradient id="csGlow" cx="50%" cy="22%" r="48%">
+                        <stop offset="0%" stop-color="#7dd3fc" stop-opacity="0.45"/><stop offset="100%" stop-color="#7dd3fc" stop-opacity="0"/>
+                    </radialGradient>
+                </defs>
+                <rect width="${w}" height="${h}" fill="url(#csBg)"/>
+                <rect width="${w}" height="${h}" fill="url(#csGlow)"/>
+                <polygon points="56,0 16,172 96,172" fill="#93c5fd" opacity="0.14"/>
+                <polygon points="160,0 112,172 208,172" fill="#bae6fd" opacity="0.18"/>
+                <polygon points="264,0 220,172 308,172" fill="#93c5fd" opacity="0.14"/>
+                <g stroke="#e0f7ff" stroke-linecap="round" fill="none">
+                    <g transform="translate(160,84)" stroke-width="3.2">
+                        <line x1="-34" y1="0" x2="34" y2="0"/><line x1="-17" y1="-29" x2="17" y2="29"/><line x1="-17" y1="29" x2="17" y2="-29"/>
+                        <polygon points="0,-12 10,-6 10,6 0,12 -10,6 -10,-6" stroke-width="2" fill="rgba(186,230,253,0.22)"/>
+                    </g>
+                    <g transform="translate(74,56)" stroke-width="2.2" opacity="0.88">
+                        <line x1="-18" y1="0" x2="18" y2="0"/><line x1="-9" y1="-16" x2="9" y2="16"/><line x1="-9" y1="16" x2="9" y2="-16"/>
+                    </g>
+                    <g transform="translate(248,112)" stroke-width="2.4" opacity="0.88">
+                        <line x1="-20" y1="0" x2="20" y2="0"/><line x1="-10" y1="-17" x2="10" y2="17"/><line x1="-10" y1="17" x2="10" y2="-17"/>
+                    </g>
+                </g>
+                <g fill="#e0f7ff" opacity="0.85">
+                    <circle cx="38" cy="118" r="2.6"/><circle cx="112" cy="36" r="2.2"/><circle cx="212" cy="42" r="2.8"/><circle cx="278" cy="54" r="2.4"/><circle cx="122" cy="136" r="2.5"/><circle cx="198" cy="142" r="2.0"/>
+                </g>`;
+            break;
+        }
+        case 41: {
+            // 42: Frosted Ice Bloom (Crystalline frost ferns, prismatic caustics & floating 3D ice shards)
+            body = `
+                <defs>
+                    <radialGradient id="fiBg" cx="50%" cy="50%" r="65%">
+                        <stop offset="0%" stop-color="#144b7a"/><stop offset="55%" stop-color="#0a2042"/><stop offset="100%" stop-color="#1c1244"/>
+                    </radialGradient>
+                </defs>
+                <rect width="${w}" height="${h}" fill="url(#fiBg)"/>
+                <g stroke="#7dd3fc" stroke-width="2" opacity="0.72" fill="none">
+                    <ellipse cx="160" cy="86" rx="112" ry="62" stroke-dasharray="10 6"/>
+                    <ellipse cx="160" cy="86" rx="74" ry="42" stroke="#bae6fd" stroke-width="2.4"/>
+                    <line x1="160" y1="18" x2="160" y2="154"/><line x1="78" y1="42" x2="242" y2="130"/><line x1="78" y1="130" x2="242" y2="42"/>
+                </g>
+                <g opacity="0.92">
+                    <polygon points="160,44 176,86 160,128 144,86" fill="#67e8f9" stroke="#ffffff" stroke-width="1.8"/>
+                    <polygon points="88,60 98,86 88,112 78,86" fill="#a5b4fc" stroke="#e0f2fe" stroke-width="1.4"/>
+                    <polygon points="232,60 242,86 232,112 222,86" fill="#a5b4fc" stroke="#e0f2fe" stroke-width="1.4"/>
+                    <polygon points="122,36 128,50 122,64 116,50" fill="#e0f7ff"/>
+                    <polygon points="198,108 204,122 198,136 192,122" fill="#e0f7ff"/>
+                </g>`;
+            break;
+        }
+        case 42: {
+            // 43: Aurora Borealis (Emerald, cyan & magenta northern lights over snowy peaks & fjord)
+            body = `
+                <defs>
+                    <linearGradient id="abSky" x1="0" y1="0" x2="0" y2="1">
+                        <stop offset="0%" stop-color="#020614"/><stop offset="70%" stop-color="#082038"/><stop offset="100%" stop-color="#041222"/>
+                    </linearGradient>
+                    <linearGradient id="abCurtain" x1="0" y1="0" x2="0" y2="1">
+                        <stop offset="0%" stop-color="#a855f7" stop-opacity="0.1"/>
+                        <stop offset="35%" stop-color="#a855f7" stop-opacity="0.72"/>
+                        <stop offset="70%" stop-color="#00d9ff" stop-opacity="0.82"/>
+                        <stop offset="100%" stop-color="#00ff9d" stop-opacity="0.92"/>
+                    </linearGradient>
+                </defs>
+                <rect width="${w}" height="${h}" fill="url(#abSky)"/>
+                <path d="M0,78 Q60,34 128,62 T256,48 T320,66 L320,114 Q250,94 180,108 T64,96 L0,110 Z" fill="url(#abCurtain)"/>
+                <path d="M24,42 Q96,12 172,38 T308,26 L308,82 Q232,64 156,78 T24,72 Z" fill="url(#abCurtain)" opacity="0.62"/>
+                <polygon points="0,172 0,124 46,96 96,126 154,102 212,130 270,92 320,120 320,172" fill="#071324"/>
+                <rect x="0" y="138" width="${w}" height="34" fill="#041426" opacity="0.85"/>
+                <ellipse cx="160" cy="154" rx="112" ry="8" fill="#00ff9d" opacity="0.28"/>`;
+            break;
+        }
+        case 43: {
+            // 44: Glacial Ice Cavern (Subterranean sapphire vault, stalactites & floating diamond monoliths)
+            body = `
+                <defs>
+                    <radialGradient id="gcBg" cx="50%" cy="10%" r="72%">
+                        <stop offset="0%" stop-color="#38bdf8"/><stop offset="38%" stop-color="#0c3a6e"/><stop offset="100%" stop-color="#020918"/>
+                    </radialGradient>
+                </defs>
+                <rect width="${w}" height="${h}" fill="url(#gcBg)"/>
+                <polygon points="124,0 76,172 152,172" fill="#7dd3fc" opacity="0.20"/>
+                <polygon points="196,0 168,172 244,172" fill="#818cf8" opacity="0.18"/>
+                <g fill="#7dd3fc" opacity="0.72">
+                    <polygon points="14,0 38,0 26,48"/><polygon points="56,0 82,0 69,36"/><polygon points="238,0 264,0 251,38"/><polygon points="282,0 308,0 295,52"/>
+                    <polygon points="24,172 52,172 38,132"/><polygon points="268,172 296,172 282,128"/>
+                </g>
+                <g stroke="#e0f7ff" stroke-width="1.8">
+                    <polygon points="160,46 180,88 160,130 140,88" fill="#38bdf8" opacity="0.92"/>
+                    <polygon points="104,64 118,92 104,120 90,92" fill="#60a5fa" opacity="0.85"/>
+                    <polygon points="216,64 230,92 216,120 202,92" fill="#818cf8" opacity="0.85"/>
+                </g>`;
+            break;
+        }
+        case 44: {
+            // 45: Midnight Blizzard (Swirling polar vortex, sweeping arctic searchlights & lightning)
+            body = `
+                <defs>
+                    <radialGradient id="mbBg" cx="50%" cy="50%" r="65%">
+                        <stop offset="0%" stop-color="#0e4270"/><stop offset="55%" stop-color="#051832"/><stop offset="100%" stop-color="#020814"/>
+                    </radialGradient>
+                </defs>
+                <rect width="${w}" height="${h}" fill="url(#mbBg)"/>
+                <polygon points="0,172 132,0 184,0" fill="#00e5ff" opacity="0.26"/>
+                <polygon points="320,172 136,0 188,0" fill="#e0f7ff" opacity="0.22"/>
+                <g fill="none" stroke="#7dd3fc" stroke-linecap="round">
+                    <ellipse cx="160" cy="86" rx="46" ry="26" stroke-width="2.5" opacity="0.82"/>
+                    <ellipse cx="160" cy="86" rx="84" ry="48" stroke-width="2" stroke-dasharray="28 14" opacity="0.65"/>
+                    <ellipse cx="160" cy="86" rx="122" ry="68" stroke-width="1.6" stroke-dasharray="20 18" opacity="0.48"/>
+                </g>
+                <g stroke="#ffffff" stroke-width="2.2" stroke-linecap="round" opacity="0.88">
+                    <line x1="36" y1="32" x2="62" y2="44"/><line x1="224" y1="38" x2="256" y2="52"/><line x1="74" y1="126" x2="108" y2="140"/><line x1="210" y1="118" x2="242" y2="132"/>
+                </g>`;
+            break;
+        }
+        case 45: {
+            // 46: Moonlit Frozen Lake (Giant silver winter moon, frost pines & glossy black-ice reflection)
+            body = `
+                <defs>
+                    <linearGradient id="flSky" x1="0" y1="0" x2="0" y2="1">
+                        <stop offset="0%" stop-color="#040b1c"/><stop offset="56%" stop-color="#143256"/><stop offset="100%" stop-color="#050e20"/>
+                    </linearGradient>
+                </defs>
+                <rect width="${w}" height="${h}" fill="url(#flSky)"/>
+                <circle cx="160" cy="52" r="40" fill="none" stroke="#93c5fd" stroke-width="1.6" opacity="0.38"/>
+                <circle cx="160" cy="52" r="24" fill="#eef6ff"/>
+                <circle cx="152" cy="46" r="5" fill="#bfd7ee" opacity="0.5"/>
+                <circle cx="168" cy="58" r="6" fill="#bfd7ee" opacity="0.45"/>
+                <rect x="0" y="102" width="${w}" height="70" fill="#061428"/>
+                <ellipse cx="160" cy="132" rx="72" ry="12" fill="none" stroke="#38bdf8" stroke-width="1.8" opacity="0.58"/>
+                <ellipse cx="160" cy="132" rx="42" ry="7" fill="none" stroke="#bae6fd" stroke-width="1.6" opacity="0.72"/>
+                <polygon points="146,104 174,104 196,172 124,172" fill="#dbeafe" opacity="0.34"/>
+                <g fill="#051120">
+                    <polygon points="24,62 6,108 42,108"/><polygon points="56,70 40,108 72,108"/><polygon points="84,78 72,108 96,108"/>
+                    <polygon points="236,78 224,108 248,108"/><polygon points="264,70 248,108 280,108"/><polygon points="296,62 278,108 314,108"/>
+                </g>`;
+            break;
+        }
         default: {
             body = `
                 <rect width="${w}" height="${h}" fill="#0a0e1a"/>

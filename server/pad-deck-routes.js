@@ -55,7 +55,13 @@ const VFX_SCENE_CATALOG = [
     { id: 36, label: '2026→2027 Morph',   icon: '✨', color: '#ffe082', cats: ['newyear'] },
     { id: 37, label: 'Laser Mirrorball',  icon: '🪩', color: '#ffd75e', cats: ['disco'] },
     { id: 38, label: 'Christmas Wave',    icon: '🎄', color: '#10e88a', cats: ['eq', 'christmas'] },
-    { id: 39, label: 'VHS I Love You',    icon: '❤️', color: '#ff2266', cats: ['anthems'] }
+    { id: 39, label: 'VHS I Love You',    icon: '❤️', color: '#ff2266', cats: ['anthems'] },
+    { id: 40, label: 'Crystal Snowfall',  icon: '❄️', color: '#b8ecff', cats: ['winter'] },
+    { id: 41, label: 'Frosted Ice Bloom', icon: '🧊', color: '#66e0ff', cats: ['winter'] },
+    { id: 42, label: 'Aurora Borealis',   icon: '🌌', color: '#00ff9d', cats: ['winter'] },
+    { id: 43, label: 'Glacial Cavern',    icon: '💎', color: '#38bdf8', cats: ['winter'] },
+    { id: 44, label: 'Midnight Blizzard', icon: '🌨️', color: '#00e5ff', cats: ['winter'] },
+    { id: 45, label: 'Frozen Lake',       icon: '🏔️', color: '#93c5fd', cats: ['winter'] }
 ];
 
 // Category slugs, labels & scene memberships strictly mirror Web Console VFX Scene Area (#fx-pane-cat-pills)
@@ -81,6 +87,7 @@ const VFX_CATEGORIES = [
         { type: 'action', action: 'ny_snow',      label: 'Snow Overlay',    icon: '❄️', color: '#93c5fd' },
         { type: 'action', action: 'ny_gold',      label: 'Gold Dust Layer', icon: '✨', color: '#f59e0b' }
     ] },
+    { id: 'winter',    name: 'Winter',     icon: '❄️', color: '#7dd3fc' },
     { id: 'video',     name: 'Video',      icon: '🎬', color: '#00ccff' }
 ];
 
